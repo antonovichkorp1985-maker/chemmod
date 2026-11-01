@@ -42,6 +42,7 @@ public class GasSensorBlockEntity extends BlockEntity {
         tag.putDouble("pressure_pascals", pressurePascals);
         tag.putDouble("combustible_mole_fraction", combustibleMoleFraction);
         tag.putDouble("toxic_mole_fraction", toxicMoleFraction);
+        tag.putInt("sensor_signal", getSignalStrength());
     }
 
     @Override
@@ -50,5 +51,8 @@ public class GasSensorBlockEntity extends BlockEntity {
         pressurePascals = tag.getDouble("pressure_pascals");
         combustibleMoleFraction = tag.getDouble("combustible_mole_fraction");
         toxicMoleFraction = tag.getDouble("toxic_mole_fraction");
+        if (tag.contains("sensor_signal")) {
+            // signal loaded from NBT, but getSignalStrength() will recompute from current gas
+        }
     }
 }

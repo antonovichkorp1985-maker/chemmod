@@ -37,6 +37,12 @@ public final class ChemComponents {
             .networkSynchronized(ByteBufCodecs.VAR_INT)
             .build());
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> SENSOR_SIGNAL =
+        COMPONENTS.register("sensor_signal", () -> DataComponentType.<Integer>builder()
+            .persistent(Codec.INT)
+            .networkSynchronized(ByteBufCodecs.VAR_INT)
+            .build());
+
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<RadioactiveContents>> RADIOACTIVE_CONTENTS =
         COMPONENTS.register("radioactive_contents", () -> DataComponentType.<RadioactiveContents>builder()
             .persistent(RadioactiveContents.CODEC)
