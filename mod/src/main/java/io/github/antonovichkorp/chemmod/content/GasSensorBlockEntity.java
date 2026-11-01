@@ -32,6 +32,10 @@ public class GasSensorBlockEntity extends BlockEntity {
     public double combustibleMoleFraction() { return combustibleMoleFraction; }
     public double toxicMoleFraction() { return toxicMoleFraction; }
 
+    public int getSignalStrength() {
+        return (int) Math.min(15.0, combustibleMoleFraction * 15.0);
+    }
+
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);

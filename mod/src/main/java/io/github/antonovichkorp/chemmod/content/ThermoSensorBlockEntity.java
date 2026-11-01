@@ -25,6 +25,14 @@ public class ThermoSensorBlockEntity extends BlockEntity {
         return ApparatusThermalModel.AMBIENT_TEMPERATURE_KELVIN;
     }
 
+    public int getSignalStrength() {
+        double ambientTemp = ApparatusThermalModel.AMBIENT_TEMPERATURE_KELVIN;
+        double delta = bodyTemperatureKelvin - ambientTemp;
+        if (delta <= 0.0) return 0;
+        if (delta >= 10.0) return 15;
+        return (int) (delta * 15.0 / 10.0);
+    }
+
     public void setBodyTemperatureKelvin(double temperature) {
         this.bodyTemperatureKelvin = temperature;
     }
