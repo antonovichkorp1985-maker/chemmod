@@ -493,6 +493,37 @@
         "activationEnergyJoulesPerMole": 45000.0
       },
       "displayDescriptionKey": "reaction.chemmod.amine_dehydrogenation.description"
+    },
+    {
+      "id": "chemmod:pcb_copper_etching",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": [
+          "Cu",
+          "Fe",
+          "Cl"
+        ],
+        "requiredElements": [
+          "Cu"
+        ],
+        "requireNeutral": true
+      },
+      "coReactantStructures": [
+        "Cl[Fe](Cl)Cl"
+      ],
+      "productStructures": [
+        "Cl[Cu]Cl",
+        "Cl[Fe]Cl"
+      ],
+      "conditions": {
+        "minimumTemperatureKelvin": 293.0
+      },
+      "displayNameKey": "reaction.chemmod.pcb_copper_etching",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 100.0,
+        "activationEnergyJoulesPerMole": 25000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.pcb_copper_etching.description"
     }
   ]
 }
