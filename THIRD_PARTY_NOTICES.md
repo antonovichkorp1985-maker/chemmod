@@ -1,7 +1,7 @@
 # Third-party notices
 
-ChemMod's All Rights Reserved terms apply only to original ChemMod materials.
-They do not replace or restrict the licenses of the components below.
+ChemMod is licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
+Components below remain governed by their own licenses.
 
 ## Kotlin standard library
 
@@ -43,6 +43,16 @@ Create code is made available by The Create Team / The Creators of Create under
 its MIT code license; Create assets retain their separate All Rights Reserved
 status. See <https://github.com/Creators-of-Create/Create/blob/mc1.21.1-6.0.10/LICENSE.md>.
 
+## Create: Power Grid
+
+ChemMod 1.0.2-test.8 references the public API of Create: Power Grid by patryk3211
+for optional electrical-network interoperability. Create: Power Grid is **not embedded,
+redistributed, or copied** into ChemMod; it remains a separately installed optional
+runtime mod. No Create: Power Grid assets or source code are included in this repository.
+
+Create: Power Grid is made available by patryk3211 under the Apache License, Version 2.0:
+<https://github.com/patryk3211/PowerGrid>
+
 ## Platform dependencies
 
 Minecraft, NeoForge, and their APIs are external platform dependencies and are
@@ -55,5 +65,5 @@ Corporation. ChemMod is not affiliated with or endorsed by Microsoft or Mojang.
 The rack, tray, vial-label and reactor models/textures introduced in test.7 are
 original ChemMod procedural assets produced by `scripts/generate_lab_assets.py`.
 They do not copy external machine models or textures and are covered by the
-repository's ChemMod license. The generator uses only the Python standard
-library; it introduces no bundled asset-library dependency.
+Apache License, Version 2.0 (see LICENSE and NOTICE). The generator uses only the
+Python standard library; it introduces no bundled asset-library dependency.
