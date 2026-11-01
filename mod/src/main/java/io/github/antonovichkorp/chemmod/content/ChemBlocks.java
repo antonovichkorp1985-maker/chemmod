@@ -4,9 +4,13 @@ import io.github.antonovichkorp.chemmod.ChemMod;
 import io.github.antonovichkorp.chemmod.content.CableTerminalBlock;
 import io.github.antonovichkorp.chemmod.content.DynamoGeneratorBlock;
 import io.github.antonovichkorp.chemmod.content.ElectricHeaterBlock;
+import io.github.antonovichkorp.chemmod.content.ElectricValveBlock;
 import io.github.antonovichkorp.chemmod.content.FePowerGatewayBlock;
 import io.github.antonovichkorp.chemmod.content.GalvanicBatteryBlock;
 import io.github.antonovichkorp.chemmod.content.GasSensorBlock;
+import io.github.antonovichkorp.chemmod.content.RelayContactorBlock;
+import io.github.antonovichkorp.chemmod.content.ShieldedCableTerminalBlock;
+import io.github.antonovichkorp.chemmod.content.TelemetryChannelBlock;
 import io.github.antonovichkorp.chemmod.content.ThermoSensorBlock;
 import net.minecraft.core.registries.Registries;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -238,6 +242,58 @@ public final class ChemBlocks {
                 .mapColor(MapColor.METAL)
                 .requiresCorrectToolForDrops()
                 .strength(3.0F, 5.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E3: relay contactor — coil-controlled high-power switch, no redstone. */
+    public static final DeferredHolder<Block, RelayContactorBlock> RELAY_CONTACTOR = BLOCKS.register(
+        "relay_contactor",
+        () -> new RelayContactorBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .requiresCorrectToolForDrops()
+                .strength(2.0F, 4.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E3: electric valve — voltage-actuated gas/fluid flow control, no redstone. */
+    public static final DeferredHolder<Block, ElectricValveBlock> ELECTRIC_VALVE = BLOCKS.register(
+        "electric_valve",
+        () -> new ElectricValveBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .requiresCorrectToolForDrops()
+                .strength(2.0F, 4.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E3: shielded cable terminal — high-insulation, shielded conductor for telemetry. */
+    public static final DeferredHolder<Block, ShieldedCableTerminalBlock> SHIELDED_CABLE_TERMINAL = BLOCKS.register(
+        "shielded_cable_terminal",
+        () -> new ShieldedCableTerminalBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.COLOR_LIGHT_GRAY)
+                .requiresCorrectToolForDrops()
+                .strength(1.0F, 3.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E3: telemetry channel — digital data over power lines, 8 channels @ 9600 baud. */
+    public static final DeferredHolder<Block, TelemetryChannelBlock> TELEMETRY_CHANNEL = BLOCKS.register(
+        "telemetry_channel",
+        () -> new TelemetryChannelBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.COLOR_LIGHT_GRAY)
+                .requiresCorrectToolForDrops()
+                .strength(1.0F, 3.0F)
                 .sound(SoundType.METAL)
                 .noOcclusion()
         )

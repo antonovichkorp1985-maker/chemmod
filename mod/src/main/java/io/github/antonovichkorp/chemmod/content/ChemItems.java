@@ -158,6 +158,14 @@ public final class ChemItems {
         "thermo_sensor", () -> new BlockItem(ChemBlocks.THERMO_SENSOR.get(), new Item.Properties().stacksTo(1)));
     public static final DeferredHolder<Item, BlockItem> FE_POWER_GATEWAY = ITEMS.register(
         "fe_power_gateway", () -> new BlockItem(ChemBlocks.FE_POWER_GATEWAY.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> RELAY_CONTACTOR = ITEMS.register(
+        "relay_contactor", () -> new BlockItem(ChemBlocks.RELAY_CONTACTOR.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> ELECTRIC_VALVE = ITEMS.register(
+        "electric_valve", () -> new BlockItem(ChemBlocks.ELECTRIC_VALVE.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> SHIELDED_CABLE_TERMINAL = ITEMS.register(
+        "shielded_cable_terminal", () -> new BlockItem(ChemBlocks.SHIELDED_CABLE_TERMINAL.get(), new Item.Properties().stacksTo(64)));
+    public static final DeferredHolder<Item, BlockItem> TELEMETRY_CHANNEL = ITEMS.register(
+        "telemetry_channel", () -> new BlockItem(ChemBlocks.TELEMETRY_CHANNEL.get(), new Item.Properties().stacksTo(1)));
 
     private static final List<MaterialItemRegistration> MATERIAL_ITEMS = registerMaterialItems();
     private static final List<MoltenItemRegistration> MOLTEN_ITEMS = registerMoltenItems();
@@ -202,6 +210,10 @@ public final class ChemItems {
                 output.accept(new ItemStack(GAS_SENSOR.get()));
                 output.accept(new ItemStack(THERMO_SENSOR.get()));
                 output.accept(new ItemStack(FE_POWER_GATEWAY.get()));
+                output.accept(new ItemStack(RELAY_CONTACTOR.get()));
+                output.accept(new ItemStack(ELECTRIC_VALVE.get()));
+                output.accept(new ItemStack(SHIELDED_CABLE_TERMINAL.get()));
+                output.accept(new ItemStack(TELEMETRY_CHANNEL.get()));
                 MATERIAL_ITEMS.forEach(registration -> output.accept(new ItemStack(registration.holder().get())));
                 MOLTEN_ITEMS.forEach(registration -> output.accept(defaultMoltenStack(registration)));
             })

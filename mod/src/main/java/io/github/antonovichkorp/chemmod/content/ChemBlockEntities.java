@@ -69,6 +69,22 @@ public final class ChemBlockEntities {
         BLOCK_ENTITY_TYPES.register("thermo_sensor", () -> BlockEntityType.Builder.of(
             ThermoSensorBlockEntity::new, ChemBlocks.THERMO_SENSOR.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<RelayContactorBlockEntity>> RELAY_CONTACTOR =
+        BLOCK_ENTITY_TYPES.register("relay_contactor", () -> BlockEntityType.Builder.of(
+            RelayContactorBlockEntity::new, ChemBlocks.RELAY_CONTACTOR.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ElectricValveBlockEntity>> ELECTRIC_VALVE =
+        BLOCK_ENTITY_TYPES.register("electric_valve", () -> BlockEntityType.Builder.of(
+            ElectricValveBlockEntity::new, ChemBlocks.ELECTRIC_VALVE.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ShieldedCableTerminalBlockEntity>> SHIELDED_CABLE_TERMINAL =
+        BLOCK_ENTITY_TYPES.register("shielded_cable_terminal", () -> BlockEntityType.Builder.of(
+            ShieldedCableTerminalBlockEntity::new, ChemBlocks.SHIELDED_CABLE_TERMINAL.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TelemetryChannelBlockEntity>> TELEMETRY_CHANNEL =
+        BLOCK_ENTITY_TYPES.register("telemetry_channel", () -> BlockEntityType.Builder.of(
+            TelemetryChannelBlockEntity::new, ChemBlocks.TELEMETRY_CHANNEL.get()).build(null));
+
     private ChemBlockEntities() {}
 
     public static void register(IEventBus eventBus) {
