@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "WGW",
+    "WPW",
+    "WGW"
+  ],
+  "key": {
+    "W": {
+      "tag": "c:wires"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "P": {
+      "tag": "c:plates"
+    }
+  },
+  "result": {
+    "id": "chemmod:gas_sensor",
+    "count": 1
+  }
+}
