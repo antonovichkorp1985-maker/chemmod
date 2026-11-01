@@ -61,6 +61,14 @@ public final class ChemBlockEntities {
         BLOCK_ENTITY_TYPES.register("electric_heater", () -> BlockEntityType.Builder.of(
             ElectricHeaterBlockEntity::new, ChemBlocks.ELECTRIC_HEATER.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<GasSensorBlockEntity>> GAS_SENSOR =
+        BLOCK_ENTITY_TYPES.register("gas_sensor", () -> BlockEntityType.Builder.of(
+            GasSensorBlockEntity::new, ChemBlocks.GAS_SENSOR.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ThermoSensorBlockEntity>> THERMO_SENSOR =
+        BLOCK_ENTITY_TYPES.register("thermo_sensor", () -> BlockEntityType.Builder.of(
+            ThermoSensorBlockEntity::new, ChemBlocks.THERMO_SENSOR.get()).build(null));
+
     private ChemBlockEntities() {}
 
     public static void register(IEventBus eventBus) {

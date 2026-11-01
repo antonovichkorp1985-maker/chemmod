@@ -6,6 +6,8 @@ import io.github.antonovichkorp.chemmod.content.DynamoGeneratorBlock;
 import io.github.antonovichkorp.chemmod.content.ElectricHeaterBlock;
 import io.github.antonovichkorp.chemmod.content.FePowerGatewayBlock;
 import io.github.antonovichkorp.chemmod.content.GalvanicBatteryBlock;
+import io.github.antonovichkorp.chemmod.content.GasSensorBlock;
+import io.github.antonovichkorp.chemmod.content.ThermoSensorBlock;
 import net.minecraft.core.registries.Registries;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.minecraft.world.level.block.Block;
@@ -197,6 +199,32 @@ public final class ChemBlocks {
                 .mapColor(MapColor.METAL)
                 .requiresCorrectToolForDrops()
                 .strength(2.0F, 4.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E2: gas sensor — reads composition, pressure, combustible and toxic fraction from WorldGasField. */
+    public static final DeferredHolder<Block, GasSensorBlock> GAS_SENSOR = BLOCKS.register(
+        "gas_sensor",
+        () -> new GasSensorBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .requiresCorrectToolForDrops()
+                .strength(1.0F, 3.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E2: thermo sensor — reads apparatus body temperature and environment temperature. */
+    public static final DeferredHolder<Block, ThermoSensorBlock> THERMO_SENSOR = BLOCKS.register(
+        "thermo_sensor",
+        () -> new ThermoSensorBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .requiresCorrectToolForDrops()
+                .strength(1.0F, 3.0F)
                 .sound(SoundType.METAL)
                 .noOcclusion()
         )

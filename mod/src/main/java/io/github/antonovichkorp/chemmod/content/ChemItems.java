@@ -152,6 +152,10 @@ public final class ChemItems {
         "dynamo_generator", () -> new BlockItem(ChemBlocks.DYNAMO_GENERATOR.get(), new Item.Properties().stacksTo(1)));
     public static final DeferredHolder<Item, BlockItem> ELECTRIC_HEATER = ITEMS.register(
         "electric_heater", () -> new BlockItem(ChemBlocks.ELECTRIC_HEATER.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> GAS_SENSOR = ITEMS.register(
+        "gas_sensor", () -> new BlockItem(ChemBlocks.GAS_SENSOR.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> THERMO_SENSOR = ITEMS.register(
+        "thermo_sensor", () -> new BlockItem(ChemBlocks.THERMO_SENSOR.get(), new Item.Properties().stacksTo(1)));
     public static final DeferredHolder<Item, BlockItem> FE_POWER_GATEWAY = ITEMS.register(
         "fe_power_gateway", () -> new BlockItem(ChemBlocks.FE_POWER_GATEWAY.get(), new Item.Properties().stacksTo(1)));
 
@@ -195,6 +199,8 @@ public final class ChemItems {
                 output.accept(new ItemStack(GALVANIC_BATTERY.get()));
                 output.accept(new ItemStack(DYNAMO_GENERATOR.get()));
                 output.accept(new ItemStack(ELECTRIC_HEATER.get()));
+                output.accept(new ItemStack(GAS_SENSOR.get()));
+                output.accept(new ItemStack(THERMO_SENSOR.get()));
                 output.accept(new ItemStack(FE_POWER_GATEWAY.get()));
                 MATERIAL_ITEMS.forEach(registration -> output.accept(new ItemStack(registration.holder().get())));
                 MOLTEN_ITEMS.forEach(registration -> output.accept(defaultMoltenStack(registration)));
