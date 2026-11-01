@@ -8,6 +8,7 @@ import io.github.antonovichkorp.chemmod.content.ElectricValveBlock;
 import io.github.antonovichkorp.chemmod.content.FePowerGatewayBlock;
 import io.github.antonovichkorp.chemmod.content.GalvanicBatteryBlock;
 import io.github.antonovichkorp.chemmod.content.GasSensorBlock;
+import io.github.antonovichkorp.chemmod.content.PlcControllerBlock;
 import io.github.antonovichkorp.chemmod.content.RelayContactorBlock;
 import io.github.antonovichkorp.chemmod.content.ShieldedCableTerminalBlock;
 import io.github.antonovichkorp.chemmod.content.TelemetryChannelBlock;
@@ -294,6 +295,19 @@ public final class ChemBlocks {
                 .mapColor(MapColor.COLOR_LIGHT_GRAY)
                 .requiresCorrectToolForDrops()
                 .strength(1.0F, 3.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E4: PLC controller — evaluates up to 32 hysteresis rules over sensor inputs to drive outputs. */
+    public static final DeferredHolder<Block, PlcControllerBlock> PLC_CONTROLLER = BLOCKS.register(
+        "plc_controller",
+        () -> new PlcControllerBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .requiresCorrectToolForDrops()
+                .strength(2.0F, 4.0F)
                 .sound(SoundType.METAL)
                 .noOcclusion()
         )

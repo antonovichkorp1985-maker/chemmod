@@ -85,6 +85,10 @@ public final class ChemBlockEntities {
         BLOCK_ENTITY_TYPES.register("telemetry_channel", () -> BlockEntityType.Builder.of(
             TelemetryChannelBlockEntity::new, ChemBlocks.TELEMETRY_CHANNEL.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PlcControllerBlockEntity>> PLC_CONTROLLER =
+        BLOCK_ENTITY_TYPES.register("plc_controller", () -> BlockEntityType.Builder.of(
+            PlcControllerBlockEntity::new, ChemBlocks.PLC_CONTROLLER.get()).build(null));
+
     private ChemBlockEntities() {}
 
     public static void register(IEventBus eventBus) {

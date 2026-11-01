@@ -166,6 +166,8 @@ public final class ChemItems {
         "shielded_cable_terminal", () -> new BlockItem(ChemBlocks.SHIELDED_CABLE_TERMINAL.get(), new Item.Properties().stacksTo(64)));
     public static final DeferredHolder<Item, BlockItem> TELEMETRY_CHANNEL = ITEMS.register(
         "telemetry_channel", () -> new BlockItem(ChemBlocks.TELEMETRY_CHANNEL.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> PLC_CONTROLLER = ITEMS.register(
+        "plc_controller", () -> new BlockItem(ChemBlocks.PLC_CONTROLLER.get(), new Item.Properties().stacksTo(1)));
 
     private static final List<MaterialItemRegistration> MATERIAL_ITEMS = registerMaterialItems();
     private static final List<MoltenItemRegistration> MOLTEN_ITEMS = registerMoltenItems();
@@ -214,6 +216,7 @@ public final class ChemItems {
                 output.accept(new ItemStack(ELECTRIC_VALVE.get()));
                 output.accept(new ItemStack(SHIELDED_CABLE_TERMINAL.get()));
                 output.accept(new ItemStack(TELEMETRY_CHANNEL.get()));
+                output.accept(new ItemStack(PLC_CONTROLLER.get()));
                 MATERIAL_ITEMS.forEach(registration -> output.accept(new ItemStack(registration.holder().get())));
                 MOLTEN_ITEMS.forEach(registration -> output.accept(defaultMoltenStack(registration)));
             })
