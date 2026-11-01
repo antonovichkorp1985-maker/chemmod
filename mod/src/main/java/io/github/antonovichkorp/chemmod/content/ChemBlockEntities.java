@@ -89,6 +89,10 @@ public final class ChemBlockEntities {
         BLOCK_ENTITY_TYPES.register("plc_controller", () -> BlockEntityType.Builder.of(
             PlcControllerBlockEntity::new, ChemBlocks.PLC_CONTROLLER.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ReflowOvenBlockEntity>> REFLOW_OVEN =
+        BLOCK_ENTITY_TYPES.register("reflow_oven", () -> BlockEntityType.Builder.of(
+            ReflowOvenBlockEntity::new, ChemBlocks.REFLOW_OVEN.get()).build(null));
+
     private ChemBlockEntities() {}
 
     public static void register(IEventBus eventBus) {

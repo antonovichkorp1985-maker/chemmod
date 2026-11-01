@@ -117,6 +117,7 @@ enum class MaterialForm {
     GAS,
     SOLUTION,
     CATALYST_COUPON,
+    PASTE,
 }
 
 /** A processable bulk material and the physical forms ChemMod owns for it. */

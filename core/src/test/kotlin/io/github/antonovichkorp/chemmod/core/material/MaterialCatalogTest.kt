@@ -39,7 +39,7 @@ class MaterialCatalogTest {
         assertEquals(1357.77, melting.conditions.minimumTemperatureKelvin)
 
         val itemForms = MaterialItemExports.bundledSolidForms()
-        assertEquals(12, itemForms.size)
+        assertEquals(21, itemForms.size)
         assertTrue(itemForms.any { it.registryPath == "copper_ingot" })
         assertTrue(itemForms.any { it.registryPath == "copper_catalyst_coupon" })
         assertTrue(itemForms.any { it.registryPath == "copper_purified_crushed_ore" })
@@ -58,21 +58,22 @@ class MaterialCatalogTest {
         assertEquals("PURIFIED_CRUSHED_ORE", washingTransition.outputForm)
         assertEquals(washingTransition.inputMassMicrograms, washingTransition.outputMassMicrograms)
 
-        val partition = MaterialProcessExports.bundledPartitionProcesses().single()
+val partition = MaterialProcessExports.bundledPartitionProcesses().single()
         assertEquals("PURIFIED_CRUSHED_ORE", partition.inputForm)
         assertEquals("DUST", partition.primaryOutputForm)
         assertEquals("DUST", partition.impurityOutputForm)
         assertEquals(861_632_033L, partition.referenceInputMassMicrograms)
 
         val moltenContainers = MaterialItemExports.bundledMoltenContainers()
-        assertEquals("molten_copper_crucible", moltenContainers.single().registryPath)
-        assertEquals("LIQUID", moltenContainers.single().formName)
+        val copperMolten = moltenContainers.single { it.registryPath == "molten_copper_crucible" }
+        assertEquals("molten_copper_crucible", copperMolten.registryPath)
+        assertEquals("LIQUID", copperMolten.formName)
 
         val meltingTransitions = MaterialProcessExports.bundledMeltingTransitions()
-        assertEquals(7, meltingTransitions.size)
+        assertEquals(8, meltingTransitions.size)
         assertTrue(meltingTransitions.all { it.outputForm == "LIQUID" })
         assertTrue(meltingTransitions.all { it.inputMassMicrograms * it.inputCount == 1_000_000_000L })
-        assertTrue(meltingTransitions.all { it.minimumTemperatureKelvin == 1357.77 })
+        assertTrue(meltingTransitions.any { it.processId == "chemmod:melt_copper" && it.minimumTemperatureKelvin == 1357.77 })
         val castingTransition = MaterialProcessExports.bundledCastingTransitions().single()
         assertEquals("LIQUID", castingTransition.inputForm)
         assertEquals("INGOT", castingTransition.outputForm)

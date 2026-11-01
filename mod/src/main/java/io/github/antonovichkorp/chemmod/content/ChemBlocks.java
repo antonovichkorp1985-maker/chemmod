@@ -105,6 +105,18 @@ public final class ChemBlocks {
         )
     );
 
+    public static final DeferredHolder<Block, ReflowOvenBlock> REFLOW_OVEN = BLOCKS.register(
+        "reflow_oven",
+        () -> new ReflowOvenBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.COLOR_LIGHT_GRAY)
+                .requiresCorrectToolForDrops()
+                .strength(3.0F, 6.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
     /** M3 vessel: actual vial slots, data-rule environment checks, and 1 Hz processing. */
     public static final DeferredHolder<Block, ChemicalReactorBlock> CHEMICAL_REACTOR = BLOCKS.register(
         "chemical_reactor",
