@@ -20,6 +20,11 @@ class ElectricalNetwork internal constructor(
     /** Branches between node pairs with their conductance/resistance. */
     private val branches = mutableListOf<Branch>()
 
+    /** Get all branches in this network. */
+    fun getBranches(): List<Branch> {
+        return branches.toList()
+    }
+
     /** Add current injection at a node (A). */
     fun injectCurrent(nodeId: Int, amperes: Double) {
         require(nodeId in 0 until nodeCount) { "Node id $nodeId out of range" }
@@ -58,6 +63,16 @@ class ElectricalNetwork internal constructor(
         require(emfVolts.isFinite()) { "EMF must be finite" }
         require(internalResistanceOhms > 0.0) { "Internal resistance must be positive" }
         branches += VoltageSourceBranch(fromNode, toNode, emfVolts, internalResistanceOhms)
+    }
+
+    /** Add a circuit breaker branch between two nodes. */
+    fun addCircuitBreaker(fromNode: Int, toNode: Int, ratedA: Double, iTripInstantA: Double, thermalConstantA2S: Double) {
+        require(fromNode in 0 until nodeCount && toNode in 0 until nodeCount) { "Node id out of range" }
+        require(fromNode != toNode) { "Branch cannot connect a node to itself" }
+        require(ratedA > 0.0) { "Rated current must be positive" }
+        require(iTripInstantA > 0.0) { "Instant trip current must be positive" }
+        require(thermalConstantA2S > 0.0) { "Thermal constant must be positive" }
+        branches += CircuitBreakerBranch(fromNode, toNode, ratedA, iTripInstantA, thermalConstantA2S)
     }
 
     /** Solve the network and return node voltages (V) indexed by node id. Ground node = 0.0 V. */

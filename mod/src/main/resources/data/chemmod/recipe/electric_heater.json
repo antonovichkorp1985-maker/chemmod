@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IRI",
+    "RCR",
+    "IRI"
+  ],
+  "key": {
+    "I": { "item": "minecraft:iron_ingot" },
+    "R": { "item": "minecraft:copper_ingot" },
+    "C": { "item": "chemmod:galvanic_battery" }
+  },
+  "result": {
+    "id": "chemmod:electric_heater",
+    "count": 1
+  }
+}

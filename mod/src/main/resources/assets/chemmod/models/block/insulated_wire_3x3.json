@@ -1,0 +1,24 @@
+{
+  "parent": "minecraft:block/cube_columne_fancy",
+  "textures": {
+    "all": "chemmod:block/insulated_wire_3x3"
+  },
+  "ambientocclusion": false,
+  "display": {
+    "gui": {
+      "rotation": { "x": 180, "y": 0, "z": 0 },
+      "translation": { "x": 0, "y": -0.25, "z": 0 },
+      "scale": { "x": 0.5, "y": 0.5, "z": 0.5 }
+    },
+    "ground": {
+      "rotation": { "x": 0, "y": 0, "z": 0 },
+      "translation": { "x": 0, "y": 0, "z": 0 },
+      "scale": { "x": 0.5, "y": 0.5, "z": 0.5 }
+    },
+    "fixed": {
+      "rotation": { "x": 0, "y": 0, "z": 0 },
+      "translation": { "x": 0, "y": 0, "z": 0 },
+      "scale": { "x": 0.5, "y": 0.5, "z": 0.5 }
+    }
+  }
+}

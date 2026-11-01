@@ -1,14 +1,17 @@
 package io.github.antonovichkorp.chemmod.content;
 
 import io.github.antonovichkorp.chemmod.ChemMod;
+import io.github.antonovichkorp.chemmod.content.CableTerminalBlock;
+import io.github.antonovichkorp.chemmod.content.FePowerGatewayBlock;
+import io.github.antonovichkorp.chemmod.content.GalvanicBatteryBlock;
 import net.minecraft.core.registries.Registries;
+import net.neoforged.neoforge.registries.DeferredRegister;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
-import net.neoforged.neoforge.registries.DeferredRegister;
 
 /** Blocks owned by ChemMod. World placement remains data-driven. */
 public final class ChemBlocks {
@@ -133,9 +136,9 @@ public final class ChemBlocks {
             .pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)));
 
     /** E0: bare cable terminal block — contacts, shorts, arcs; no redstone ever. */
-    public static final DeferredHolder<Block, Block> CABLE_TERMINAL_BARE = BLOCKS.register(
+    public static final DeferredHolder<Block, CableTerminalBlock> CABLE_TERMINAL_BARE = BLOCKS.register(
         "cable_terminal_bare",
-        () -> new Block(
+        () -> new CableTerminalBlock(false,
             BlockBehaviour.Properties.of()
                 .mapColor(MapColor.METAL)
                 .requiresCorrectToolForDrops()
@@ -146,9 +149,9 @@ public final class ChemBlocks {
     );
 
     /** E0: insulated cable terminal block — safe to touch within insulation limits. */
-    public static final DeferredHolder<Block, Block> CABLE_TERMINAL_INSULATED = BLOCKS.register(
+    public static final DeferredHolder<Block, CableTerminalBlock> CABLE_TERMINAL_INSULATED = BLOCKS.register(
         "cable_terminal_insulated",
-        () -> new Block(
+        () -> new CableTerminalBlock(true,
             BlockBehaviour.Properties.of()
                 .mapColor(MapColor.COLOR_GRAY)
                 .requiresCorrectToolForDrops()
@@ -159,9 +162,9 @@ public final class ChemBlocks {
     );
 
     /** E1: galvanic battery block — electrochemical EMF source, no redstone. */
-    public static final DeferredHolder<Block, Block> GALVANIC_BATTERY = BLOCKS.register(
+    public static final DeferredHolder<Block, GalvanicBatteryBlock> GALVANIC_BATTERY = BLOCKS.register(
         "galvanic_battery",
-        () -> new Block(
+        () -> new GalvanicBatteryBlock(
             BlockBehaviour.Properties.of()
                 .mapColor(MapColor.METAL)
                 .requiresCorrectToolForDrops()
@@ -192,6 +195,19 @@ public final class ChemBlocks {
                 .mapColor(MapColor.METAL)
                 .requiresCorrectToolForDrops()
                 .strength(2.0F, 4.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E2: FE power gateway — converts Forge Energy (FE/RF) to Kirchhoff network EMF. */
+    public static final DeferredHolder<Block, FePowerGatewayBlock> FE_POWER_GATEWAY = BLOCKS.register(
+        "fe_power_gateway",
+        () -> new FePowerGatewayBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .requiresCorrectToolForDrops()
+                .strength(3.0F, 5.0F)
                 .sound(SoundType.METAL)
                 .noOcclusion()
         )

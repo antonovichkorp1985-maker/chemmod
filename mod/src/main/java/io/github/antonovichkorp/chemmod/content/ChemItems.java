@@ -142,6 +142,19 @@ public final class ChemItems {
     public static final DeferredHolder<Item, LaboratoryHolderItem> LABORATORY_TRAY = ITEMS.register(
         "laboratory_tray", () -> new LaboratoryHolderItem(new Item.Properties().stacksTo(16), false));
 
+    public static final DeferredHolder<Item, BlockItem> CABLE_TERMINAL_BARE = ITEMS.register(
+        "cable_terminal_bare", () -> new BlockItem(ChemBlocks.CABLE_TERMINAL_BARE.get(), new Item.Properties().stacksTo(64)));
+    public static final DeferredHolder<Item, BlockItem> CABLE_TERMINAL_INSULATED = ITEMS.register(
+        "cable_terminal_insulated", () -> new BlockItem(ChemBlocks.CABLE_TERMINAL_INSULATED.get(), new Item.Properties().stacksTo(64)));
+    public static final DeferredHolder<Item, BlockItem> GALVANIC_BATTERY = ITEMS.register(
+        "galvanic_battery", () -> new BlockItem(ChemBlocks.GALVANIC_BATTERY.get(), new Item.Properties().stacksTo(16)));
+    public static final DeferredHolder<Item, BlockItem> DYNAMO_GENERATOR = ITEMS.register(
+        "dynamo_generator", () -> new BlockItem(ChemBlocks.DYNAMO_GENERATOR.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> ELECTRIC_HEATER = ITEMS.register(
+        "electric_heater", () -> new BlockItem(ChemBlocks.ELECTRIC_HEATER.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> FE_POWER_GATEWAY = ITEMS.register(
+        "fe_power_gateway", () -> new BlockItem(ChemBlocks.FE_POWER_GATEWAY.get(), new Item.Properties().stacksTo(1)));
+
     private static final List<MaterialItemRegistration> MATERIAL_ITEMS = registerMaterialItems();
     private static final List<MoltenItemRegistration> MOLTEN_ITEMS = registerMoltenItems();
 
@@ -177,6 +190,12 @@ public final class ChemItems {
                 output.accept(new ItemStack(DRAWPLATE.get()));
                 output.accept(new ItemStack(DOSIMETER.get()));
                 output.accept(new ItemStack(THORIUM_232_REFERENCE_SOURCE.get()));
+                output.accept(new ItemStack(CABLE_TERMINAL_BARE.get()));
+                output.accept(new ItemStack(CABLE_TERMINAL_INSULATED.get()));
+                output.accept(new ItemStack(GALVANIC_BATTERY.get()));
+                output.accept(new ItemStack(DYNAMO_GENERATOR.get()));
+                output.accept(new ItemStack(ELECTRIC_HEATER.get()));
+                output.accept(new ItemStack(FE_POWER_GATEWAY.get()));
                 MATERIAL_ITEMS.forEach(registration -> output.accept(new ItemStack(registration.holder().get())));
                 MOLTEN_ITEMS.forEach(registration -> output.accept(defaultMoltenStack(registration)));
             })

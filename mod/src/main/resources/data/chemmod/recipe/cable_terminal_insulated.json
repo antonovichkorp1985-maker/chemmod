@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "WWW",
+    "WCW",
+    "WWW"
+  ],
+  "key": {
+    "W": { "item": "minecraft:white_wool" },
+    "C": { "item": "chemmod:cable_terminal_bare" }
+  },
+  "result": {
+    "id": "chemmod:cable_terminal_insulated",
+    "count": 4
+  }
+}

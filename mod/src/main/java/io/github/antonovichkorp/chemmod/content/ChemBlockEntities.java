@@ -38,6 +38,21 @@ public final class ChemBlockEntities {
         BLOCK_ENTITY_TYPES.register("gas_tank", () -> BlockEntityType.Builder.of(
             GasTankBlockEntity::new, ChemBlocks.GAS_TANK.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CableTerminalBlockEntity>> CABLE_TERMINAL =
+        BLOCK_ENTITY_TYPES.register("cable_terminal", () -> BlockEntityType.Builder.of(
+            CableTerminalBlockEntity::new,
+            ChemBlocks.CABLE_TERMINAL_BARE.get(),
+            ChemBlocks.CABLE_TERMINAL_INSULATED.get()
+        ).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<GalvanicBatteryBlockEntity>> GALVANIC_BATTERY =
+        BLOCK_ENTITY_TYPES.register("galvanic_battery", () -> BlockEntityType.Builder.of(
+            GalvanicBatteryBlockEntity::new, ChemBlocks.GALVANIC_BATTERY.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FePowerGatewayBlockEntity>> FE_POWER_GATEWAY =
+        BLOCK_ENTITY_TYPES.register("fe_power_gateway", () -> BlockEntityType.Builder.of(
+            FePowerGatewayBlockEntity::new).build(null));
+
     private ChemBlockEntities() {}
 
     public static void register(IEventBus eventBus) {
