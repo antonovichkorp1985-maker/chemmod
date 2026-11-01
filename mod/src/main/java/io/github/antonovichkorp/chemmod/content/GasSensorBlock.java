@@ -2,6 +2,7 @@ package io.github.antonovichkorp.chemmod.content;
 
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.RenderShape;
@@ -40,5 +41,17 @@ public class GasSensorBlock extends BaseEntityBlock {
             ? null
             : createTickerHelper(type, ChemBlockEntities.GAS_SENSOR.get(),
                 (l, p, s, e) -> ((GasSensorBlockEntity) e).tick(l));
+    }
+
+    public int getWeakPower(BlockState state, Level level, BlockPos pos, Direction side) {
+        var entity = level.getBlockEntity(pos);
+        if (entity instanceof GasSensorBlockEntity) {
+            return ((GasSensorBlockEntity) entity).getSignalStrength();
+        }
+        return 0;
+    }
+
+    public boolean isSignalSource(BlockState state, Level level, BlockPos pos) {
+        return true;
     }
 }
