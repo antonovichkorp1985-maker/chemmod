@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "chemmod:glass_hf_destruction",
+      "containerMaterial": "GLASS",
+      "substanceCanonicalKey": "81bd7e0c4db6b0e3033c5cdd2246d9ce5165d690790769ea72d024d1b5ff8571",
+      "effect": "DESTROY",
+      "timeSeconds": 30
+    }
+  ]
+}
