@@ -20,7 +20,10 @@ public class GasSensorBlockEntity extends BlockEntity {
     public void tick(Level level) {
         if (level.isClientSide()) return;
         var gasField = level.getData(ChemAttachments.GAS_FIELD.get());
-        if (gasField == null) return;
+        if (gasField == null) {
+            this.combustibleMoleFraction = 0.0;
+            return;
+        }
         GasSensorReader.SensorReading reading = GasSensorReader.read(
             gasField.field(), gasField.cellOf(worldPosition));
         this.pressurePascals = reading.pressurePascals();
