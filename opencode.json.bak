@@ -1,0 +1,14 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [".opencode-local-rules.md"],
+  "permission": {
+    "external_directory": {
+      "G:/Мой диск/папка для ии/**": "allow",
+      "C:/Users/Рич/AppData/Roaming/PrismLauncher/instances/1.21.1/**": "allow"
+    },
+    "edit": {
+      "G:/Мой диск/папка для ии/**": "deny",
+      "C:/Users/Рич/AppData/Roaming/PrismLauncher/instances/1.21.1/**": "deny"
+    }
+  }
+}
