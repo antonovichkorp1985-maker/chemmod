@@ -452,4 +452,9 @@ public final class WorldGasField {
             return pressurePascalsAt(altitudeMetres) <= 0.0;
         }
     }
+
+    /** Get volumetric gas clouds within radius of a position (double coordinates). */
+    public java.util.List<VolumetricGasCloud> getCloudsInRadius(double x, double y, double z, double radiusMetres) {
+        return cloudManager.getCloudsInRadius(x, y, z, radiusMetres);
+    }
 }

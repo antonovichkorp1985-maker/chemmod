@@ -2,6 +2,8 @@ package io.github.antonovichkorp.chemmod.content;
 
 import io.github.antonovichkorp.chemmod.ChemMod;
 import io.github.antonovichkorp.chemmod.content.CableTerminalBlock;
+import io.github.antonovichkorp.chemmod.content.DynamoGeneratorBlock;
+import io.github.antonovichkorp.chemmod.content.ElectricHeaterBlock;
 import io.github.antonovichkorp.chemmod.content.FePowerGatewayBlock;
 import io.github.antonovichkorp.chemmod.content.GalvanicBatteryBlock;
 import net.minecraft.core.registries.Registries;
@@ -175,9 +177,9 @@ public final class ChemBlocks {
     );
 
     /** E1: dynamo generator block — mechanical shaft input to EMF, no redstone. */
-    public static final DeferredHolder<Block, Block> DYNAMO_GENERATOR = BLOCKS.register(
+    public static final DeferredHolder<Block, DynamoGeneratorBlock> DYNAMO_GENERATOR = BLOCKS.register(
         "dynamo_generator",
-        () -> new Block(
+        () -> new DynamoGeneratorBlock(
             BlockBehaviour.Properties.of()
                 .mapColor(MapColor.METAL)
                 .requiresCorrectToolForDrops()
@@ -188,9 +190,9 @@ public final class ChemBlocks {
     );
 
     /** E1: electric heater block — converts I^2*R power to heat, no redstone. */
-    public static final DeferredHolder<Block, Block> ELECTRIC_HEATER = BLOCKS.register(
+    public static final DeferredHolder<Block, ElectricHeaterBlock> ELECTRIC_HEATER = BLOCKS.register(
         "electric_heater",
-        () -> new Block(
+        () -> new ElectricHeaterBlock(
             BlockBehaviour.Properties.of()
                 .mapColor(MapColor.METAL)
                 .requiresCorrectToolForDrops()

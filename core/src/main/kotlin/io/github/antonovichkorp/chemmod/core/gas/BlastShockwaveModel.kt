@@ -323,4 +323,15 @@ class VolumetricGasCloudManager {
     }
 
     fun getClouds(): List<VolumetricGasCloud> = clouds.toList()
+
+    /** Get clouds within radius of a position. */
+    fun getCloudsInRadius(centerX: Double, centerY: Double, centerZ: Double, radiusMetres: Double): List<VolumetricGasCloud> {
+        val radiusSq = radiusMetres * radiusMetres
+        return clouds.filter { cloud ->
+            val dx = cloud.centerX - centerX
+            val dy = cloud.centerY - centerY
+            val dz = cloud.centerZ - centerZ
+            dx * dx + dy * dy + dz * dz <= radiusSq
+        }
+    }
 }

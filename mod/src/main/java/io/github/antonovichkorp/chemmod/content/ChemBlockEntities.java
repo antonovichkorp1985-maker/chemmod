@@ -53,6 +53,14 @@ public final class ChemBlockEntities {
         BLOCK_ENTITY_TYPES.register("fe_power_gateway", () -> BlockEntityType.Builder.of(
             FePowerGatewayBlockEntity::new).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DynamoGeneratorBlockEntity>> DYNAMO_GENERATOR =
+        BLOCK_ENTITY_TYPES.register("dynamo_generator", () -> BlockEntityType.Builder.of(
+            DynamoGeneratorBlockEntity::new, ChemBlocks.DYNAMO_GENERATOR.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ElectricHeaterBlockEntity>> ELECTRIC_HEATER =
+        BLOCK_ENTITY_TYPES.register("electric_heater", () -> BlockEntityType.Builder.of(
+            ElectricHeaterBlockEntity::new, ChemBlocks.ELECTRIC_HEATER.get()).build(null));
+
     private ChemBlockEntities() {}
 
     public static void register(IEventBus eventBus) {
