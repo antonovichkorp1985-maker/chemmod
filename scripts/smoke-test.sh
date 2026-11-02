@@ -83,8 +83,8 @@ jar tf "$mod_jar" | grep -q '^META-INF/THIRD_PARTY_NOTICES.md$' || {
     echo "Smoke-test failure: third-party notices are missing from $mod_jar" >&2
     exit 1
 }
-unzip -p "$mod_jar" META-INF/neoforge.mods.toml | grep -q 'license="All Rights Reserved"' || {
-    echo "Smoke-test failure: mod metadata does not identify All Rights Reserved" >&2
+unzip -p "$mod_jar" META-INF/neoforge.mods.toml | grep -q 'license="Apache-2.0"' || {
+    echo "Smoke-test failure: mod metadata does not identify Apache-2.0" >&2
     exit 1
 }
 unzip -p "$mod_jar" META-INF/neoforge.mods.toml | grep -q 'modId="tfc"' || {
