@@ -74,6 +74,20 @@ class GasFieldReactionTest {
     }
 
     @Test
+    fun `hydrogen flammability limits validated from molecular formula`() {
+        // H2: H₂ + ½O₂ → H₂O, oxygen demand = 0.5
+        // LFL ≈ 0.55·C_st, UFL ≈ 3.5·C_st where C_st = 100/(1+4.773·n_O2)
+        val h2Formula = mapOf("H" to 2)
+        val limits = GasPhase.flammabilityLimits(h2Formula)!!
+        // H₂ has no halogens, positive oxygen demand
+        assertTrue(limits.lowerVolumePercent > 0.0, "H₂ should have a lower flammability limit")
+        assertTrue(limits.upperVolumePercent > limits.lowerVolumePercent, "UFL should be above LFL")
+        // H₂ flammability: roughly 4% LFL to 75% UFL (actual values ~4%..75%)
+        assertTrue(limits.lowerVolumePercent < 50.0, "H₂ LFL should be below 50%")
+        assertTrue(limits.upperVolumePercent > 25.0, "H₂ UFL should be above 25%")
+    }
+
+    @Test
     fun `legacy formula labels are not guessed into molecular graphs`() {
         field.addMoles(cell, "CH4", 1.0)
         field.addMoles(cell, "O2", 2.0)

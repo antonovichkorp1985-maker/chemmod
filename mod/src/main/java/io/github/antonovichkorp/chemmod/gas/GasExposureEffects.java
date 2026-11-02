@@ -1,32 +1,82 @@
 package io.github.antonovichkorp.chemmod.gas;
 
+import io.github.antonovichkorp.chemmod.core.gas.GasExposure;
 import io.github.antonovichkorp.chemmod.core.gas.GasToxicity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
- * Maps the one currently supported acute atmosphere hazard to a vanilla player effect.
+ * Applies exposure effects from the gas field to living entities.
  *
- * <p>This deliberately handles oxygen displacement only. The 19.5% oxygen boundary is the
- * established oxygen-deficient-atmosphere criterion already used by {@link GasToxicity}; this
- * short Weakness effect is a gameplay warning for that condition, not a toxic-dose calculation.
- * Other mechanisms remain informational until their exposure limits and time basis are modeled.
+ * <p>Uses the core {@link GasExposure} model which evaluates mechanisms structurally:
+ * acid gases with moisture, carbon monoxide binding, oxidisers, and oxygen displacement.
+ * Effects are time-integrated (chronic dose) and acute (IDLH).
  */
 public final class GasExposureEffects {
-    /** Reapply once per gas-field step; the short duration clears promptly after leaving the cell. */
-    private static final int EFFECT_DURATION_TICKS = 40;
+    /** One gas field step per second of game time (matches GasFieldTicker). */
+    private static final int TICKS_PER_STEP = 20;
+    private static final double STEP_SECONDS = TICKS_PER_STEP / 20.0;
 
-    public static boolean applyOxygenDeficiency(LivingEntity entity, WorldGasField gas, BlockPos pos) {
-        double oxygenFraction = gas.atmosphereCompositionAt(pos).getOrDefault("O2", 0.0);
-        if (!Double.isFinite(oxygenFraction) || oxygenFraction >= GasToxicity.SAFE_OXYGEN_FRACTION) {
-            return false;
+    /** Per-entity chronic dose accumulation (ppm × minutes). Key = entity UUID + species. */
+    private static final Map<String, Map<String, Double>> CHRONIC_DOSE = new ConcurrentHashMap<>();
+
+    public static void applyExposure(LivingEntity entity, WorldGasField gas, BlockPos pos) {
+        Map<String, Double> composition = gas.atmosphereCompositionAt(pos);
+        if (composition.isEmpty()) {
+            return;
         }
-        entity.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, EFFECT_DURATION_TICKS, 0));
-        return true;
+
+        String entityKey = entity.getUUID().toString();
+        Map<String, Double> entityDose = CHRONIC_DOSE.computeIfAbsent(entityKey, k -> new ConcurrentHashMap<>());
+
+        var result = GasExposure.INSTANCE.evaluate(composition, STEP_SECONDS, entityDose);
+        var exposures = result.getFirst();
+        var updatedDose = result.getSecond();
+
+        // Update stored chronic dose
+        updatedDose.forEach(entityDose::put);
+
+        for (GasExposure.ExposureResult exposure : exposures) {
+            applyMechanismEffect(entity, exposure);
+        }
     }
 
-    private GasExposureEffects() {
+    private static void applyMechanismEffect(LivingEntity entity, GasExposure.ExposureResult exposure) {
+        if (exposure.getSeverity() == 0) return;
+
+        // Damage
+        double dps = GasExposure.INSTANCE.damagePerSecond(exposure);
+        if (dps > 0.0) {
+            // Scale to half-hearts per step
+            float damage = (float) (dps * STEP_SECONDS * 2.0); // half-hearts
+            entity.hurt(entity.damageSources().generic(), damage);
+        }
+
+        // Potion effects
+        var effectType = GasExposure.INSTANCE.effectType(exposure);
+        if (effectType != null) {
+            int duration = TICKS_PER_STEP * 2; // 2 seconds, refreshed each step
+            int amplifier = GasExposure.INSTANCE.effectAmplifier(exposure);
+            Holder<MobEffect> effect = switch (effectType) {
+                case WEAKNESS -> MobEffects.WEAKNESS;
+                case WITHER -> MobEffects.WITHER;
+                case POISON -> MobEffects.POISON;
+            };
+            entity.addEffect(new MobEffectInstance(effect, duration, amplifier));
+        }
     }
+
+    /** Clear chronic dose for an entity (e.g. on death, dimension change). */
+    public static void clearDose(LivingEntity entity) {
+        CHRONIC_DOSE.remove(entity.getUUID().toString());
+    }
+
+    private GasExposureEffects() {}
 }

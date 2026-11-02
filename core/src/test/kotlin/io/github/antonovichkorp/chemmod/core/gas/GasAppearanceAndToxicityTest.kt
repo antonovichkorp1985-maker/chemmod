@@ -98,4 +98,25 @@ class GasAppearanceAndToxicityTest {
         )
         assertEquals(listOf(ToxicityAssessment.NoModel), GasToxicity.assess(emptyMap()))
     }
+
+    @Test
+    fun `exposure limits are attached per mechanism, not per substance`() {
+        // Cl2 at 100 ppm (0.01% = 100 ppm) wet -> ACID and OXIDISER
+        val findings = GasToxicity.assess(mapOf("Cl2" to 0.001, "H2O" to 0.02, "N2" to 0.779, "O2" to 0.2))
+        val acid = findings.filterIsInstance<ToxicityAssessment.ByMechanism>()
+            .find { it.mechanism == Mechanism.ACID_WITH_MOISTURE }
+        val oxid = findings.filterIsInstance<ToxicityAssessment.ByMechanism>()
+            .find { it.mechanism == Mechanism.OXIDISER }
+        assertTrue(acid != null && acid.tlvPpm == 5.0, "ACID TLV should be 5 ppm")
+        assertTrue(acid != null && acid.idlhPpm == 50.0, "ACID IDLH should be 50 ppm")
+        assertTrue(oxid != null && oxid.tlvPpm == 0.1, "OXIDISER TLV should be 0.1 ppm")
+        assertTrue(oxid != null && oxid.idlhPpm == 1.0, "OXIDISER IDLH should be 1 ppm")
+
+        // CO at 100 ppm -> CO_BINDING
+        val coFindings = GasToxicity.assess(mapOf("CO" to 0.0001, "N2" to 0.78, "O2" to 0.2199))
+        val co = coFindings.filterIsInstance<ToxicityAssessment.ByMechanism>()
+            .find { it.mechanism == Mechanism.CARBON_MONOXIDE_BINDING }
+        assertTrue(co != null && co.tlvPpm == 25.0, "CO TLV should be 25 ppm")
+        assertTrue(co != null && co.idlhPpm == 250.0, "CO IDLH should be 250 ppm")
+    }
 }

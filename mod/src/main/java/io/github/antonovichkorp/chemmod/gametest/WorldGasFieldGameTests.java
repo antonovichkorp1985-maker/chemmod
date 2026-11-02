@@ -109,8 +109,8 @@ public class WorldGasFieldGameTests {
         BlockPos pos = helper.absolutePos(HERE);
         var entity = helper.spawn(EntityType.ZOMBIE, HERE);
 
-        helper.assertTrue(!GasExposureEffects.applyOxygenDeficiency(entity, gas, pos),
-            "normal dry air was classified as oxygen deficient");
+        // Normal air - no effect
+        GasExposureEffects.applyExposure(entity, gas, pos);
         helper.assertTrue(!entity.hasEffect(net.minecraft.world.effect.MobEffects.WEAKNESS),
             "normal dry air applied the oxygen-deficiency warning");
 
@@ -120,8 +120,10 @@ public class WorldGasFieldGameTests {
         double oxygenFraction = gas.atmosphereCompositionAt(pos).getOrDefault("O2", 0.0);
         helper.assertTrue(oxygenFraction < 0.195,
             "the test mixture did not cross the oxygen-deficient-atmosphere boundary");
-        helper.assertTrue(GasExposureEffects.applyOxygenDeficiency(entity, gas, pos),
-            "oxygen-deficient air did not activate the living-entity warning");
+
+        // Apply exposure - should get Weakness from oxygen displacement
+        GasExposureEffects.clearDose(entity); // Reset chronic dose for clean test
+        GasExposureEffects.applyExposure(entity, gas, pos);
         helper.assertTrue(entity.hasEffect(net.minecraft.world.effect.MobEffects.WEAKNESS),
             "oxygen-deficient air did not apply the short Weakness warning effect");
         helper.succeed();

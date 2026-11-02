@@ -35,6 +35,7 @@ neoForge {
                 )
             )
             systemProperty("neoforge.enabledGameTestNamespaces", "chemmod")
+            gameDirectory.set(layout.projectDirectory.dir(providers.gradleProperty("chemmod.runDir").orElse("run")))
         }
     }
 

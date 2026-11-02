@@ -50,7 +50,7 @@ public final class GasFieldTicker {
 
     private static void applyPlayerExposure(ServerLevel level, WorldGasField gas) {
         for (ServerPlayer player : level.players()) {
-            GasExposureEffects.applyOxygenDeficiency(player, gas, player.blockPosition());
+            GasExposureEffects.applyExposure(player, gas, player.blockPosition());
         }
     }
 
