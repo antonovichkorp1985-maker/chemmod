@@ -3,6 +3,7 @@ package io.github.antonovichkorp.chemmod.gametest;
 import io.github.antonovichkorp.chemmod.ChemMod;
 import io.github.antonovichkorp.chemmod.content.ChemBlocks;
 import io.github.antonovichkorp.chemmod.content.GasTankBlockEntity;
+import io.github.antonovichkorp.chemmod.core.Molecule;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -22,6 +23,10 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 public class GasTankGameTests {
     private static final BlockPos TANK = new BlockPos(3, 1, 1);
     private static final double AMBIENT = 293.15;
+    private static final Molecule H2 = Molecule.Companion.fromSMILESlike("[H][H]");
+    private static final Molecule O2 = Molecule.Companion.fromSMILESlike("O=O");
+    private static final Molecule N2 = Molecule.Companion.fromSMILESlike("N#N");
+    private static final Molecule H2O = Molecule.Companion.fromSMILESlike("O");
 
     @GameTest(template = "chemical_reactor_batch", timeoutTicks = 60)
     public static void theTankIsAPlaceableWorldBlock(GameTestHelper helper) {
@@ -34,7 +39,7 @@ public class GasTankGameTests {
     @GameTest(template = "chemical_reactor_batch", timeoutTicks = 60)
     public static void anOverpressureExceedsTheTankWall(GameTestHelper helper) {
         GasTankBlockEntity tank = tank(helper);
-        tank.addMoles("N2", 20.0);
+        tank.addMoles(N2, 20.0);
         helper.assertTrue(tank.pressurePascals() > GasTankBlockEntity.WALL_STRENGTH_PASCALS,
             "20 mol of gas in 0.05 m3 did not exceed the wall strength");
         helper.assertTrue(tank.isOverPressure(), "the tank did not register the over-pressure");
@@ -44,12 +49,12 @@ public class GasTankGameTests {
     @GameTest(template = "chemical_reactor_batch", timeoutTicks = 60)
     public static void aFlammableChargeInsideTheEnvelopeBurns(GameTestHelper helper) {
         GasTankBlockEntity tank = tank(helper);
-        tank.addMoles("H2", 0.5);
-        tank.addMoles("O2", 0.25);
+        tank.addMoles(H2, 0.5);
+        tank.addMoles(O2, 0.25);
         double released = tank.ignite();
         helper.assertTrue(released > 0.0, "a stoichiometric H2/O2 charge did not burn");
-        helper.assertTrue(tank.vessel().molesOf("H2") < 1e-9, "hydrogen was not consumed");
-        helper.assertTrue(Math.abs(tank.vessel().molesOf("H2O") - 0.5) < 1e-9, "water was not produced");
+        helper.assertTrue(tank.vessel().molesOf(H2) < 1e-9, "hydrogen was not consumed");
+        helper.assertTrue(Math.abs(tank.vessel().molesOf(H2O) - 0.5) < 1e-9, "water was not produced");
         helper.assertTrue(tank.vessel().getTemperatureKelvin() > AMBIENT + 100.0, "combustion did not heat the gas");
         helper.succeed();
     }
@@ -57,10 +62,10 @@ public class GasTankGameTests {
     @GameTest(template = "chemical_reactor_batch", timeoutTicks = 60)
     public static void aLeanChargeDoesNotBurn(GameTestHelper helper) {
         GasTankBlockEntity tank = tank(helper);
-        tank.addMoles("H2", 0.05);
-        tank.addMoles("O2", 0.95);
+        tank.addMoles(H2, 0.05);
+        tank.addMoles(O2, 0.95);
         helper.assertTrue(tank.ignite() == 0.0, "a too-lean mixture burned");
-        helper.assertTrue(Math.abs(tank.vessel().molesOf("H2") - 0.05) < 1e-9, "lean hydrogen was consumed");
+        helper.assertTrue(Math.abs(tank.vessel().molesOf(H2) - 0.05) < 1e-9, "lean hydrogen was consumed");
         helper.succeed();
     }
 

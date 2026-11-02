@@ -1,10 +1,15 @@
 package io.github.antonovichkorp.chemmod.core.gas
 
+import io.github.antonovichkorp.chemmod.core.Molecule
+import io.github.antonovichkorp.chemmod.core.FormulaCalculator
 import kotlin.math.roundToInt
 
 /**
  * A rigid, sealed gas volume — a tank, a vial headspace, a closed room. The state is the mole
  * count of each species plus a single uniform temperature; everything else is thermodynamics.
+ *
+ * Species identity is the molecular graph (canonicalKey), not a formula string. Isomers are
+ * distinct: ethanol (CCO) ≠ dimethyl ether (COC) even though both have formula C2H6O.
  *
  * Pressure is the ideal-gas law over the total mole count (Dalton: partial pressures add), so
  * filling the volume, heating it, or running a reaction that changes the mole count all move the
@@ -14,22 +19,42 @@ import kotlin.math.roundToInt
  * resulting temperature and mole-count change produce the pressure spike that ruptures weak tanks.
  */
 class ClosedVessel(val volumeCubicMeters: Double, val wallStrengthPascals: Double) {
-    private val moles = linkedMapOf<String, Double>()
+    private val moles = linkedMapOf<String, Double>() // key = canonicalKey ("mol:...")
+    private val witnesses = linkedMapOf<String, Molecule>() // key = canonicalKey -> molecule witness
     var temperatureKelvin: Double = 293.15
         private set
 
     init {
         require(volumeCubicMeters > 0.0) { "A vessel must have positive volume" }
         require(wallStrengthPascals > 0.0) { "Wall strength must be positive" }
+        // Pre-populate witnesses for known gases
+        SPECIES_BY_KEY.forEach { (key, data) -> witnesses[key] = data.molecule }
     }
 
-    fun addMoles(species: String, amount: Double) {
+    /** Add moles of a species identified by its molecular graph. */
+    fun addMoles(molecule: Molecule, amount: Double) {
         require(amount >= 0.0) { "Cannot add a negative amount" }
-        moles[species] = (moles[species] ?: 0.0) + amount
+        require(molecule.validate().isEmpty()) { "Gas species must be a valid molecular graph" }
+        val key = GasField.identityKey(molecule)
+        // Store/update witness for this molecular identity
+        witnesses[key] = molecule
+        moles[key] = (moles[key] ?: 0.0) + amount
     }
 
-    fun molesOf(species: String): Double = moles[species] ?: 0.0
+    /** Legacy formula-based add (for backwards compatibility with old saves). */
+    @Deprecated("Use addMoles(Molecule, Double); formula cannot distinguish isomers", replaceWith = ReplaceWith("addMoles(Molecule.fromSMILESlike(species), amount)"))
+    fun addMoles(species: String, amount: Double) {
+        addMoles(Molecule.fromSMILESlike(species), amount)
+    }
+
+    fun molesOf(molecule: Molecule): Double = moles[GasField.identityKey(molecule)] ?: 0.0
+
+    /** Legacy formula-based query. */
+    @Deprecated("Use molesOf(Molecule); formula cannot distinguish isomers")
+    fun molesOf(species: String): Double = molesOf(Molecule.fromSMILESlike(species))
+
     fun totalMoles(): Double = moles.values.sum()
+
     fun species(): Set<String> = moles.filterValues { it > 1e-12 }.keys
 
     /** Total pressure in pascals, P = (Σn)·R·T / V. */
@@ -37,8 +62,8 @@ class ClosedVessel(val volumeCubicMeters: Double, val wallStrengthPascals: Doubl
         totalMoles() * GasPhase.UNIVERSAL_GAS_CONSTANT * temperatureKelvin / volumeCubicMeters
 
     /** Dalton partial pressure of one species. */
-    fun partialPressurePascals(species: String): Double =
-        molesOf(species) * GasPhase.UNIVERSAL_GAS_CONSTANT * temperatureKelvin / volumeCubicMeters
+    fun partialPressurePascals(molecule: Molecule): Double =
+        molesOf(molecule) * GasPhase.UNIVERSAL_GAS_CONSTANT * temperatureKelvin / volumeCubicMeters
 
     /** A wall fails when the internal pressure exceeds what its material and shape carry. */
     fun bursts(wallStrengthPascals: Double): Boolean = pressurePascals() > wallStrengthPascals
@@ -53,10 +78,10 @@ class ClosedVessel(val volumeCubicMeters: Double, val wallStrengthPascals: Doubl
         if (releaseAmount <= 0.0) return 0.0
         // Proportional release from all species
         val factor = releaseAmount / totalMoles()
-        moles.keys.toList().forEach { species ->
-            val currentAmount = moles[species] ?: 0.0
+        moles.keys.toList().forEach { key ->
+            val currentAmount = moles[key] ?: 0.0
             val newAmount = currentAmount * (1.0 - factor)
-            moles[species] = if (newAmount < 1e-12) { moles.remove(species); 0.0 } else newAmount
+            moles[key] = if (newAmount < 1e-12) { moles.remove(key); 0.0 } else newAmount
         }
         return releaseAmount
     }
@@ -66,12 +91,12 @@ class ClosedVessel(val volumeCubicMeters: Double, val wallStrengthPascals: Doubl
         require(requestedMoles >= 0.0) { "Cannot vent negative moles" }
         val available = totalMoles()
         if (available <= 0.0) return 0.0
-        val actual = minOf(requestedMoles, available)
+        val actual = if (requestedMoles < available) requestedMoles else available
         val factor = actual / available
-        moles.keys.toList().forEach { species ->
-            val currentAmount = moles[species] ?: 0.0
+        moles.keys.toList().forEach { key ->
+            val currentAmount = moles[key] ?: 0.0
             val newAmount = currentAmount * (1.0 - factor)
-            moles[species] = if (newAmount < 1e-12) { moles.remove(species); 0.0 } else newAmount
+            moles[key] = if (newAmount < 1e-12) { moles.remove(key); 0.0 } else newAmount
         }
         return actual
     }
@@ -87,21 +112,26 @@ class ClosedVessel(val volumeCubicMeters: Double, val wallStrengthPascals: Doubl
      */
     fun ignite(): Double {
         var released = 0.0
-        for ((fuel, data) in SPECIES) {
+        for ((key, data) in SPECIES_BY_KEY) {
             val combustion = data.combustion ?: continue
-            val fuelMoles = molesOf(fuel)
-            val oxygen = molesOf("O2")
-            if (fuelMoles <= 0.0 || oxygen <= 0.0) continue
-            if (!withinFlammabilityEnvelope(fuel)) continue
+            val fuelMoles = moles[key] ?: 0.0
+            if (fuelMoles <= 0.0) continue
+
+            val oxygenKey = GasField.identityKey(Molecule.fromSMILESlike("O=O"))
+            val oxygen = moles[oxygenKey] ?: 0.0
+            if (oxygen <= 0.0) continue
+            if (!withinFlammabilityEnvelope(key)) continue
 
             val byOxygen = oxygen / combustion.oxygenDemand
-            val burned = minOf(fuelMoles, byOxygen)
+            val burned = if (fuelMoles < byOxygen) fuelMoles else byOxygen
             if (burned <= 0.0) continue
 
-            moles[fuel] = fuelMoles - burned
-            moles["O2"] = oxygen - burned * combustion.oxygenDemand
+            moles[key] = fuelMoles - burned
+            moles[oxygenKey] = oxygen - burned * combustion.oxygenDemand
             for ((product, perFuel) in combustion.products) {
-                moles[product] = molesOf(product) + burned * perFuel
+                val productMolecule = Molecule.fromSMILESlike(product)
+                val productKey = GasField.identityKey(productMolecule)
+                moles[productKey] = (moles[productKey] ?: 0.0) + burned * perFuel
             }
             released += burned * combustion.heatOfCombustionJoulesPerMole
         }
@@ -110,52 +140,51 @@ class ClosedVessel(val volumeCubicMeters: Double, val wallStrengthPascals: Doubl
     }
 
     /** Volume-percent of a species in the gas, for the flammability envelope check. */
-    private fun volumePercent(species: String): Double {
+    private fun volumePercent(key: String): Double {
         val total = totalMoles()
-        return if (total <= 0.0) 0.0 else 100.0 * molesOf(species) / total
+        return if (total <= 0.0) 0.0 else 100.0 * (moles[key] ?: 0.0) / total
     }
 
-    private fun withinFlammabilityEnvelope(fuel: String): Boolean {
-        val limits = GasPhase.flammabilityLimits(SPECIES.getValue(fuel).formula) ?: return false
-        val fuelPct = volumePercent(fuel)
+    private fun withinFlammabilityEnvelope(key: String): Boolean {
+        val data = SPECIES_BY_KEY[key] ?: return false
+        val limits = GasPhase.flammabilityLimits(data.formula) ?: return false
+        val fuelPct = volumePercent(key)
         return fuelPct >= limits.lowerVolumePercent && fuelPct <= limits.upperVolumePercent
     }
 
     /** Raise the gas temperature by deposited energy, using the mixture heat capacity. */
     fun heat(energyJoules: Double) {
-        val heatCapacity = moles.entries.sumOf { (s, n) -> n * (SPECIES[s]?.cvOverR ?: 2.5) } *
-            GasPhase.UNIVERSAL_GAS_CONSTANT
+        val heatCapacity = moles.entries.sumOf { (key, n) ->
+            val cvOverR = SPECIES_BY_KEY[key]?.cvOverR ?: 2.5
+            n * cvOverR
+        } * GasPhase.UNIVERSAL_GAS_CONSTANT
         if (heatCapacity <= 0.0) return
         temperatureKelvin += energyJoules / heatCapacity
     }
 
     /** Tint for rendering, or null for a colourless gas. */
-    fun tintArgb(): Int? = GasAppearance.tintArgb(species().associateWith { molesOf(it) })
+    fun tintArgb(): Int? = GasAppearance.tintArgb(molecularContents().associateWith { molesOf(it) })
+
+    /** Graph-aware contents for rendering and inspection. */
+    fun molecularContents(): List<Molecule> = moles.keys.mapNotNull { key ->
+        witnesses[key]
+    }.filter { moles[GasField.identityKey(it)]!! > 1e-12 }.distinct()
 }
 
-/**
- * How a gas looks, derived from the same per-species table the vessel's physics uses, so the
- * colour a player sees and the substance that is actually there cannot drift apart.
- *
- * The tint of a mixture is weighted by mole fraction, and the alpha carries how much of the volume
- * is coloured at all: a trace of chlorine in air is a faint green, not the same green at full
- * strength. A gas with no recorded tint contributes nothing, and if nothing in the volume is
- * coloured the answer is null rather than a placeholder hue - colourless is a real answer.
- */
 object GasAppearance {
     /** Tint of a single species, or null when that gas is colourless. */
-    fun tintArgb(species: String): Int? = SPECIES[species]?.tintArgb
+    fun tintArgb(molecule: Molecule): Int? = SPECIES_BY_KEY[GasField.identityKey(molecule)]?.tintArgb
 
     /** Tint of a volume given its contents in moles, or null when nothing in it is coloured. */
-    fun tintArgb(molesBySpecies: Map<String, Double>): Int? {
-        val total = molesBySpecies.values.sum()
+    fun tintArgb(molesByMolecule: Map<Molecule, Double>): Int? {
+        val total = molesByMolecule.values.sum()
         if (total <= 0.0) return null
         var red = 0.0
         var green = 0.0
         var blue = 0.0
         var colouredFraction = 0.0
-        for ((species, amount) in molesBySpecies) {
-            val tint = SPECIES[species]?.tintArgb ?: continue
+        for ((molecule, amount) in molesByMolecule) {
+            val tint = SPECIES_BY_KEY[GasField.identityKey(molecule)]?.tintArgb ?: continue
             val weight = amount / total
             colouredFraction += weight
             red += ((tint shr 16) and 0xFF) * weight
@@ -163,9 +192,6 @@ object GasAppearance {
             blue += (tint and 0xFF) * weight
         }
         if (colouredFraction <= 0.0) return null
-        // The hue is the average over the coloured part only, so diluting chlorine with air keeps it
-        // green and makes it faint; dividing by the whole volume instead would darken it, which is
-        // not what a dilute gas looks like.
         val alpha = (255.0 * colouredFraction.coerceAtMost(1.0)).toInt().coerceIn(1, 255)
         return (alpha shl 24) or
             ((red / colouredFraction).roundToInt().coerceIn(0, 255) shl 16) or
@@ -176,6 +202,7 @@ object GasAppearance {
 
 /** Fixed physical data per species: formula for the flammability rule, heat capacity, combustion. */
 data class GasSpeciesData(
+    val molecule: Molecule,
     val formula: Map<String, Int>,
     val cvOverR: Double,
     val tintArgb: Int? = null,
@@ -188,17 +215,27 @@ data class Combustion(
     val products: Map<String, Double>,
 )
 
-private val SPECIES = mapOf(
-    "H2" to GasSpeciesData(mapOf("H" to 2), 2.5,
-        combustion = Combustion(0.5, 241_800.0, mapOf("H2O" to 1.0))),
-    "CH4" to GasSpeciesData(mapOf("C" to 1, "H" to 4), 3.0,
-        combustion = Combustion(2.0, 802_000.0, mapOf("CO2" to 1.0, "H2O" to 2.0))),
-    "CO" to GasSpeciesData(mapOf("C" to 1, "O" to 1), 2.5,
-        combustion = Combustion(0.5, 283_000.0, mapOf("CO2" to 1.0))),
-    "O2" to GasSpeciesData(mapOf("O" to 2), 2.5),
-    "N2" to GasSpeciesData(mapOf("N" to 2), 2.5),
-    "H2O" to GasSpeciesData(mapOf("H" to 2, "O" to 1), 3.0),
-    "CO2" to GasSpeciesData(mapOf("C" to 1, "O" to 2), 3.5),
-    "Cl2" to GasSpeciesData(mapOf("Cl" to 2), 2.5, tintArgb = 0xFF_5E_8C_2A.toInt()),
-    "NO2" to GasSpeciesData(mapOf("N" to 1, "O" to 2), 3.5, tintArgb = 0xFF_8C_4A_1E.toInt()),
-)
+private val SPECIES_BY_KEY: Map<String, GasSpeciesData> = buildMap {
+    // Pre-populate with known gases
+    listOf(
+        "H2" to GasSpeciesData(Molecule.fromSMILESlike("[H][H]"), mapOf("H" to 2), 2.5,
+            combustion = Combustion(0.5, 241_800.0, mapOf("O" to 1.0))),
+        "CH4" to GasSpeciesData(Molecule.fromSMILESlike("C"), mapOf("C" to 1, "H" to 4), 3.0,
+            combustion = Combustion(2.0, 802_000.0, mapOf("O=C=O" to 1.0, "O" to 2.0))),
+        "CO" to GasSpeciesData(Molecule.fromSMILESlike("C#O"), mapOf("C" to 1, "O" to 1), 2.5,
+            combustion = Combustion(0.5, 283_000.0, mapOf("O=C=O" to 1.0))),
+        "O2" to GasSpeciesData(Molecule.fromSMILESlike("O=O"), mapOf("O" to 2), 2.5),
+        "N2" to GasSpeciesData(Molecule.fromSMILESlike("N#N"), mapOf("N" to 2), 2.5),
+        "H2O" to GasSpeciesData(Molecule.fromSMILESlike("O"), mapOf("H" to 2, "O" to 1), 3.0),
+        "CO2" to GasSpeciesData(Molecule.fromSMILESlike("O=C=O"), mapOf("C" to 1, "O" to 2), 3.5),
+        "Cl2" to GasSpeciesData(Molecule.fromSMILESlike("ClCl"), mapOf("Cl" to 2), 2.5, tintArgb = 0xFF_5E_8C_2A.toInt()),
+        "NO2" to GasSpeciesData(Molecule.fromSMILESlike("O=N=O"), mapOf("N" to 1, "O" to 2), 3.5, tintArgb = 0xFF_8C_4A_1E.toInt()),
+    ).forEach { (_, data) ->
+        put(GasField.identityKey(data.molecule), data)
+    }
+}
+
+/** Lookup a species by its canonical formula (for backwards compatibility with flammability checks). */
+fun formulaForSpecies(formula: Map<String, Int>): GasSpeciesData? {
+    return SPECIES_BY_KEY.values.find { it.formula == formula }
+}

@@ -1,5 +1,6 @@
 package io.github.antonovichkorp.chemmod.core.material
 
+import io.github.antonovichkorp.chemmod.core.Molecule
 import io.github.antonovichkorp.chemmod.core.gas.ClosedVessel
 import io.github.antonovichkorp.chemmod.core.gas.GasFieldProperties
 import io.github.antonovichkorp.chemmod.core.gas.GasPhase
@@ -38,9 +39,9 @@ object BlockMassApi {
      */
     fun gasMassKilograms(vessel: ClosedVessel, properties: GasFieldProperties): Double {
         var totalKg = 0.0
-        for (species in vessel.species()) {
-            val moles = vessel.molesOf(species)
-            val molarMass = properties.molarMassGramsPerMole(species) / 1000.0
+        for (molecule in vessel.molecularContents()) {
+            val moles = vessel.molesOf(molecule)
+            val molarMass = properties.molarMassGramsPerMole(molecule) / 1000.0
             totalKg += moles * molarMass
         }
         return totalKg

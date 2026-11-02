@@ -23,6 +23,7 @@ import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * World-adapter gametests for the gas field.
@@ -161,8 +162,15 @@ public class WorldGasFieldGameTests {
         helper.assertTrue(gas.molecularContentsIn(below).stream().anyMatch(amount ->
                 amount.getMolecule().canonicalKey().equals(chlorine.canonicalKey())),
             "graph-identified chlorine did not settle into the lower gas cell");
+        
+        // Convert List<GasMolecularAmount> to Map<Molecule, Double> for tintArgb
+        Map<Molecule, Double> contentsMap = gas.molecularContentsIn(cell).stream()
+            .collect(java.util.stream.Collectors.toMap(
+                GasMolecularAmount::getMolecule,
+                GasMolecularAmount::getMoles
+            ));
         Integer tint = io.github.antonovichkorp.chemmod.core.gas.GasAppearance.INSTANCE
-            .tintArgb(gas.contentsIn(cell));
+            .tintArgb(contentsMap);
         helper.assertTrue(tint != null, "the chlorine composition did not retain its visible gas tint");
         helper.succeed();
     }

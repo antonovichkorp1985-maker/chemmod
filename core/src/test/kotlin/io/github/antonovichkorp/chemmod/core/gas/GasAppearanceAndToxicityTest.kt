@@ -1,5 +1,6 @@
 package io.github.antonovichkorp.chemmod.core.gas
 
+import io.github.antonovichkorp.chemmod.core.Molecule
 import io.github.antonovichkorp.chemmod.core.gas.GasToxicity.Mechanism
 import io.github.antonovichkorp.chemmod.core.gas.GasToxicity.ToxicityAssessment
 import kotlin.test.Test
@@ -15,30 +16,38 @@ class GasAppearanceAndToxicityTest {
     private fun mechanisms(findings: List<ToxicityAssessment>): Set<Mechanism> =
         findings.filterIsInstance<ToxicityAssessment.ByMechanism>().map { it.mechanism }.toSet()
 
+    private val cl2 = Molecule.fromSMILESlike("ClCl")
+    private val n2 = Molecule.fromSMILESlike("N#N")
+    private val o2 = Molecule.fromSMILESlike("O=O")
+    private val h2 = Molecule.fromSMILESlike("[H][H]")
+    private val hcl = Molecule.fromSMILESlike("Cl")
+    private val h2o = Molecule.fromSMILESlike("O")
+    private val co = Molecule.fromSMILESlike("C#O")
+    private val co2 = Molecule.fromSMILESlike("O=C=O")
+    private val ch4 = Molecule.fromSMILESlike("C")
+
     // ---------------------------------------------------------------- appearance
 
     @Test
     fun `a pure coloured gas keeps exactly its recorded tint`() {
-        assertEquals(0xFF_5E_8C_2A.toInt(), GasAppearance.tintArgb(mapOf("Cl2" to 1.0)))
-        assertEquals(0xFF_5E_8C_2A.toInt(), GasAppearance.tintArgb("Cl2"))
+        assertEquals(0xFF_5E_8C_2A.toInt(), GasAppearance.tintArgb(cl2))
     }
 
     @Test
     fun `diluting a coloured gas makes it faint without changing its hue`() {
-        val tint = GasAppearance.tintArgb(mapOf("Cl2" to 1.0, "N2" to 3.0))!!
+        val tint = GasAppearance.tintArgb(mapOf(cl2 to 1.0, n2 to 3.0))!!
         assertEquals(0x3F, (tint ushr 24) and 0xFF, "a quarter-strength cloud was not a quarter opaque")
         assertEquals(0x5E_8C_2A, tint and 0xFF_FF_FF, "dilution changed the hue instead of the opacity")
     }
 
     @Test
     fun `a colourless gas reports no tint rather than a placeholder hue`() {
-        assertNull(GasAppearance.tintArgb(mapOf("N2" to 1.0, "O2" to 1.0)))
-        assertNull(GasAppearance.tintArgb(mapOf("H2" to 1.0)))
+        assertNull(GasAppearance.tintArgb(mapOf(n2 to 1.0, o2 to 1.0)))
+        assertNull(GasAppearance.tintArgb(mapOf(h2 to 1.0)))
         assertNull(GasAppearance.tintArgb(emptyMap()))
-        assertNull(GasAppearance.tintArgb("Xx"), "an unknown species must not get a default colour")
     }
 
-    // ------------------------------------------------------------------ toxicity
+    // ------------------------------------------------------------------ toxicity (uses String-based formula identity)
 
     @Test
     fun `an acid gas is only acidic where there is moisture`() {

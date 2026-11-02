@@ -11,6 +11,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class BlockMassApiTest {
+    private val o2 = Molecule.fromSMILESlike("O=O")
+    private val n2 = Molecule.fromSMILESlike("N#N")
 
     @Test
     fun `solid copper block mass from real density`() {
@@ -38,7 +40,7 @@ class BlockMassApiTest {
     @Test
     fun `gas mass inside tank adds to total`() {
         val vessel = ClosedVessel(0.001, 1_000_000.0)
-        vessel.addMoles("O2", 10.0) // ~0.32 kg O2 at 32 g/mol
+        vessel.addMoles(o2, 10.0) // ~0.32 kg O2 at 32 g/mol
         val gasMass = BlockMassApi.gasMassKilograms(vessel, GasSpeciesPropertiesStub())
         assertTrue(gasMass > 0.0)
         // 10 mol * 0.032 kg/mol = 0.32 kg
@@ -48,7 +50,7 @@ class BlockMassApiTest {
     @Test
     fun `gas tank total includes shell plus gas`() {
         val vessel = ClosedVessel(0.001, 1_000_000.0)
-        vessel.addMoles("O2", 10.0)
+        vessel.addMoles(o2, 10.0)
         val total = BlockMassApi.gasTankTotalMassKilograms(
             MaterialDensityRegistry.withDefaults(),
             MaterialId.of("chemmod:steel"), 0.1, vessel, GasSpeciesPropertiesStub())
@@ -61,19 +63,19 @@ class BlockMassApiTest {
 
 /** Minimal GasFieldProperties stub for tests. */
 class GasSpeciesPropertiesStub : GasFieldProperties {
-    override fun molarMassGramsPerMole(species: String): Double {
-        return when (species) {
-            "O2" -> 32.0
-            "N2" -> 28.0
-            "H2" -> 2.0
-            "CO2" -> 44.0
-            else -> 28.97
-        }
-    }
+    override fun molarMassGramsPerMole(species: String): Double = 28.97
 
     override fun diffusionSquareMetersPerSecond(species: String): Double? = null
 
-    override fun molarMassGramsPerMole(species: Molecule): Double = 28.97
+    override fun molarMassGramsPerMole(species: Molecule): Double {
+        return when {
+            species.formula() == "O2" -> 32.0
+            species.formula() == "N2" -> 28.0
+            species.formula() == "H2" -> 2.0
+            species.formula() == "CO2" -> 44.0
+            else -> 28.97
+        }
+    }
 
     override fun diffusionSquareMetersPerSecond(species: Molecule): Double? = null
 }
