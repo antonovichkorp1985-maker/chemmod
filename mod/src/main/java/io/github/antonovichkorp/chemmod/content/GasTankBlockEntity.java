@@ -17,14 +17,14 @@ import java.util.Map;
 
 /**
  * A rigid sealed gas tank in the world. The physics lives in the chemistry core's
- * {@link ClosedVessel}; this entity only stores the gas, exposes fill/ignite, and turns an
- * over-pressure into a physical event: the wall fails, the tank drops, and a flammable contents
- * bursts with an explosion (the Hindenburg case).
+ * {@link ClosedVessel}; this entity stores the gas, exposes fill/ignite/vent/relief, and turns
+ * over-pressure into a physical event: the wall fails, the tank drops, and flammable contents
+ * burst with an explosion (the Hindenburg case).
  *
  * Save format (G1 migration):
  * - Version 1 (legacy): "moles" -> CompoundTag with String species -> Double moles
  * - Version 2 (current): "moles_v2" -> CompoundTag with String structuralWitness -> Double moles
- *   Plus "version" int = 2
+ *   Plus "version" int = 2, "relief_threshold_pascals" double
  * On load, if version is missing or 1, migrate from legacy format by parsing species as SMILES-like
  * and converting to molecular graph. Old saves open and contents match by canonical ID.
  * Isomers are preserved: ethanol (CCO) ≠ dimethyl ether (COC).
@@ -32,9 +32,12 @@ import java.util.Map;
 public class GasTankBlockEntity extends BlockEntity {
     public static final double VOLUME_CUBIC_METERS = 0.05;
     public static final double WALL_STRENGTH_PASCALS = 500_000.0;
+    /** Default pressure relief threshold: 80% of wall strength. */
+    public static final double DEFAULT_RELIEF_THRESHOLD_PASCALS = WALL_STRENGTH_PASCALS * 0.8;
     private static final int SAVE_VERSION = 2;
 
     private final ClosedVessel vessel = new ClosedVessel(VOLUME_CUBIC_METERS, WALL_STRENGTH_PASCALS);
+    private double pressureReliefThresholdPascals = DEFAULT_RELIEF_THRESHOLD_PASCALS;
 
     public GasTankBlockEntity(BlockPos pos, BlockState state) {
         super(ChemBlockEntities.GAS_TANK.get(), pos, state);
@@ -42,6 +45,20 @@ public class GasTankBlockEntity extends BlockEntity {
 
     public ClosedVessel vessel() {
         return vessel;
+    }
+
+    /** Configured pressure relief threshold in pascals. */
+    public double getPressureReliefThresholdPascals() {
+        return pressureReliefThresholdPascals;
+    }
+
+    /** Set the pressure relief threshold (must be positive and below wall strength). */
+    public void setPressureReliefThresholdPascals(double threshold) {
+        if (threshold <= 0.0 || threshold >= WALL_STRENGTH_PASCALS) {
+            throw new IllegalArgumentException("Relief threshold must be > 0 and < wall strength");
+        }
+        this.pressureReliefThresholdPascals = threshold;
+        setChanged();
     }
 
     /** Whether the gas is currently pressing harder than the tank wall can take. */
@@ -56,6 +73,7 @@ public class GasTankBlockEntity extends BlockEntity {
     /** Add moles using molecular graph identity (preferred). */
     public void addMoles(Molecule molecule, double amount) {
         vessel.addMoles(molecule, amount);
+        checkPressureRelief();
         maybeBurst();
         setChanged();
     }
@@ -64,14 +82,63 @@ public class GasTankBlockEntity extends BlockEntity {
     @Deprecated
     public void addMoles(String species, double amount) {
         vessel.addMoles(species, amount);
+        checkPressureRelief();
         maybeBurst();
         setChanged();
     }
 
     public double ignite() {
         double released = vessel.ignite();
+        checkPressureRelief();
         maybeBurst();
         setChanged();
+        return released;
+    }
+
+    /**
+     * Check and activate the pressure relief valve if pressure exceeds the configured threshold.
+     * Releases gas into the world gas field proportionally from all species.
+     * @return moles actually released, or 0.0 if below threshold
+     */
+    public double checkPressureRelief() {
+        if (level == null || level.isClientSide()) return 0.0;
+        double released = vessel.releaseAtPressure(pressureReliefThresholdPascals);
+        if (released > 0.0) {
+            Map<Molecule, Double> contents = new LinkedHashMap<>();
+            for (Molecule molecule : vessel.molecularContents()) {
+                contents.put(molecule, vessel.molesOf(molecule));
+            }
+            level.getData(ChemAttachments.GAS_FIELD.get()).releaseMolecules(worldPosition, contents);
+            setChanged();
+        }
+        return released;
+    }
+
+    /**
+     * Manual vent: release the requested moles (or all if less available) into the world gas field.
+     * Proportional across all species. Returns moles actually released.
+     */
+    public double ventMoles(double requestedMoles) {
+        if (level == null || level.isClientSide()) return 0.0;
+        double available = vessel.totalMoles();
+        if (available <= 0.0) return 0.0;
+        double actual = Math.min(requestedMoles, available);
+        // Capture composition before venting
+        Map<Molecule, Double> before = new LinkedHashMap<>();
+        for (Molecule molecule : vessel.molecularContents()) {
+            before.put(molecule, vessel.molesOf(molecule));
+        }
+        double released = vessel.ventMoles(actual);
+        if (released > 0.0) {
+            // Release the vented gas into the world field proportionally
+            Map<Molecule, Double> toRelease = new LinkedHashMap<>();
+            for (Map.Entry<Molecule, Double> entry : before.entrySet()) {
+                double fraction = entry.getValue() / available;
+                toRelease.put(entry.getKey(), released * fraction);
+            }
+            level.getData(ChemAttachments.GAS_FIELD.get()).releaseMolecules(worldPosition, toRelease);
+            setChanged();
+        }
         return released;
     }
 
@@ -99,6 +166,7 @@ public class GasTankBlockEntity extends BlockEntity {
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         tag.putInt("version", SAVE_VERSION);
+        tag.putDouble("relief_threshold_pascals", pressureReliefThresholdPascals);
         CompoundTag moles = new CompoundTag();
         for (Molecule molecule : vessel.molecularContents()) {
             // Store structural witness (reversible SMILES-like notation) as key
@@ -114,6 +182,9 @@ public class GasTankBlockEntity extends BlockEntity {
         int version = tag.getInt("version");
         if (version >= SAVE_VERSION && tag.contains("moles_v2")) {
             // Current format: structuralWitness -> moles
+            if (tag.contains("relief_threshold_pascals")) {
+                pressureReliefThresholdPascals = tag.getDouble("relief_threshold_pascals");
+            }
             CompoundTag moles = tag.getCompound("moles_v2");
             for (String witness : moles.getAllKeys()) {
                 double amount = moles.getDouble(witness);
