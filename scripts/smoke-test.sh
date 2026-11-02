@@ -254,18 +254,23 @@ echo "NeoForge test jar: $mod_jar"
 ./scripts/server-smoke-test.sh standalone
 ./scripts/server-smoke-test.sh create
 
-# Run ChemMod's in-world regression tests in both supported runtimes. Each
-# GameTest run starts from a clean world so the standalone pass cannot strip
-# Create registry entries from the Create-enabled fixture (or vice versa). The
-# run configuration filters discovery to the chemmod namespace, keeping
-# unrelated upstream Create fixtures out of this project's release gate.
-# These tests remain supplementary to the owner player checklist.
-rm -rf mod/run/world
-echo "==> Running ChemMod GameTests with optional Create integration"
-./gradlew --no-daemon :mod:runGameTestServer
+# Run ChemMod's in-world regression tests in isolated, unique game directories.
+# ModDevGradle persists GameTest worlds in the run's game directory; sharing one
+# directory lets Create registry entries and the discovery ledger leak between
+# Create-enabled and standalone runs (or between repeated smoke-test invocations).
+# Keep these directories under mod/run/ so the repository's **/run/ ignore rule
+# covers generated worlds without deleting any existing user data.
+# Discovery is restricted to ChemMod's namespace; these tests supplement, but do
+# not replace, the player acceptance checklist.
+smoke_run_id="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+create_gametest_run_dir="run/gametest_create_${smoke_run_id}"
+standalone_gametest_run_dir="run/gametest_standalone_${smoke_run_id}"
 
-rm -rf mod/run/world
+echo "==> Running ChemMod GameTests with optional Create integration"
+./gradlew --no-daemon -Pchemmod.runDir="$create_gametest_run_dir" :mod:runGameTestServer
+
 echo "==> Running ChemMod GameTests in standalone runtime"
-./gradlew --no-daemon -Pchemmod.createRuntime=false :mod:runGameTestServer
+./gradlew --no-daemon -Pchemmod.createRuntime=false \
+    -Pchemmod.runDir="$standalone_gametest_run_dir" :mod:runGameTestServer
 
 echo "==> Smoke test passed"

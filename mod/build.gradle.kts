@@ -29,6 +29,11 @@ neoForge {
             // do not turn this project harness into an upstream Create test run.
             // It exits with the required failed-test count on its own.
             type = "gameTestServer"
+            gameDirectory.set(
+                layout.projectDirectory.dir(
+                    providers.gradleProperty("chemmod.runDir").getOrElse("run")
+                )
+            )
             systemProperty("neoforge.enabledGameTestNamespaces", "chemmod")
         }
     }
