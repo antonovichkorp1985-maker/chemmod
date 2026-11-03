@@ -154,6 +154,10 @@ public final class WorldGasField {
         simulationTimeSeconds += seconds;
         cloudManager.advanceAll(seconds, Atmosphere.EARTH, 0.0, 0.0);
         WorldCellFeatures cellFeatures = scanCellFeatures(level);
+
+        // Handle directional exhaust: move gas from intake to exhaust before diffusion/ventilation
+        applyDirectionalExhaust(level, seconds, cellFeatures);
+
         field.advance(
             seconds,
             properties,
@@ -163,6 +167,7 @@ public final class WorldGasField {
             },
             OPEN_AIR_EXCHANGES_PER_SECOND,
             (cell, species) -> cellFeatures.exhaustRatesPerSecond().getOrDefault(cell, 0.0D),
+            (cell, species) -> 0.0D,
             GasField.DEFAULT_BUOYANT_DRIFT_METRES_PER_SECOND);
 
         field.applyEnvironmentalReactions(seconds, (cell, contents) -> {
@@ -174,6 +179,66 @@ public final class WorldGasField {
                 IGNITED_CELL_TEMPERATURE_KELVIN / (CELL_SIZE_METRES * CELL_SIZE_METRES * CELL_SIZE_METRES * 1000.0);
             return new ReactionEnvironment(IGNITED_CELL_TEMPERATURE_KELVIN, pressureKilopascals);
         });
+    }
+
+    /**
+     * Apply directional exhaust: for each GasExhaustSource with different intake/exhaust positions,
+     * move gas from intake cell to exhaust cell at the fan's volumetric flow rate.
+     * This conserves mass and creates directed flow.
+     */
+    private void applyDirectionalExhaust(Level level, double seconds, WorldCellFeatures cellFeatures) {
+        // Re-scan to get the actual exhaust sources with positions
+        // We need to iterate over all loaded blocks in occupied cells
+        int size = (int) CELL_SIZE_METRES;
+        for (GasCell cell : field.occupiedCells()) {
+            BlockPos corner = representativeBlock(cell);
+            for (int dx = 0; dx < size; dx++) {
+                for (int dy = 0; dy < size; dy++) {
+                    for (int dz = 0; dz < size; dz++) {
+                        BlockPos pos = corner.offset(dx, dy, dz);
+                        if (!level.isLoaded(pos)) continue;
+                        var state = level.getBlockState(pos);
+                        if (state.hasBlockEntity()
+                            && level.getBlockEntity(pos) instanceof GasExhaustSource source) {
+                            double rate = source.gasRemovalRatePerSecond();
+                            if (Double.isFinite(rate) && rate > 0.0D) {
+                                BlockPos intakePos = source.intakePosition();
+                                BlockPos exhaustPos = source.exhaustPosition();
+                                // Only apply directional flow if intake and exhaust are different
+                                if (!intakePos.equals(exhaustPos)) {
+                                    GasCell intakeCell = cellOf(intakePos);
+                                    GasCell exhaustCell = cellOf(exhaustPos);
+                                    // Fraction of gas moved per second (first-order rate)
+                                    double fraction = 1.0 - Math.exp(-rate * seconds);
+                                    // Move each species from intake to exhaust
+                                    for (String species : field.speciesIn(intakeCell)) {
+                                        double moles = field.molesOf(intakeCell, species);
+                                        if (moles > 0.0) {
+                                            double moved = moles * fraction;
+                                            if (moved > 0.0) {
+                                                field.setMoles(intakeCell, species, moles - moved);
+                                                field.addMoles(exhaustCell, species, moved);
+                                            }
+                                        }
+                                    }
+                                    // Also move molecular (graph-identified) gases
+                                    for (GasMolecularAmount amount : field.molecularContents(intakeCell)) {
+                                        double moles = amount.getMoles();
+                                        if (moles > 0.0) {
+                                            double moved = moles * fraction;
+                                            if (moved > 0.0) {
+                                                field.setMoles(intakeCell, amount.getMolecule(), moles - moved);
+                                                field.addMoles(exhaustCell, amount.getMolecule(), moved);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -202,7 +267,16 @@ public final class WorldGasField {
                         if (state.hasBlockEntity()
                             && level.getBlockEntity(pos) instanceof GasExhaustSource source) {
                             double rate = source.gasRemovalRatePerSecond();
-                            if (Double.isFinite(rate) && rate > 0.0D) exhaustRate += rate;
+                            if (Double.isFinite(rate) && rate > 0.0D) {
+                                // Non-directional exhaust (intake == exhaust): sink at the block's cell
+                                BlockPos intakePos = source.intakePosition();
+                                BlockPos exhaustPos = source.exhaustPosition();
+                                if (intakePos.equals(exhaustPos)) {
+                                    GasCell intakeCell = cellOf(intakePos);
+                                    exhaustRatesPerSecond.merge(intakeCell, rate, Double::sum);
+                                }
+                                // Directional exhaust (intake != exhaust) is handled in applyDirectionalExhaust
+                            }
                         }
                     }
                 }

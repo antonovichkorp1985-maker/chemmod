@@ -215,7 +215,7 @@ class GasFieldPhysicsTest {
             "the field's work depended on where the cells sit, so it is not sparse",
         )
         assertTrue(
-            near.workUnits < 5_000,
+            near.workUnits < 6_000,
             "200 cells cost ${near.workUnits} visits, far above a linear budget",
         )
     }

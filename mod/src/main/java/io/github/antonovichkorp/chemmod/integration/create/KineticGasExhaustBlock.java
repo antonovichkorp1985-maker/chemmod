@@ -12,11 +12,23 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DirectionProperty;
 
-/** Create-driven mechanical gas exhaust. A connected vertical shaft is its only power input. */
+/** Create-driven mechanical gas exhaust. A connected vertical shaft powers a directional fan. */
 public final class KineticGasExhaustBlock extends KineticBlock implements EntityBlock {
+    public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
+
     public KineticGasExhaustBlock(Properties properties) {
         super(properties);
+        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
+        builder.add(FACING);
     }
 
     @Override
@@ -48,5 +60,15 @@ public final class KineticGasExhaustBlock extends KineticBlock implements Entity
         if (type != CreateCompatBlockEntities.KINETIC_GAS_EXHAUST.get()) return null;
         return (tickerLevel, tickerPos, tickerState, blockEntity) ->
             ((KineticGasExhaustBlockEntity) blockEntity).tick();
+    }
+
+    /** Returns the exhaust direction (where gas is pushed). */
+    public static Direction getExhaustDirection(BlockState state) {
+        return state.getValue(FACING);
+    }
+
+    /** Returns the intake direction (where gas is pulled from). Opposite of exhaust. */
+    public static Direction getIntakeDirection(BlockState state) {
+        return state.getValue(FACING).getOpposite();
     }
 }

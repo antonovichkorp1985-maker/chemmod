@@ -241,6 +241,7 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
      * @param openToAtmosphere which cells exchange air with the outside world.
      * @param airChangesPerSecond ventilation rate for those cells, in volume exchanges per second.
      * @param sinkPerSecond first-order removal rate per cell and species - filtration/scrubbing.
+     * @param sourcePerSecond first-order addition rate per cell and species - mechanical exhaust/fans.
      * @param buoyantDriftMetresPerSecond drift speed per unit of buoyancy excess.
      */
     fun advance(
@@ -249,6 +250,7 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
         openToAtmosphere: (GasCell) -> Boolean = { false },
         airChangesPerSecond: Double = 0.0,
         sinkPerSecond: (GasCell, String) -> Double = { _, _ -> 0.0 },
+        sourcePerSecond: (GasCell, String) -> Double = { _, _ -> 0.0 },
         buoyantDriftMetresPerSecond: Double = DEFAULT_BUOYANT_DRIFT_METRES_PER_SECOND,
     ) {
         require(seconds > 0.0) { "Time step must be positive" }
@@ -292,6 +294,9 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
 
             // 4. Sinks: filtration and scrubbing as a first-order removal rate.
             filter(species, seconds, sinkPerSecond)
+
+            // 5. Sources: mechanical exhaust/fans as a first-order addition rate.
+            source(species, seconds, sourcePerSecond)
         }
     }
 
@@ -315,6 +320,13 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
             if (before > TRACE_MOLES) announce(cell, species, entered = false)
         }
         if (contents.isEmpty()) cells.remove(cell)
+    }
+
+    /** Graph-identified variant of setMoles. */
+    public fun setMoles(cell: GasCell, molecule: Molecule, amount: Double) {
+        val key = identityKey(molecule)
+        molecularWitnesses[key] = molecule
+        setMoles(cell, key, amount)
     }
 
     private fun diffuse(species: String, exchange: Double) {
@@ -385,6 +397,22 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
             val rate = sinkPerSecond(cell, species)
             if (rate <= 0.0) continue
             deltas[cell] = (deltas[cell] ?: 0.0) - (1.0 - exp(-rate * seconds)) * n
+        }
+        applyDeltas(species, deltas)
+    }
+
+    private fun source(species: String, seconds: Double, sourcePerSecond: (GasCell, String) -> Double) {
+        val deltas = HashMap<GasCell, Double>()
+        for ((cell, contents) in cells) {
+            workUnits++
+            val rate = sourcePerSecond(cell, species)
+            if (rate <= 0.0) continue
+            // Source adds gas proportional to the cell's volume capacity, not existing concentration.
+            // This models a fan pushing a fixed volumetric flow rate regardless of local concentration.
+            val cellVolume = cellSizeMetres * cellSizeMetres * cellSizeMetres
+            val molarDensity = 101325.0 / (GasPhase.UNIVERSAL_GAS_CONSTANT * 293.15) // mol/m3 at standard conditions
+            val maxMolesPerSecond = rate * cellVolume * molarDensity
+            deltas[cell] = (deltas[cell] ?: 0.0) + maxMolesPerSecond * seconds
         }
         applyDeltas(species, deltas)
     }
