@@ -101,6 +101,11 @@ public final class ChemItems {
         () -> new BlockItem(ChemBlocks.METALWORKING_BENCH.get(), new Item.Properties())
     );
 
+    public static final DeferredHolder<Item, BlockItem> SCRUBBER = ITEMS.register(
+        "scrubber",
+        () -> new BlockItem(ChemBlocks.SCRUBBER.get(), new Item.Properties())
+    );
+
     public static final DeferredHolder<Item, Item> CERAMIC_CRUCIBLE = ITEMS.register(
         "ceramic_crucible",
         () -> new Item(new Item.Properties().stacksTo(16))
