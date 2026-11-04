@@ -37,11 +37,6 @@ public final class CreateCompatBlocks {
         )
     );
 
-    public static final DeferredHolder<Block, ScrubberBlock> SCRUBBER = BLOCKS.register(
-        "scrubber",
-        () -> new ScrubberBlock()
-    );
-
     private CreateCompatBlocks() {}
 
     public static void register(IEventBus eventBus) {

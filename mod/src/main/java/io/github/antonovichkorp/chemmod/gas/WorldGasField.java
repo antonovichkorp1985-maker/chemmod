@@ -216,8 +216,14 @@ public final class WorldGasField {
                                         if (moles > 0.0) {
                                             double moved = moles * fraction;
                                             if (moved > 0.0) {
+                                                double adsorbed = 0.0D;
+                                                if (source instanceof io.github.antonovichkorp.chemmod.integration.create.ScrubberBlockEntity scrubber) {
+                                                    adsorbed = scrubber.recordAdsorption(species, moved);
+                                                }
+                                                // Intake cell loses total outflow = moved moles
                                                 field.setMoles(intakeCell, species, moles - moved);
-                                                field.addMoles(exhaustCell, species, moved);
+                                                // Exhaust gains only the non-adsorbed portion
+                                                field.addMoles(exhaustCell, species, moved - adsorbed);
                                             }
                                         }
                                     }
@@ -227,8 +233,14 @@ public final class WorldGasField {
                                         if (moles > 0.0) {
                                             double moved = moles * fraction;
                                             if (moved > 0.0) {
+                                                double adsorbed = 0.0D;
+                                                if (source instanceof io.github.antonovichkorp.chemmod.integration.create.ScrubberBlockEntity scrubber) {
+                                                    adsorbed = scrubber.recordAdsorption(amount.getMolecule().formula(), moved);
+                                                }
+                                                // Intake cell loses total outflow = moved moles
                                                 field.setMoles(intakeCell, amount.getMolecule(), moles - moved);
-                                                field.addMoles(exhaustCell, amount.getMolecule(), moved);
+                                                // Exhaust gains only the non-adsorbed portion
+                                                field.addMoles(exhaustCell, amount.getMolecule(), moved - adsorbed);
                                             }
                                         }
                                     }

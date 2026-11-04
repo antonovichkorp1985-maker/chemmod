@@ -13,6 +13,7 @@ import io.github.antonovichkorp.chemmod.content.RelayContactorBlock;
 import io.github.antonovichkorp.chemmod.content.ShieldedCableTerminalBlock;
 import io.github.antonovichkorp.chemmod.content.TelemetryChannelBlock;
 import io.github.antonovichkorp.chemmod.content.ThermoSensorBlock;
+import io.github.antonovichkorp.chemmod.integration.create.ScrubberBlock;
 import net.minecraft.core.registries.Registries;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.minecraft.world.level.block.Block;
@@ -323,6 +324,12 @@ public final class ChemBlocks {
                 .sound(SoundType.METAL)
                 .noOcclusion()
         )
+    );
+
+    /** Passive filtration block that selectively absorbs reactive gases. */
+    public static final DeferredHolder<Block, ScrubberBlock> SCRUBBER = BLOCKS.register(
+        "scrubber",
+        () -> new ScrubberBlock()
     );
 
     private ChemBlocks() {}

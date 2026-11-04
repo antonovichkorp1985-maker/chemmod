@@ -30,12 +30,6 @@ public final class CreateCompatBlockEntities {
             ).build(null)
         );
 
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ScrubberBlockEntity>>
-    SCRUBBER = BLOCK_ENTITY_TYPES.register(
-        "scrubber",
-        () -> BlockEntityType.Builder.of(ScrubberBlockEntity::new, CreateCompatBlocks.SCRUBBER.get()).build(null)
-    );
-
     public static void register(IEventBus eventBus) {
         BLOCK_ENTITY_TYPES.register(eventBus);
     }

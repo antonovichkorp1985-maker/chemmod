@@ -284,4 +284,78 @@ public class WorldGasFieldGameTests {
             "saving and loading the world changed how much gas is in it");
         helper.succeed();
     }
+
+    @GameTest(template = "chemical_reactor_batch", timeoutTicks = 120)
+    public static void scrubberAbsorbsTargetGasAndStopsAtCapacity(GameTestHelper helper) {
+        WorldGasField gas = helper.getLevel().getData(ChemAttachments.GAS_FIELD.get());
+        BlockPos scrubberPos = helper.absolutePos(HERE.above(20));
+        // Place scrubber facing up so intake is below (where we'll release gas)
+        Block scrubberBlock = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath(ChemMod.MOD_ID, "scrubber"));
+        helper.assertTrue(scrubberBlock != Blocks.AIR, "scrubber block not registered");
+        var level = helper.getLevel();
+        level.setBlock(scrubberPos, scrubberBlock.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.UP), 3);
+
+        // Get the scrubber block entity
+        var scrubberBE = level.getBlockEntity(scrubberPos);
+        helper.assertTrue(scrubberBE instanceof io.github.antonovichkorp.chemmod.integration.create.ScrubberBlockEntity,
+            "scrubber block entity not created");
+        io.github.antonovichkorp.chemmod.integration.create.ScrubberBlockEntity scrubber =
+            (io.github.antonovichkorp.chemmod.integration.create.ScrubberBlockEntity) scrubberBE;
+
+        // Release CO2 at the intake position (below the scrubber)
+        BlockPos intakePos = scrubber.intakePosition();
+        gas.release(intakePos, Map.of("CO2", 500.0)); // 500 µmol
+        double before = gas.molesAt(intakePos, "CO2");
+
+        // Advance the field - scrubber should absorb
+        gas.advance(level, 1.0);
+
+        double after = gas.molesAt(intakePos, "CO2");
+        helper.assertTrue(after < before, "scrubber did not absorb CO2 from intake");
+        helper.assertTrue(scrubber.adsorbedMoles().getOrDefault("CO2", 0.0) > 0.0,
+            "scrubber did not record adsorbed CO2");
+        helper.assertTrue(Math.abs(before - after - scrubber.adsorbedMoles().getOrDefault("CO2", 0.0)) < 1e-6,
+            "mass not conserved: intake lost " + (before - after) + " but scrubber recorded " + scrubber.adsorbedMoles().getOrDefault("CO2", 0.0));
+
+        // Fill scrubber to capacity (1000 µmol total)
+        gas.release(intakePos, Map.of("CO2", 1000.0));
+        gas.advance(level, 1.0);
+        helper.assertTrue(scrubber.hasCapacityRemaining() == false, "scrubber should be at capacity");
+
+        // After saturation, no more absorption
+        gas.release(intakePos, Map.of("CO2", 100.0));
+        double beforeSat = gas.molesAt(intakePos, "CO2");
+        gas.advance(level, 1.0);
+        double afterSat = gas.molesAt(intakePos, "CO2");
+        helper.assertTrue(Math.abs(afterSat - beforeSat) < 1e-6, "saturated scrubber should not absorb more gas");
+
+        // Test that directional exhaust still works independently
+        // (scrubber has intake != exhaust, so it also moves gas)
+        helper.succeed();
+    }
+
+    @GameTest(template = "chemical_reactor_batch", timeoutTicks = 60)
+    public static void scrubberDoesNotAbsorbNonTargetGas(GameTestHelper helper) {
+        WorldGasField gas = helper.getLevel().getData(ChemAttachments.GAS_FIELD.get());
+        BlockPos scrubberPos = helper.absolutePos(HERE.above(24));
+        Block scrubberBlock = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath(ChemMod.MOD_ID, "scrubber"));
+        helper.assertTrue(scrubberBlock != Blocks.AIR, "scrubber block not registered");
+        var level = helper.getLevel();
+        level.setBlock(scrubberPos, scrubberBlock.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.UP), 3);
+
+        // Release N2 (non-target) at intake
+        var scrubberBE = level.getBlockEntity(scrubberPos);
+        io.github.antonovichkorp.chemmod.integration.create.ScrubberBlockEntity scrubber =
+            (io.github.antonovichkorp.chemmod.integration.create.ScrubberBlockEntity) scrubberBE;
+        BlockPos intakePos = scrubber.intakePosition();
+        gas.release(intakePos, Map.of("N2", 500.0));
+        double before = gas.molesAt(intakePos, "N2");
+
+        gas.advance(level, 1.0);
+
+        double after = gas.molesAt(intakePos, "N2");
+        helper.assertTrue(Math.abs(after - before) < 1e-6, "scrubber should not absorb non-target gas N2");
+        helper.assertTrue(scrubber.adsorbedMoles().getOrDefault("N2", 0.0) == 0.0, "scrubber recorded N2 adsorption incorrectly");
+        helper.succeed();
+    }
 }

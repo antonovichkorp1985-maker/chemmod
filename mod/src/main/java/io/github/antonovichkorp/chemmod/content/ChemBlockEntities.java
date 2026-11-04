@@ -93,6 +93,10 @@ public final class ChemBlockEntities {
         BLOCK_ENTITY_TYPES.register("reflow_oven", () -> BlockEntityType.Builder.of(
             ReflowOvenBlockEntity::new, ChemBlocks.REFLOW_OVEN.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<io.github.antonovichkorp.chemmod.integration.create.ScrubberBlockEntity>> SCRUBBER =
+        BLOCK_ENTITY_TYPES.register("scrubber", () -> BlockEntityType.Builder.of(
+            io.github.antonovichkorp.chemmod.integration.create.ScrubberBlockEntity::new, ChemBlocks.SCRUBBER.get()).build(null));
+
     private ChemBlockEntities() {}
 
     public static void register(IEventBus eventBus) {
