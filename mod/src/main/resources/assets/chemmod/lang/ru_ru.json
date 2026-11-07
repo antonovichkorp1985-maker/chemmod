@@ -421,5 +421,18 @@
   "tooltip.chemmod.reference_book.scope": "Отчёт только по веществам, участвующим в заданных реакциях; признаки модели не являются оценкой безопасности.",
   "substance.chemmod.reaction_derived": "Вещество из реакции",
   "substance.chemmod.reaction_derived_with_formula": "Вещество из реакции: %s",
-  "block.chemmod.kinetic_gas_exhaust": "Механическая газовая вытяжка"
+  "block.chemmod.kinetic_gas_exhaust": "Механическая газовая вытяжка",
+  "item.chemmod.gas_mask": "Противогаз",
+  "item.chemmod.respirator_filter": "Фильтр противогаза",
+  "tooltip.chemmod.gas_mask.no_filter": "Фильтр не установлен — защиты нет",
+  "tooltip.chemmod.gas_mask.invalid_filter": "Некорректные данные фильтра",
+  "tooltip.chemmod.gas_mask.filter_saturated": "Фильтр насыщен — защиты нет",
+  "tooltip.chemmod.gas_mask.filter_remaining": "Фильтр: %.0f / %.0f мкмоль осталось",
+  "tooltip.chemmod.gas_mask.usage": "ПКМ с фильтром в руке — установить; носить в слоте шлема",
+  "tooltip.chemmod.respirator_filter.remaining": "Ёмкость: %.0f / %.0f мкмоль осталось",
+  "tooltip.chemmod.respirator_filter.saturated": "Насыщен — поглощение невозможно",
+  "tooltip.chemmod.respirator_filter.invalid": "Некорректные данные фильтра",
+  "tooltip.chemmod.respirator_filter.selectivity": "Поглощает кислотные/токсичные/реактивные газы; инертные проходят",
+  "message.chemmod.gas_mask.filter_inserted": "Фильтр установлен в противогаз",
+  "message.chemmod.gas_mask.not_wearing": "Наденьте противогаз в слот шлема, чтобы установить фильтр"
 }

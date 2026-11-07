@@ -1,10 +1,13 @@
 package io.github.antonovichkorp.chemmod.content;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.github.antonovichkorp.chemmod.ChemMod;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -53,6 +56,12 @@ public final class ChemComponents {
         COMPONENTS.register("packed_laboratory_holder", () -> DataComponentType.<PackedLaboratoryHolder>builder()
             .persistent(PackedLaboratoryHolder.CODEC)
             .networkSynchronized(PackedLaboratoryHolder.STREAM_CODEC)
+            .build());
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<RespiratorFilterContents>> RESPIRATOR_FILTER =
+        COMPONENTS.register("respirator_filter", () -> DataComponentType.<RespiratorFilterContents>builder()
+            .persistent(RespiratorFilterContents.codec())
+            .networkSynchronized(RespiratorFilterContents.streamCodec())
             .build());
 
     private ChemComponents() {}

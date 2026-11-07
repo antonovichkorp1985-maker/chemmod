@@ -106,6 +106,16 @@ public final class ChemItems {
         () -> new BlockItem(ChemBlocks.SCRUBBER.get(), new Item.Properties())
     );
 
+    public static final DeferredHolder<Item, GasMaskItem> GAS_MASK = ITEMS.register(
+        "gas_mask",
+        () -> new GasMaskItem(new Item.Properties().stacksTo(1))
+    );
+
+    public static final DeferredHolder<Item, RespiratorFilterItem> RESPIRATOR_FILTER = ITEMS.register(
+        "respirator_filter",
+        () -> new RespiratorFilterItem(new Item.Properties().stacksTo(16))
+    );
+
     public static final DeferredHolder<Item, Item> CERAMIC_CRUCIBLE = ITEMS.register(
         "ceramic_crucible",
         () -> new Item(new Item.Properties().stacksTo(16))
@@ -209,6 +219,8 @@ public final class ChemItems {
                 output.accept(new ItemStack(DRAWPLATE.get()));
                 output.accept(new ItemStack(DOSIMETER.get()));
                 output.accept(new ItemStack(THORIUM_232_REFERENCE_SOURCE.get()));
+                output.accept(new ItemStack(GAS_MASK.get()));
+                output.accept(new ItemStack(RESPIRATOR_FILTER.get()));
                 output.accept(new ItemStack(CABLE_TERMINAL_BARE.get()));
                 output.accept(new ItemStack(CABLE_TERMINAL_INSULATED.get()));
                 output.accept(new ItemStack(GALVANIC_BATTERY.get()));

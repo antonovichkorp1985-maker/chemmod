@@ -421,5 +421,18 @@
   "tooltip.chemmod.reference_book.scope": "Reports only substances participating in authored reactions; model flags are not a safety assessment.",
   "substance.chemmod.reaction_derived": "Reaction-derived species",
   "substance.chemmod.reaction_derived_with_formula": "Reaction-derived substance: %s",
-  "block.chemmod.kinetic_gas_exhaust": "Kinetic Gas Exhaust"
+  "block.chemmod.kinetic_gas_exhaust": "Kinetic Gas Exhaust",
+  "item.chemmod.gas_mask": "Gas Mask",
+  "item.chemmod.respirator_filter": "Respirator Filter",
+  "tooltip.chemmod.gas_mask.no_filter": "No filter installed — offers no protection",
+  "tooltip.chemmod.gas_mask.invalid_filter": "Invalid filter data",
+  "tooltip.chemmod.gas_mask.filter_saturated": "Filter saturated — offers no protection",
+  "tooltip.chemmod.gas_mask.filter_remaining": "Filter: %.0f / %.0f µmol remaining",
+  "tooltip.chemmod.gas_mask.usage": "Right-click with a filter in hand to install; wear in helmet slot",
+  "tooltip.chemmod.respirator_filter.remaining": "Capacity: %.0f / %.0f µmol remaining",
+  "tooltip.chemmod.respirator_filter.saturated": "Saturated — cannot absorb more",
+  "tooltip.chemmod.respirator_filter.invalid": "Invalid filter data",
+  "tooltip.chemmod.respirator_filter.selectivity": "Absorbs acid/toxic/reactive gases; inert gases pass through",
+  "message.chemmod.gas_mask.filter_inserted": "Filter installed in gas mask",
+  "message.chemmod.gas_mask.not_wearing": "Must wear gas mask in helmet slot to install filter"
 }

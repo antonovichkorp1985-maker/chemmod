@@ -1,5 +1,6 @@
 package io.github.antonovichkorp.chemmod.gas;
 
+import io.github.antonovichkorp.chemmod.content.GasMaskItem;
 import io.github.antonovichkorp.chemmod.core.gas.GasExposure;
 import io.github.antonovichkorp.chemmod.core.gas.GasToxicity;
 import net.minecraft.core.BlockPos;
@@ -18,6 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>Uses the core {@link GasExposure} model which evaluates mechanisms structurally:
  * acid gases with moisture, carbon monoxide binding, oxidisers, and oxygen displacement.
  * Effects are time-integrated (chronic dose) and acute (IDLH).
+ * <p>A worn {@link GasMaskItem} with a valid {@link RespiratorFilterItem} cartridge reduces
+ * inhalation exposure for species the filter can absorb (per {@link GasScrubberRule}).
  */
 public final class GasExposureEffects {
     /** One gas field step per second of game time (matches GasFieldTicker). */
@@ -43,8 +46,26 @@ public final class GasExposureEffects {
         // Update stored chronic dose
         updatedDose.forEach(entityDose::put);
 
+        // Check for gas mask with filter
+        var maskStack = GasMaskItem.getWornMask(entity);
+
         for (GasExposure.ExposureResult exposure : exposures) {
-            applyMechanismEffect(entity, exposure);
+            String species = exposure.getSpecies();
+            boolean filtered = false;
+
+            if (!maskStack.isEmpty() && GasMaskItem.canProtectAgainst(maskStack, species)) {
+                // Filter can absorb this species - consume filter capacity proportional to inhaled amount
+                // Inhaled moles per step = concentration (mole fraction) * tidal volume (~0.5 L) * breaths per step
+                // Simplified: consume micromoles proportional to ppm * stepSeconds
+                double ppm = exposure.getConcentrationPpm();
+                double inhaledMicromoles = ppm * STEP_SECONDS * 0.5 * 12.0 / 60.0; // ~0.5L * 12 breaths/min
+                double inhaledMoles = inhaledMicromoles * 1.0e-6;
+                filtered = GasMaskItem.tryConsumeFilter(maskStack, inhaledMoles);
+            }
+
+            if (!filtered) {
+                applyMechanismEffect(entity, exposure);
+            }
         }
     }
 
