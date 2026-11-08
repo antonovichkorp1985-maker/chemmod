@@ -33,7 +33,7 @@ lookup_output=$("$chem" lookup CCO)
 echo "$lookup_output"
 assert_contains "$lookup_output" "Formula:           C2H6O"
 assert_contains "$lookup_output" "Molar mass:        46.069 g/mol"
-assert_contains "$lookup_output" "Boiling point:     83.7 °C (hydroxyl-family+hydrogen-bond-network)"
+assert_contains "$lookup_output" "Boiling point:     78.1 °C (monohydric-alcohol-structure+dispersion+association)"
 
 echo "==> Checking isomer identity"
 ethanol_id=$("$chem" lookup CCO | awk -F': *' '/Canonical ID/ {print $2}')
@@ -83,8 +83,8 @@ jar tf "$mod_jar" | grep -q '^META-INF/THIRD_PARTY_NOTICES.md$' || {
     echo "Smoke-test failure: third-party notices are missing from $mod_jar" >&2
     exit 1
 }
-unzip -p "$mod_jar" META-INF/neoforge.mods.toml | grep -q 'license="All Rights Reserved"' || {
-    echo "Smoke-test failure: mod metadata does not identify All Rights Reserved" >&2
+unzip -p "$mod_jar" META-INF/neoforge.mods.toml | grep -q 'license="Apache-2.0"' || {
+    echo "Smoke-test failure: mod metadata does not identify Apache-2.0" >&2
     exit 1
 }
 unzip -p "$mod_jar" META-INF/neoforge.mods.toml | grep -q 'modId="tfc"' || {
@@ -105,6 +105,22 @@ jar tf "$mod_jar" | grep -q '^data/chemmod/recipe/kinetic_ore_separator.json$' |
 }
 jar tf "$mod_jar" | grep -q '^assets/chemmod/models/item/kinetic_ore_separator.json$' || {
     echo "Smoke-test failure: Create kinetic separator item model is missing" >&2
+    exit 1
+}
+jar tf "$mod_jar" | grep -q 'integration/create/KineticGasExhaustBlock.class$' || {
+    echo "Smoke-test failure: optional Create mechanical gas exhaust block is missing" >&2
+    exit 1
+}
+jar tf "$mod_jar" | grep -q 'integration/create/KineticGasExhaustBlockEntity.class$' || {
+    echo "Smoke-test failure: optional Create mechanical gas exhaust entity is missing" >&2
+    exit 1
+}
+jar tf "$mod_jar" | grep -q '^data/chemmod/recipe/kinetic_gas_exhaust.json$' || {
+    echo "Smoke-test failure: conditional Create gas exhaust recipe is missing" >&2
+    exit 1
+}
+jar tf "$mod_jar" | grep -q '^assets/chemmod/models/item/kinetic_gas_exhaust.json$' || {
+    echo "Smoke-test failure: Create gas exhaust item model is missing" >&2
     exit 1
 }
 if jar tf "$mod_jar" | grep -q '^com/simibubi/create/'; then
@@ -238,11 +254,23 @@ echo "NeoForge test jar: $mod_jar"
 ./scripts/server-smoke-test.sh standalone
 ./scripts/server-smoke-test.sh create
 
-# Required in-world M3 regression: this runs the dedicated GameTest server and
-# exits non-zero if the physical ethanol/copper/heat batch does not complete.
-# It is intentionally supplementary to the player acceptance checklist; it
-# does not use an in-game command path to award discovery or simulate survival.
-echo "==> Running Chemical Reactor GameTests"
-./gradlew --no-daemon :mod:runGameTestServer
+# Run ChemMod's in-world regression tests in isolated, unique game directories.
+# ModDevGradle persists GameTest worlds in the run's game directory; sharing one
+# directory lets Create registry entries and the discovery ledger leak between
+# Create-enabled and standalone runs (or between repeated smoke-test invocations).
+# Keep these directories under mod/run/ so the repository's **/run/ ignore rule
+# covers generated worlds without deleting any existing user data.
+# Discovery is restricted to ChemMod's namespace; these tests supplement, but do
+# not replace, the player acceptance checklist.
+smoke_run_id="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+create_gametest_run_dir="run/gametest_create_${smoke_run_id}"
+standalone_gametest_run_dir="run/gametest_standalone_${smoke_run_id}"
+
+echo "==> Running ChemMod GameTests with optional Create integration"
+./gradlew --no-daemon -Pchemmod.runDir="$create_gametest_run_dir" :mod:runGameTestServer
+
+echo "==> Running ChemMod GameTests in standalone runtime"
+./gradlew --no-daemon -Pchemmod.createRuntime=false \
+    -Pchemmod.runDir="$standalone_gametest_run_dir" :mod:runGameTestServer
 
 echo "==> Smoke test passed"

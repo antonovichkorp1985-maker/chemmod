@@ -45,6 +45,12 @@ public final class ChemicalReactorScreen extends AbstractContainerScreen<Chemica
             .bounds(leftPos + 237, topPos + 4, 12, 12)
             .tooltip(Tooltip.create(Component.translatable("gui.chemmod.reactor.help")))
             .build());
+        addRenderableWidget(Button.builder(Component.translatable("gui.chemmod.reactor.howget"), button -> {
+                var tooltip = Tooltip.create(Component.translatable("gui.chemmod.reactor.howget_info"));
+                button.setTooltip(tooltip);
+            })
+            .bounds(leftPos + 225, topPos + 4, 14, 12)
+            .build());
         addRenderableWidget(Button.builder(Component.translatable("gui.chemmod.reactor.discoveries"), button -> {
                 showingDiscoveries = !showingDiscoveries;
                 showingRuleHelp = false;

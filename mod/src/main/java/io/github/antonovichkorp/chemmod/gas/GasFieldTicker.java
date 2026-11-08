@@ -1,16 +1,22 @@
 package io.github.antonovichkorp.chemmod.gas;
 
 import io.github.antonovichkorp.chemmod.ChemMod;
+import io.github.antonovichkorp.chemmod.core.Molecule;
 import io.github.antonovichkorp.chemmod.core.gas.GasAppearance;
 import io.github.antonovichkorp.chemmod.core.gas.GasCell;
+import io.github.antonovichkorp.chemmod.core.gas.GasMolecularAmount;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.world.level.Level;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import org.joml.Vector3f;
+
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Advances the world gas field on the server and shows it.
@@ -42,13 +48,22 @@ public final class GasFieldTicker {
         WorldGasField gas = level.getData(ChemAttachments.GAS_FIELD.get());
         gas.advance(level, TICKS_PER_STEP / 20.0);
         if (level instanceof ServerLevel server) {
+            applyPlayerExposure(server, gas);
             draw(server, gas);
+        }
+    }
+
+    private static void applyPlayerExposure(ServerLevel level, WorldGasField gas) {
+        for (ServerPlayer player : level.players()) {
+            GasExposureEffects.applyExposure(player, gas, player.blockPosition());
         }
     }
 
     private static void draw(ServerLevel level, WorldGasField gas) {
         for (GasCell cell : gas.occupiedCells()) {
-            Integer tint = GasAppearance.INSTANCE.tintArgb(gas.contentsIn(cell));
+            Map<Molecule, Double> contentsMap = gas.molecularContentsIn(cell).stream()
+                .collect(Collectors.toMap(GasMolecularAmount::getMolecule, GasMolecularAmount::getMoles));
+            Integer tint = GasAppearance.INSTANCE.tintArgb(contentsMap);
             if (tint == null) {
                 continue;
             }

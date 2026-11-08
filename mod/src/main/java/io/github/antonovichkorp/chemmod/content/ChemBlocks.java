@@ -1,14 +1,27 @@
 package io.github.antonovichkorp.chemmod.content;
 
 import io.github.antonovichkorp.chemmod.ChemMod;
+import io.github.antonovichkorp.chemmod.content.CableTerminalBlock;
+import io.github.antonovichkorp.chemmod.content.DynamoGeneratorBlock;
+import io.github.antonovichkorp.chemmod.content.ElectricHeaterBlock;
+import io.github.antonovichkorp.chemmod.content.ElectricValveBlock;
+import io.github.antonovichkorp.chemmod.content.FePowerGatewayBlock;
+import io.github.antonovichkorp.chemmod.content.GalvanicBatteryBlock;
+import io.github.antonovichkorp.chemmod.content.GasSensorBlock;
+import io.github.antonovichkorp.chemmod.content.PlcControllerBlock;
+import io.github.antonovichkorp.chemmod.content.RelayContactorBlock;
+import io.github.antonovichkorp.chemmod.content.ShieldedCableTerminalBlock;
+import io.github.antonovichkorp.chemmod.content.TelemetryChannelBlock;
+import io.github.antonovichkorp.chemmod.content.ThermoSensorBlock;
+import io.github.antonovichkorp.chemmod.integration.create.ScrubberBlock;
 import net.minecraft.core.registries.Registries;
+import net.neoforged.neoforge.registries.DeferredRegister;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
-import net.neoforged.neoforge.registries.DeferredRegister;
 
 /** Blocks owned by ChemMod. World placement remains data-driven. */
 public final class ChemBlocks {
@@ -93,6 +106,18 @@ public final class ChemBlocks {
         )
     );
 
+    public static final DeferredHolder<Block, ReflowOvenBlock> REFLOW_OVEN = BLOCKS.register(
+        "reflow_oven",
+        () -> new ReflowOvenBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.COLOR_LIGHT_GRAY)
+                .requiresCorrectToolForDrops()
+                .strength(3.0F, 6.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
     /** M3 vessel: actual vial slots, data-rule environment checks, and 1 Hz processing. */
     public static final DeferredHolder<Block, ChemicalReactorBlock> CHEMICAL_REACTOR = BLOCKS.register(
         "chemical_reactor",
@@ -131,6 +156,181 @@ public final class ChemBlocks {
         "laboratory_holder", () -> new LaboratoryHolderBlock(BlockBehaviour.Properties.of()
             .mapColor(MapColor.METAL).strength(1.0F).sound(SoundType.METAL).noOcclusion()
             .pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)));
+
+    /** E0: bare cable terminal block — contacts, shorts, arcs; no redstone ever. */
+    public static final DeferredHolder<Block, CableTerminalBlock> CABLE_TERMINAL_BARE = BLOCKS.register(
+        "cable_terminal_bare",
+        () -> new CableTerminalBlock(false,
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .requiresCorrectToolForDrops()
+                .strength(1.0F, 3.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E0: insulated cable terminal block — safe to touch within insulation limits. */
+    public static final DeferredHolder<Block, CableTerminalBlock> CABLE_TERMINAL_INSULATED = BLOCKS.register(
+        "cable_terminal_insulated",
+        () -> new CableTerminalBlock(true,
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.COLOR_GRAY)
+                .requiresCorrectToolForDrops()
+                .strength(1.0F, 3.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E1: galvanic battery block — electrochemical EMF source, no redstone. */
+    public static final DeferredHolder<Block, GalvanicBatteryBlock> GALVANIC_BATTERY = BLOCKS.register(
+        "galvanic_battery",
+        () -> new GalvanicBatteryBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .requiresCorrectToolForDrops()
+                .strength(2.0F, 4.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E1: dynamo generator block — mechanical shaft input to EMF, no redstone. */
+    public static final DeferredHolder<Block, DynamoGeneratorBlock> DYNAMO_GENERATOR = BLOCKS.register(
+        "dynamo_generator",
+        () -> new DynamoGeneratorBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .requiresCorrectToolForDrops()
+                .strength(3.0F, 5.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E1: electric heater block — converts I^2*R power to heat, no redstone. */
+    public static final DeferredHolder<Block, ElectricHeaterBlock> ELECTRIC_HEATER = BLOCKS.register(
+        "electric_heater",
+        () -> new ElectricHeaterBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .requiresCorrectToolForDrops()
+                .strength(2.0F, 4.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E2: gas sensor — reads composition, pressure, combustible and toxic fraction from WorldGasField. */
+    public static final DeferredHolder<Block, GasSensorBlock> GAS_SENSOR = BLOCKS.register(
+        "gas_sensor",
+        () -> new GasSensorBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .requiresCorrectToolForDrops()
+                .strength(1.0F, 3.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E2: thermo sensor — reads apparatus body temperature and environment temperature. */
+    public static final DeferredHolder<Block, ThermoSensorBlock> THERMO_SENSOR = BLOCKS.register(
+        "thermo_sensor",
+        () -> new ThermoSensorBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .requiresCorrectToolForDrops()
+                .strength(1.0F, 3.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E2: FE power gateway — converts Forge Energy (FE/RF) to Kirchhoff network EMF. */
+    public static final DeferredHolder<Block, FePowerGatewayBlock> FE_POWER_GATEWAY = BLOCKS.register(
+        "fe_power_gateway",
+        () -> new FePowerGatewayBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .requiresCorrectToolForDrops()
+                .strength(3.0F, 5.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E3: relay contactor — coil-controlled high-power switch, no redstone. */
+    public static final DeferredHolder<Block, RelayContactorBlock> RELAY_CONTACTOR = BLOCKS.register(
+        "relay_contactor",
+        () -> new RelayContactorBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .requiresCorrectToolForDrops()
+                .strength(2.0F, 4.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E3: electric valve — voltage-actuated gas/fluid flow control, no redstone. */
+    public static final DeferredHolder<Block, ElectricValveBlock> ELECTRIC_VALVE = BLOCKS.register(
+        "electric_valve",
+        () -> new ElectricValveBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .requiresCorrectToolForDrops()
+                .strength(2.0F, 4.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E3: shielded cable terminal — high-insulation, shielded conductor for telemetry. */
+    public static final DeferredHolder<Block, ShieldedCableTerminalBlock> SHIELDED_CABLE_TERMINAL = BLOCKS.register(
+        "shielded_cable_terminal",
+        () -> new ShieldedCableTerminalBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.COLOR_LIGHT_GRAY)
+                .requiresCorrectToolForDrops()
+                .strength(1.0F, 3.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E3: telemetry channel — digital data over power lines, 8 channels @ 9600 baud. */
+    public static final DeferredHolder<Block, TelemetryChannelBlock> TELEMETRY_CHANNEL = BLOCKS.register(
+        "telemetry_channel",
+        () -> new TelemetryChannelBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.COLOR_LIGHT_GRAY)
+                .requiresCorrectToolForDrops()
+                .strength(1.0F, 3.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** E4: PLC controller — evaluates up to 32 hysteresis rules over sensor inputs to drive outputs. */
+    public static final DeferredHolder<Block, PlcControllerBlock> PLC_CONTROLLER = BLOCKS.register(
+        "plc_controller",
+        () -> new PlcControllerBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .requiresCorrectToolForDrops()
+                .strength(2.0F, 4.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** Passive filtration block that selectively absorbs reactive gases. */
+    public static final DeferredHolder<Block, ScrubberBlock> SCRUBBER = BLOCKS.register(
+        "scrubber",
+        () -> new ScrubberBlock()
+    );
 
     private ChemBlocks() {}
 

@@ -83,6 +83,10 @@ object MaterialProcessExports {
     fun bundledFormingTransitions(): List<MaterialTransitionSpec> =
         bundledTransitions(setOf("chemmod:forming_hammer", "chemmod:drawing", "chemmod:cutting"))
 
+    @JvmStatic
+    fun bundledReflowTransitions(): List<MaterialTransitionSpec> =
+        bundledTransitions(setOf("chemmod:reflow"))
+
     private fun bundledTransitions(machineTags: Set<String>): List<MaterialTransitionSpec> =
         MaterialCatalog.bundled().compiledProcesses.values
             .asSequence()

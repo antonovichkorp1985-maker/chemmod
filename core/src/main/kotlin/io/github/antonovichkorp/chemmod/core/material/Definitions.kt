@@ -116,6 +116,32 @@ enum class MaterialForm {
     LIQUID,
     GAS,
     SOLUTION,
+    CATALYST_COUPON,
+    PASTE,
+}
+
+enum class ContainerMaterial {
+    GLASS,
+    STEEL,
+    CERAMIC,
+    PLASTIC,
+}
+
+enum class ContainerCompatibilityEffect {
+    DESTROY,
+    CORRODE,
+}
+
+data class ContainerCompatibilityRule(
+    val id: String,
+    val containerMaterial: ContainerMaterial,
+    val substanceCanonicalKey: String,
+    val effect: ContainerCompatibilityEffect,
+    val timeSeconds: Int,
+) {
+    init {
+        require(timeSeconds > 0) { "timeSeconds must be positive" }
+    }
 }
 
 /** A processable bulk material and the physical forms ChemMod owns for it. */

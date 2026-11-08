@@ -3,10 +3,14 @@ package io.github.antonovichkorp.chemmod.content;
 import io.github.antonovichkorp.chemmod.ChemMod;
 import io.github.antonovichkorp.chemmod.core.CommonSubstance;
 import io.github.antonovichkorp.chemmod.core.CommonSubstances;
+import io.github.antonovichkorp.chemmod.core.Molecule;
+import io.github.antonovichkorp.chemmod.core.chemistry.ReferenceMoleculeCatalog;
+import io.github.antonovichkorp.chemmod.core.chemistry.ReactionSpeciesCatalog;
 import io.github.antonovichkorp.chemmod.core.material.MaterialItemExports;
 import io.github.antonovichkorp.chemmod.core.material.MaterialItemSpec;
 import io.github.antonovichkorp.chemmod.core.mixture.MolecularMixture;
 import io.github.antonovichkorp.chemmod.core.reaction.MolecularPortion;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
@@ -28,6 +32,16 @@ public final class ChemItems {
     public static final DeferredHolder<Item, SubstanceVialItem> SUBSTANCE_VIAL = ITEMS.register(
         "substance_vial",
         () -> new SubstanceVialItem(new Item.Properties().stacksTo(16))
+    );
+
+    public static final DeferredHolder<Item, SteelFlaskItem> STEEL_FLASK = ITEMS.register(
+        "steel_flask",
+        () -> new SteelFlaskItem(new Item.Properties().stacksTo(1))
+    );
+
+    public static final DeferredHolder<Item, ChemicalReferenceBookItem> REFERENCE_BOOK = ITEMS.register(
+        "chemical_reference_book",
+        () -> new ChemicalReferenceBookItem(new Item.Properties().stacksTo(1))
     );
 
     public static final DeferredHolder<Item, BlockItem> NATIVE_COPPER_ORE = ITEMS.register(
@@ -87,6 +101,21 @@ public final class ChemItems {
         () -> new BlockItem(ChemBlocks.METALWORKING_BENCH.get(), new Item.Properties())
     );
 
+    public static final DeferredHolder<Item, BlockItem> SCRUBBER = ITEMS.register(
+        "scrubber",
+        () -> new BlockItem(ChemBlocks.SCRUBBER.get(), new Item.Properties())
+    );
+
+    public static final DeferredHolder<Item, GasMaskItem> GAS_MASK = ITEMS.register(
+        "gas_mask",
+        () -> new GasMaskItem(new Item.Properties().stacksTo(1))
+    );
+
+    public static final DeferredHolder<Item, RespiratorFilterItem> RESPIRATOR_FILTER = ITEMS.register(
+        "respirator_filter",
+        () -> new RespiratorFilterItem(new Item.Properties().stacksTo(16))
+    );
+
     public static final DeferredHolder<Item, Item> CERAMIC_CRUCIBLE = ITEMS.register(
         "ceramic_crucible",
         () -> new Item(new Item.Properties().stacksTo(16))
@@ -128,6 +157,33 @@ public final class ChemItems {
     public static final DeferredHolder<Item, LaboratoryHolderItem> LABORATORY_TRAY = ITEMS.register(
         "laboratory_tray", () -> new LaboratoryHolderItem(new Item.Properties().stacksTo(16), false));
 
+    public static final DeferredHolder<Item, BlockItem> CABLE_TERMINAL_BARE = ITEMS.register(
+        "cable_terminal_bare", () -> new BlockItem(ChemBlocks.CABLE_TERMINAL_BARE.get(), new Item.Properties().stacksTo(64)));
+    public static final DeferredHolder<Item, BlockItem> CABLE_TERMINAL_INSULATED = ITEMS.register(
+        "cable_terminal_insulated", () -> new BlockItem(ChemBlocks.CABLE_TERMINAL_INSULATED.get(), new Item.Properties().stacksTo(64)));
+    public static final DeferredHolder<Item, BlockItem> GALVANIC_BATTERY = ITEMS.register(
+        "galvanic_battery", () -> new BlockItem(ChemBlocks.GALVANIC_BATTERY.get(), new Item.Properties().stacksTo(16)));
+    public static final DeferredHolder<Item, BlockItem> DYNAMO_GENERATOR = ITEMS.register(
+        "dynamo_generator", () -> new BlockItem(ChemBlocks.DYNAMO_GENERATOR.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> ELECTRIC_HEATER = ITEMS.register(
+        "electric_heater", () -> new BlockItem(ChemBlocks.ELECTRIC_HEATER.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> GAS_SENSOR = ITEMS.register(
+        "gas_sensor", () -> new BlockItem(ChemBlocks.GAS_SENSOR.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> THERMO_SENSOR = ITEMS.register(
+        "thermo_sensor", () -> new BlockItem(ChemBlocks.THERMO_SENSOR.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> FE_POWER_GATEWAY = ITEMS.register(
+        "fe_power_gateway", () -> new BlockItem(ChemBlocks.FE_POWER_GATEWAY.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> RELAY_CONTACTOR = ITEMS.register(
+        "relay_contactor", () -> new BlockItem(ChemBlocks.RELAY_CONTACTOR.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> ELECTRIC_VALVE = ITEMS.register(
+        "electric_valve", () -> new BlockItem(ChemBlocks.ELECTRIC_VALVE.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> SHIELDED_CABLE_TERMINAL = ITEMS.register(
+        "shielded_cable_terminal", () -> new BlockItem(ChemBlocks.SHIELDED_CABLE_TERMINAL.get(), new Item.Properties().stacksTo(64)));
+    public static final DeferredHolder<Item, BlockItem> TELEMETRY_CHANNEL = ITEMS.register(
+        "telemetry_channel", () -> new BlockItem(ChemBlocks.TELEMETRY_CHANNEL.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> PLC_CONTROLLER = ITEMS.register(
+        "plc_controller", () -> new BlockItem(ChemBlocks.PLC_CONTROLLER.get(), new Item.Properties().stacksTo(1)));
+
     private static final List<MaterialItemRegistration> MATERIAL_ITEMS = registerMaterialItems();
     private static final List<MoltenItemRegistration> MOLTEN_ITEMS = registerMoltenItems();
 
@@ -138,7 +194,13 @@ public final class ChemItems {
             .icon(() -> vial("вода"))
             .displayItems((parameters, output) -> {
                 output.accept(new ItemStack(SUBSTANCE_VIAL.get()));
-                CommonSubstances.INSTANCE.all().forEach(substance -> output.accept(vial(substance.getCanonicalName())));
+                output.accept(new ItemStack(STEEL_FLASK.get()));
+                output.accept(new ItemStack(REFERENCE_BOOK.get()));
+                // Show only participants in actual applications of authored reaction rules,
+                // plus explicit rule co-reactants and products. The name directory is not the
+                // source of this user-facing list; generic rules are not treated as infinite lists.
+                ReferenceMoleculeCatalog.INSTANCE.sortedMolecules(ReactionSpeciesCatalog.INSTANCE.all())
+                    .forEach(molecule -> output.accept(reactionSample(molecule)));
                 output.accept(mixtureVial("вода", "этанол"));
                 output.accept(new ItemStack(NATIVE_COPPER_ORE.get()));
                 output.accept(copperStorageBlockStack(CopperStorageBlockEntity.defaultBatch()));
@@ -157,6 +219,21 @@ public final class ChemItems {
                 output.accept(new ItemStack(DRAWPLATE.get()));
                 output.accept(new ItemStack(DOSIMETER.get()));
                 output.accept(new ItemStack(THORIUM_232_REFERENCE_SOURCE.get()));
+                output.accept(new ItemStack(GAS_MASK.get()));
+                output.accept(new ItemStack(RESPIRATOR_FILTER.get()));
+                output.accept(new ItemStack(CABLE_TERMINAL_BARE.get()));
+                output.accept(new ItemStack(CABLE_TERMINAL_INSULATED.get()));
+                output.accept(new ItemStack(GALVANIC_BATTERY.get()));
+                output.accept(new ItemStack(DYNAMO_GENERATOR.get()));
+                output.accept(new ItemStack(ELECTRIC_HEATER.get()));
+                output.accept(new ItemStack(GAS_SENSOR.get()));
+                output.accept(new ItemStack(THERMO_SENSOR.get()));
+                output.accept(new ItemStack(FE_POWER_GATEWAY.get()));
+                output.accept(new ItemStack(RELAY_CONTACTOR.get()));
+                output.accept(new ItemStack(ELECTRIC_VALVE.get()));
+                output.accept(new ItemStack(SHIELDED_CABLE_TERMINAL.get()));
+                output.accept(new ItemStack(TELEMETRY_CHANNEL.get()));
+                output.accept(new ItemStack(PLC_CONTROLLER.get()));
                 MATERIAL_ITEMS.forEach(registration -> output.accept(new ItemStack(registration.holder().get())));
                 MOLTEN_ITEMS.forEach(registration -> output.accept(defaultMoltenStack(registration)));
             })
@@ -207,6 +284,8 @@ public final class ChemItems {
         long massMicrograms = switch (spec.getFormName()) {
             case "NUGGET" -> 125_000_000L;
             case "BLOCK" -> CopperStorageBlockEntity.MASS_MICROGRAMS;
+            // A coupon is a one-gram reference sample; it is not a kilogram ingot alias.
+            case "CATALYST_COUPON" -> 1_000_000L;
             default -> 1_000_000_000L;
         };
         return new MaterialBatchContents(spec.getMaterialId(), spec.getFormName(), massMicrograms);
@@ -223,6 +302,15 @@ public final class ChemItems {
         CommonSubstance common = CommonSubstances.INSTANCE.find(input);
         String structure = common == null ? CommonSubstances.INSTANCE.resolve(input) : common.getStructure();
         return vialFromStructure(structure, 1_000_000L, 1_000_000);
+    }
+
+    private static ItemStack reactionSample(Molecule molecule) {
+        ItemStack sample = vialFromStructure(molecule.structuralWitness(), 1_000_000L, 1_000_000);
+        if (CommonSubstances.INSTANCE.findByCanonicalKey(molecule.canonicalKey()) == null) {
+            sample.set(DataComponents.CUSTOM_NAME, Component.translatable(
+                "substance.chemmod.reaction_derived_with_formula", molecule.formula()));
+        }
+        return sample;
     }
 
     public static ItemStack vialFromStructure(String structure, long micromoles, int purityPpm) {

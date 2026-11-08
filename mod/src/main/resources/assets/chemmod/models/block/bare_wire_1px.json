@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "all": "chemmod:block/bare_wire_1px"
+  }
+}

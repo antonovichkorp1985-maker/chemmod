@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "WGW",
+    "WIW",
+    "WGW"
+  ],
+  "key": {
+    "W": {
+      "tag": "c:wires"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "I": {
+      "tag": "c:ingots"
+    }
+  },
+  "result": {
+    "id": "chemmod:thermo_sensor",
+    "count": 1
+  }
+}

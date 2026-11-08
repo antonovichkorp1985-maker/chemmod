@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "CCC",
+    "CWC",
+    "CCC"
+  ],
+  "key": {
+    "C": { "item": "chemmod:native_copper_ore" },
+    "W": { "item": "minecraft:string" }
+  },
+  "result": {
+    "id": "chemmod:galvanic_battery",
+    "count": 1
+  }
+}

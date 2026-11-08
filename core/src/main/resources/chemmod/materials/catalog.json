@@ -388,7 +388,53 @@
         "plate",
         "rod",
         "wire",
-        "gear"
+        "gear",
+        "catalyst_coupon"
+      ]
+    },
+    {
+      "id": "chemmod:tin",
+      "source": {
+        "type": "mineral",
+        "id": "chemmod:cassiterite"
+      },
+      "supportedForms": [
+        "dust",
+        "liquid",
+        "ingot",
+        "nugget",
+        "block"
+      ]
+    },
+    {
+      "id": "chemmod:lead",
+      "source": {
+        "type": "mineral",
+        "id": "chemmod:galena"
+      },
+      "supportedForms": [
+        "dust",
+        "liquid",
+        "ingot",
+        "nugget",
+        "block"
+      ]
+    },
+    {
+      "id": "chemmod:solder",
+      "source": {
+        "type": "composite",
+        "components": {
+          "chemmod:tin": 63,
+          "chemmod:lead": 37
+        }
+      },
+      "supportedForms": [
+        "dust",
+        "paste",
+        "liquid",
+        "ingot",
+        "wire"
       ]
     },
     {
@@ -815,25 +861,69 @@
       }
     },
     {
-      "id": "chemmod:remelt_copper_gear",
+      "id": "chemmod:reduce_cassiterite",
       "machineTag": "chemmod:melting",
       "inputs": [
         {
-          "material": "chemmod:copper",
-          "form": "gear",
+          "material": "chemmod:tin",
+          "form": "dust",
           "massMicrograms": 1000000000
         }
       ],
       "outputs": [
         {
-          "material": "chemmod:copper",
+          "material": "chemmod:tin",
           "form": "liquid",
           "massMicrograms": 1000000000
         }
       ],
       "durationTicks": 400,
       "conditions": {
-        "minimumTemperatureKelvin": 1357.77
+        "minimumTemperatureKelvin": 505.0
+      }
+    },
+    {
+      "id": "chemmod:reduce_galena",
+      "machineTag": "chemmod:melting",
+      "inputs": [
+        {
+          "material": "chemmod:lead",
+          "form": "dust",
+          "massMicrograms": 1000000000
+        }
+      ],
+      "outputs": [
+        {
+          "material": "chemmod:lead",
+          "form": "liquid",
+          "massMicrograms": 1000000000
+        }
+      ],
+      "durationTicks": 400,
+      "conditions": {
+        "minimumTemperatureKelvin": 600.61
+      }
+    },
+    {
+      "id": "chemmod:reflow_solder",
+      "machineTag": "chemmod:reflow",
+      "inputs": [
+        {
+          "material": "chemmod:solder",
+          "form": "paste",
+          "massMicrograms": 100000000
+        }
+      ],
+      "outputs": [
+        {
+          "material": "chemmod:solder",
+          "form": "liquid",
+          "massMicrograms": 100000000
+        }
+      ],
+      "durationTicks": 600,
+      "conditions": {
+        "minimumTemperatureKelvin": 459.65
       }
     }
   ]

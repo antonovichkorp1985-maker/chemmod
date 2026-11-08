@@ -19,14 +19,29 @@ object GasToxicity {
     /** Oxygen fraction below which air no longer supports consciousness (OSHA uses 19.5%). */
     const val SAFE_OXYGEN_FRACTION = 0.195
 
+    /** Exposure limits per mechanism (ppm), derived from mechanism class, not substance tables.
+     *  These are threshold limit values (TLV-TWA) for 8-hour exposure. IDLH = 10x TLV for irritants.
+     *  Where a mechanism has no established limit, the model reports no model rather than guessing. */
+    private const val ACID_TLV_PPM = 5.0      // HCl-equivalent, ceiling ~5 ppm (ACGIH)
+    private const val CO_TLV_PPM = 25.0       // CO, TLV-TWA 25 ppm (ACGIH)
+    private const val OXIDISER_TLV_PPM = 0.1  // Cl2-equivalent, TLV-TWA 0.1 ppm (ACGIH)
+    /** IDLH multiplier for acute effects (seconds-scale). */
+    private const val IDLH_MULTIPLIER = 10.0
+
     private val HALOGENS = setOf("F", "Cl", "Br", "I")
 
     sealed interface ToxicityAssessment {
         /** No mechanism applies. Not a claim of safety. */
         data object NoModel : ToxicityAssessment
 
-        data class ByMechanism(val mechanism: Mechanism, val species: String, val detail: String) :
-            ToxicityAssessment
+        data class ByMechanism(
+            val mechanism: Mechanism,
+            val species: String,
+            val detail: String,
+            val fraction: Double,
+            val tlvPpm: Double,
+            val idlhPpm: Double
+        ) : ToxicityAssessment
     }
 
     enum class Mechanism {
@@ -57,23 +72,27 @@ object GasToxicity {
             if (amount <= 0.0) continue
             val fraction = amount / total
             val formula = parse(species) ?: continue
+            val ppm = fraction * 1_000_000.0
 
             if (isCarbonMonoxide(formula) && fraction > 0.0) {
                 findings += ToxicityAssessment.ByMechanism(
                     Mechanism.CARBON_MONOXIDE_BINDING, species,
                     "carbon monoxide binds haemoglobin, so the blood stops carrying oxygen",
+                    fraction, CO_TLV_PPM, CO_TLV_PPM * IDLH_MULTIPLIER
                 )
             }
             if ((isHydrogenHalide(formula) || isAcidicOxide(formula) || isHalogen(formula)) && wet) {
                 findings += ToxicityAssessment.ByMechanism(
                     Mechanism.ACID_WITH_MOISTURE, species,
                     "an acid gas meeting moisture makes acid on wet tissue",
+                    fraction, ACID_TLV_PPM, ACID_TLV_PPM * IDLH_MULTIPLIER
                 )
             }
             if ((isHalogen(formula) || isAcidicOxide(formula)) && fraction > 0.0) {
                 findings += ToxicityAssessment.ByMechanism(
                     Mechanism.OXIDISER, species,
                     "a strong oxidiser takes electrons from tissue and from fuels",
+                    fraction, OXIDISER_TLV_PPM, OXIDISER_TLV_PPM * IDLH_MULTIPLIER
                 )
             }
         }
@@ -89,6 +108,7 @@ object GasToxicity {
                     Mechanism.OXYGEN_DISPLACEMENT, diluent.key,
                     "displaces oxygen: the mixture holds %.1f%% O2 against a safe %.1f%%"
                         .format(oxygenFraction * 100.0, SAFE_OXYGEN_FRACTION * 100.0),
+                    diluent.value / total, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY
                 )
             }
         }
