@@ -1,16 +1,34 @@
-.gradle/
-build/
-**/build/
+# Build artifacts
+*.log
+build_*.log
+test_*.log
+smoke_test.log
+commit_msg.txt
+fix_imports.py
+build_err.txt
+build_error.log
+build_out.txt
+
+# Test run directories
+mod/run_*/
+mod/run_41_*/
+mod/run_43_*/
+mod/run_baseline_*/
+mod/run_final_*/
+mod/run_gametest_*/
+mod/run_iso_*/
+
+# IDE and OS
 .idea/
 *.iml
-out/
-**/run/
 .DS_Store
+Thumbs.db
 
-# Python prerelease validation helpers
-.venv/
+# Gradle
+.gradle/
+build/
+out/
+
+# Python
 __pycache__/
 *.pyc
-
-# Kotlin
-.kotlin/

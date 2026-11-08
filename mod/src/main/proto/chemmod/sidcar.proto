@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package chemmod.sidcar;
+
+service Sidcar {
+  rpc ComputeChemistry (ChemRequest) returns (ChemResponse);
+}
+
+message ChemRequest {
+  string smiles = 1;
+  double temperature = 2;
+  int64 pressure_pa = 3;
+}
+
+message ChemResponse {
+  string formula = 1;
+  double molar_mass = 2;
+  double boiling_point_c = 3;
+  string state = 4;
+  double density_kg_m3 = 5;
+}
