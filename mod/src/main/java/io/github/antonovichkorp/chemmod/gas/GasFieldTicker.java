@@ -5,6 +5,7 @@ import io.github.antonovichkorp.chemmod.core.Molecule;
 import io.github.antonovichkorp.chemmod.core.gas.GasAppearance;
 import io.github.antonovichkorp.chemmod.core.gas.GasCell;
 import io.github.antonovichkorp.chemmod.core.gas.GasMolecularAmount;
+import io.github.antonovichkorp.chemmod.material.MetalOxidationTicker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.world.level.Level;
@@ -39,6 +40,8 @@ public final class GasFieldTicker {
     private static final double DRAW_RADIUS = 32.0;
     private static final int PARTICLES_PER_CELL = 14;
 
+    private static final MetalOxidationTicker OXIDATION_TICKER = new MetalOxidationTicker();
+
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Post event) {
         Level level = event.getLevel();
@@ -50,7 +53,15 @@ public final class GasFieldTicker {
         if (level instanceof ServerLevel server) {
             applyPlayerExposure(server, gas);
             draw(server, gas);
+            OXIDATION_TICKER.tick(server, gas);
         }
+    }
+
+    /**
+     * Returns the oxidation ticker for external registration of metal blocks/machines.
+     */
+    public static MetalOxidationTicker getOxidationTicker() {
+        return OXIDATION_TICKER;
     }
 
     private static void applyPlayerExposure(ServerLevel level, WorldGasField gas) {

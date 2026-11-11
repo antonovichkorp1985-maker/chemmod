@@ -353,6 +353,16 @@
         "F": 1
       },
       "hardnessMohs": 5.0
+    },
+    {
+      "id": "chemmod:cuprite",
+      "chemicalFormula": "Cu2O",
+      "elementStoichiometry": {
+        "Cu": 2,
+        "O": 1
+      },
+      "hardnessMohs": 3.5,
+      "colourArgb": -5247250
     }
   ],
   "deposits": [
@@ -445,6 +455,160 @@
       },
       "supportedForms": [
         "dust"
+      ]
+    },
+    {
+      "id": "chemmod:iron",
+      "source": {
+        "type": "mineral",
+        "id": "chemmod:hematite"
+      },
+      "supportedForms": [
+        "ore",
+        "crushed_ore",
+        "purified_crushed_ore",
+        "dust",
+        "liquid",
+        "ingot",
+        "nugget",
+        "block",
+        "plate",
+        "rod",
+        "wire",
+        "gear"
+      ]
+    },
+    {
+      "id": "chemmod:steel",
+      "source": {
+        "type": "composite",
+        "components": {
+          "chemmod:iron": 99,
+          "chemmod:carbon": 1
+        }
+      },
+      "supportedForms": [
+        "ingot",
+        "nugget",
+        "block",
+        "plate",
+        "rod",
+        "wire",
+        "gear"
+      ]
+    },
+    {
+      "id": "chemmod:aluminum",
+      "source": {
+        "type": "mineral",
+        "id": "chemmod:gibbsite"
+      },
+      "supportedForms": [
+        "ore",
+        "crushed_ore",
+        "purified_crushed_ore",
+        "dust",
+        "liquid",
+        "ingot",
+        "nugget",
+        "block",
+        "plate",
+        "rod",
+        "wire"
+      ]
+    },
+    {
+      "id": "chemmod:carbon",
+      "source": {
+        "type": "species",
+        "id": "chemmod:carbon_dioxide"
+      },
+      "supportedForms": [
+        "dust"
+      ]
+    },
+    {
+      "id": "chemmod:iron_oxide",
+      "source": {
+        "type": "mineral",
+        "id": "chemmod:hematite"
+      },
+      "supportedForms": [
+        "dust",
+        "block"
+      ]
+    },
+    {
+      "id": "chemmod:iron_chloride",
+      "source": {
+        "type": "mineral",
+        "id": "chemmod:pyrite"
+      },
+      "supportedForms": [
+        "dust"
+      ]
+    },
+    {
+      "id": "chemmod:aluminum_oxide",
+      "source": {
+        "type": "mineral",
+        "id": "chemmod:gibbsite"
+      },
+      "supportedForms": [
+        "dust",
+        "block"
+      ]
+    },
+    {
+      "id": "chemmod:aluminum_chloride",
+      "source": {
+        "type": "mineral",
+        "id": "chemmod:gibbsite"
+      },
+      "supportedForms": [
+        "dust"
+      ]
+    },
+    {
+      "id": "chemmod:copper_carbonate",
+      "source": {
+        "type": "mineral",
+        "id": "chemmod:malachite"
+      },
+      "supportedForms": [
+        "dust",
+        "block"
+      ]
+    },
+    {
+      "id": "chemmod:copper_sulfate",
+      "source": {
+        "type": "mineral",
+        "id": "chemmod:chalcopyrite"
+      },
+      "supportedForms": [
+        "dust"
+      ]
+    },
+    {
+      "id": "chemmod:copper_chloride",
+      "source": {
+        "type": "mineral",
+        "id": "chemmod:chalcopyrite"
+      },
+      "supportedForms": [
+        "dust"
+      ]
+    },
+    {
+      "id": "chemmod:copper_oxide",
+      "source": {
+        "type": "mineral",
+        "id": "chemmod:cuprite"
+      },
+      "supportedForms": [
+        "dust",
+        "block"
       ]
     }
   ],

@@ -39,7 +39,9 @@ class MaterialCatalogTest {
         assertEquals(1357.77, melting.conditions.minimumTemperatureKelvin)
 
         val itemForms = MaterialItemExports.bundledSolidForms()
-        assertEquals(21, itemForms.size)
+        // Updated: added iron, steel, aluminum, carbon, iron_oxide, iron_chloride, aluminum_oxide, aluminum_chloride,
+        // copper_carbonate, copper_sulfate, copper_chloride, copper_oxide materials with their forms
+        assertEquals(55, itemForms.size)
         assertTrue(itemForms.any { it.registryPath == "copper_ingot" })
         assertTrue(itemForms.any { it.registryPath == "copper_catalyst_coupon" })
         assertTrue(itemForms.any { it.registryPath == "copper_purified_crushed_ore" })
