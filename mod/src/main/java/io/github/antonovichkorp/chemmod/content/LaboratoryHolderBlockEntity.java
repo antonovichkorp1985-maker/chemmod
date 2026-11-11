@@ -1,6 +1,7 @@
 package io.github.antonovichkorp.chemmod.content;
 
 import java.util.UUID;
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
@@ -11,13 +12,19 @@ import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import io.github.antonovichkorp.chemmod.core.material.MaterialBatch;
+import io.github.antonovichkorp.chemmod.gas.WorldGasField;
+import io.github.antonovichkorp.chemmod.material.MetalOxidationTicker;
 
 /** Ten fixed physical positions, exact ItemStack components, no chemical conversion or discovery. */
-public final class LaboratoryHolderBlockEntity extends BlockEntity {
+public final class LaboratoryHolderBlockEntity extends BlockEntity implements MetalOxidationTicker.MaterialHolder, MetalOxidationTicker.TemperatureSource {
     private final NonNullList<ItemStack> contents = NonNullList.withSize(10, ItemStack.EMPTY);
     private UUID rackId = UUID.randomUUID();
     private UUID trayId = UUID.randomUUID();
     private boolean dropped;
+    @Nullable
+    private MaterialBatch materialBatch = null;
+    private double temperatureKelvin = WorldGasField.AMBIENT_TEMPERATURE_KELVIN;
 
     public LaboratoryHolderBlockEntity(BlockPos pos, BlockState state) {
         super(ChemBlockEntities.LABORATORY_HOLDER.get(), pos, state);
@@ -180,4 +187,19 @@ public final class LaboratoryHolderBlockEntity extends BlockEntity {
     }
     @Override public CompoundTag getUpdateTag(HolderLookup.Provider registries) { return saveWithoutMetadata(registries); }
     @Override public ClientboundBlockEntityDataPacket getUpdatePacket() { return ClientboundBlockEntityDataPacket.create(this); }
+
+    @Override
+    public @Nullable MaterialBatch getMaterialBatch() {
+        return materialBatch;
+    }
+
+    @Override
+    public void setMaterialBatch(@Nullable MaterialBatch batch) {
+        this.materialBatch = batch;
+    }
+
+    @Override
+    public double getTemperatureKelvin() {
+        return temperatureKelvin;
+    }
 }
