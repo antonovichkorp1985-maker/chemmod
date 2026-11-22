@@ -72,25 +72,31 @@ public final class GasExposureEffects {
     private static void applyMechanismEffect(LivingEntity entity, GasExposure.ExposureResult exposure) {
         if (exposure.getSeverity() == 0) return;
 
-        // Damage
-        double dps = GasExposure.INSTANCE.damagePerSecond(exposure);
+        String mechanism = exposure.getMechanism().name();
+        int severity = exposure.getSeverity();
+
+        // Damage from datapack config
+        double dps = GasExposureConfig.getInstance().getDamagePerSecond(mechanism, severity);
         if (dps > 0.0) {
             // Scale to half-hearts per step
             float damage = (float) (dps * STEP_SECONDS * 2.0); // half-hearts
             entity.hurt(entity.damageSources().generic(), damage);
         }
 
-        // Potion effects
-        var effectType = GasExposure.INSTANCE.effectType(exposure);
-        if (effectType != null) {
+        // Potion effects from datapack config
+        String effectTypeStr = GasExposureConfig.getInstance().getEffectType(mechanism, severity);
+        if (!"none".equals(effectTypeStr)) {
             int duration = TICKS_PER_STEP * 2; // 2 seconds, refreshed each step
-            int amplifier = GasExposure.INSTANCE.effectAmplifier(exposure);
-            Holder<MobEffect> effect = switch (effectType) {
-                case WEAKNESS -> MobEffects.WEAKNESS;
-                case WITHER -> MobEffects.WITHER;
-                case POISON -> MobEffects.POISON;
+            int amplifier = GasExposureConfig.getInstance().getEffectAmplifier(mechanism, severity);
+            Holder<MobEffect> effect = switch (effectTypeStr) {
+                case "weakness" -> MobEffects.WEAKNESS;
+                case "wither" -> MobEffects.WITHER;
+                case "poison" -> MobEffects.POISON;
+                default -> null;
             };
-            entity.addEffect(new MobEffectInstance(effect, duration, amplifier));
+            if (effect != null) {
+                entity.addEffect(new MobEffectInstance(effect, duration, amplifier));
+            }
         }
     }
 

@@ -89,4 +89,25 @@ class GasExposureTest {
         assertEquals(0.2, GasExposure.damagePerSecond(acute), 1e-9)
         assertEquals(1.0, GasExposure.damagePerSecond(idlh), 1e-9)
     }
+
+    @Test
+    fun `Cl2 causes exposure via acid and oxidiser mechanisms, N2 at same concentration causes none`() {
+        // Cl2 at 51 ppm with moisture -> ACID_WITH_MOISTURE (TLV 5 ppm, IDLH 50 ppm) and OXIDISER (TLV 0.1 ppm, IDLH 1 ppm)
+        // Total moles ~1.0, so 51 ppm = 0.000051 fraction
+        val cl2Moles = mapOf("Cl2" to 0.000051, "H2O" to 0.02, "N2" to 0.779949, "O2" to 0.2)
+        val (cl2Results, _) = GasExposure.evaluate(cl2Moles, 1.0)
+
+        val acid = cl2Results.find { it.mechanism == GasToxicity.Mechanism.ACID_WITH_MOISTURE }
+        val oxid = cl2Results.find { it.mechanism == GasToxicity.Mechanism.OXIDISER }
+
+        assertTrue(acid != null, "Cl2 with moisture should trigger ACID_WITH_MOISTURE")
+        assertTrue(oxid != null, "Cl2 should trigger OXIDISER")
+        assertTrue(acid!!.severity >= 3, "51 ppm Cl2 with moisture should exceed IDLH for acid (50 ppm)")
+        assertTrue(oxid!!.severity >= 3, "51 ppm Cl2 should exceed IDLH for oxidiser (1 ppm)")
+
+        // N2 at same 51 ppm concentration -> no mechanisms apply
+        val n2Moles = mapOf("N2" to 0.000051 + 0.779949, "O2" to 0.2, "H2O" to 0.02)
+        val (n2Results, _) = GasExposure.evaluate(n2Moles, 1.0)
+        assertEquals(0, n2Results.size, "N2 at same concentration should have no exposure mechanisms")
+    }
 }
