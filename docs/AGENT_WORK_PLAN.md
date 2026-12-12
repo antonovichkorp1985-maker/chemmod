@@ -1,121 +1,121 @@
-# План работы для агента-разработчика ChemMod
+# ChemMod Agent Work Plan
 
-## Статус репозитория (по данным на 15.11.2026)
-- Ветка разработки: `arena/bb7eef66-chemmod`
-- PR #1–#3 влиты в `main`; последний подтверждённый милстоун — PR #3
-- Тэггированного GitHub-релиза нет
-- Ветка `4.7 Metal Oxidation`: успешная Gradle-сборка, 492 passing core tests, PR/merge в `main` НЕ подтверждён
-- Ядро `core`: ~73 файла, ~56 тестовых файлов
-- `M4` сделано: `WorldGasField` (sparse `4³`), предупреждение `O2 < 19.5%`, команды `/chem gas release` / `/chem gas inspect`, `kinetic_gas_exhaust` на валу Create
+## Repository Status (as of 15.11.2026)
+- Development branch: `arena/bb7eef66-chemmod`
+- PRs #1–#3 merged into `main`; latest confirmed milestone: PR #3
+- No tagged GitHub release yet
+- Branch `4.7 Metal Oxidation`: successful Gradle build, 492 passing core tests, PR/merge into `main` NOT confirmed
+- Core `core`: ~73 files, ~56 test files
+- `M4` done: `WorldGasField` (sparse `4³`), `O2 < 19.5%` warning, `/chem gas release` / `/chem gas inspect` commands, `kinetic_gas_exhaust` on Create shaft
 
-## Что нужно изучить перед началом кода (обязательно)
+## What to Study Before Coding (mandatory)
 
-### 1. Документы репозитория (прочитать полностью)
-- `docs\ПЛАН-CHEMMOD-ПОЛНЫЙ-2026-11-01.md` — этот мастер-план (Конституция, МАСТЕР-TODO, спецификации пунктов, контракт исполнения)
-- `docs\architecture.md` — архитектурная граница, Манифест Физичности (World-Tech)
-- `docs\adr\0003-physical-equipment-and-food-processing.md` — физическое размещение оборудования, независимая химия еды
-- `docs\adr\0001-canonical-material-authority.md` — молекулярный граф owns molecular identity
-- `docs\adr\0004-gas-field-precedes-radiation.md` — газовое поле переносит радиационные источники
-- `docs\adr\0005-geometry-derived-configuration-in-graph.md` — геометрия Production, конфигурация в графе
-- `docs\testing\apparatus-thermal-inertia.md` — тепловая инерция лабораторной посуды
+### 1. Repository documents (read in full)
+- `docs\ПЛАН-CHEMMOD-ПОЛНЫЙ-2026-11-01.md` — this master plan (Constitution, MASTER-TODO, point specifications, execution contract)
+- `docs\architecture.md` — architectural boundary, World-Tech Manifesto
+- `docs\adr\0003-physical-equipment-and-food-processing.md` — physical equipment placement, independent food chemistry
+- `docs\adr\0001-canonical-material-authority.md` — molecular graph owns molecular identity
+- `docs\adr\0004-gas-field-precedes-radiation.md` — gas field carries radiation sources
+- `docs\adr\0005-geometry-derived-configuration-in-graph.md` — geometry derived, configuration in graph
+- `docs\testing\apparatus-thermal-inertia.md` — laboratory apparatus thermal inertia
 
-### 2. Исходный код core (изучить структуру)
-- `core\src\main\kotlin\io\github\antonovichkorp\chemmod\core\chemistry\FunctionalGroups.kt` — вывод функциональных групп из молекулярного графа
-- `core\src\main\kotlin\io\github\antonovichkorp\chemmod\core\gas\GasToxicity.kt` — базовая модель механизмов токсичности газов
-- `core\src\main\kotlin\io\github\antonovichkorp\chemmod\core\gas\GasExposure.kt` — модель накопления дозы (C×t)
-- Классы `WorldGasField`, `ClosedVessel`, `gas_tank` — газовое поле и сосуды
+### 2. Core source code (study structure)
+- `core\src\main\kotlin\io\github\antonovichkorp\chemmod\core\chemistry\FunctionalGroups.kt` — functional group derivation from molecular graph
+- `core\src\main\kotlin\io\github\antonovichkorp\chemmod\core\gas\GasToxicity.kt` — base gas toxicity mechanism model
+- `core\src\main\kotlin\io\github\antonovichkorp\chemmod\core\gas\GasExposure.kt` — dose accumulation model (C×t)
+- Classes `WorldGasField`, `ClosedVessel`, `gas_tank` — gas field and vessels
 
-### 3. Физические принципы (из референсов, обязательны к исполнению)
-- **Термодинамика:** первое начало $Q = \Delta U + A_{\text{газа}}$; $\Delta U(T)$ для одноатомного газа; работа = площадь под $P(V)$; адиабат $Q=0$
-- **Термоядерный синтез:** токамак, критерий Лоусона, баланс $Q$, пассивная безопасность
-- **DDR-память:** SDR→DDR, префетч (2/4/8/16), компромиссы площади/энергоёмкости/схемотехники
+### 3. Physical principles (from references, mandatory to implement)
+- **Thermodynamics:** first law $Q = \Delta U + A_{\text{gas}}$; $\Delta U(T)$ for monatomic gas; work = area under $P(V)$; adiabat $Q=0$
+- **Thermonuclear fusion:** tokamak, Lawson criterion, $Q$ balance, passive safety
+- **DDR memory:** SDR→DDR, prefetch (2/4/8/16), area/power/circuitry tradeoffs
 
-### 4. Модпакет пользователя (для понимания окружения)
-- Путь: `C:\Users\Рич\AppData\Roaming\PrismLauncher\instances\1.21.1(1)\minecraft\mods`
-- Установлено: TFC, Create, Aeronautics Plus, GTCEu, PneumaticCraft, HBM, TACZ, KineticEarsTails (KET), Not Enough Animations (NEA), Emotecraft, FirstPerson
-- KET — самодельный мод на уши/хвост; NEA — анимации действий, не сгибает суставы при ходьбе/беге
+### 4. User's modpack (for environment understanding)
+- Path: `C:\Users\Рич\AppData\Roaming\PrismLauncher\instances\1.21.1(1)\minecraft\mods`
+- Installed: TFC, Create, Aeronautics Plus, GTCEu, PneumaticCraft, HBM, TACZ, KineticEarsTails (KET), Not Enough Animations (NEA), Emotecraft, FirstPerson
+- KET — custom ears/tails mod; NEA — action animations, does not bend joints while walking/running
 
-## Порядок работы (контракт исполнения, раздел 6)
+## Work Order (execution contract, section 6)
 
 ```
-1. Понять критерий приёмки пункта (раздел 5 плана).
-2. Код. Не больше 5 файлов на итерацию без согласования.
-3. Unit-тест в core. Если пункт виден в игре — GameTest.
-4. Сборка: .\gradlew.bat build
-5. Тесты: .\gradlew.bat :core:test → «N tested, M failed»
-6. Визуальная проверка: клиент через mc-start.ps1 -Headless, mc-ctl.ps1, скриншот,
-   СЖАТИЕ (≤800 px, JPEG q≈70), просмотр, mc-stop.ps1.
-7. Коммит явными путями. Push в arena/bb7eef66-chemmod.
-8. В todo: [x] <пункт> commit <hash>.
-9. EVIDENCE (формат 6.2) — если HEAD изменился.
-10. Сразу следующий пункт. Не спрашивать разрешения.
+1. Understand the acceptance criterion of the point (section 5 of the plan).
+2. Code. No more than 5 files per iteration without agreement.
+3. Unit test in core. If the point is visible in-game — GameTest.
+4. Build: .\gradlew.bat build
+5. Tests: .\gradlew.bat :core:test → "N tested, M failed"
+6. Visual check: client via mc-start.ps1 -Headless, mc-ctl.ps1, screenshot,
+   COMPRESSION (≤800 px, JPEG q≈70), review, mc-stop.ps1.
+7. Commit via explicit paths. Push to arena/bb7eef66-chemmod.
+8. In todo: [x] <point> commit <hash>.
+9. EVIDENCE (format 6.2) — only if HEAD changed.
+10. Immediately proceed to the next point. Do not ask for permission.
 ```
 
-## Приоритетные пункты для реализации (из МАСТЕР-TODO)
+## Priority points for implementation (from MASTER-TODO)
 
-### Фаза 4 — добить M4 (газовая система)
-| Пункт | Что сделать | Критерии приёмки |
+### Phase 4 — complete M4 (gas system)
+| Point | What to do | Acceptance criteria |
 |---|---|---|
-| 4.1 | Экспозиция газов + токсдромы + органолептика | Cl₂ даёт урон, N₂ нет; отек лёгких зависит от подвижности; запах из графа |
-| 4.2 | Расходуемый фильтр противогаза | Ёмкость в молях, насыщение = защита 0 |
-| 4.3 | Взрыв H₂ | LEL/UEL, баланс 2H₂+O₂→2H₂O |
-| 4.4 | Графовая идентичность ClosedVessel | Изомеры, миграция сейвов |
-| 4.5 | Разгерметизация + клапан | Порог давления, сброс в поле |
-| 4.6 | Вентиляция и скрубберы | Направленная тяга, поглощение конкретных веществ |
-| 4.7 | Окисление металлов | Fe/Al/Cu по среде ячейки + температура, без фиксированных рецептов |
-| 4.8 | Профилирование G3 | 200 утечек < 2 мс/тик, Spark-профиль |
+| 4.1 | Gas exposure + toxidromes + organoleptics | Cl₂ deals damage, N₂ doesn't; lung edema depends on mobility; smell from graph |
+| 4.2 | Consumable gas mask filter | Capacity in moles, saturation = protection 0 |
+| 4.3 | H₂ explosion | LEL/UEL, balance 2H₂+O₂→2H₂O |
+| 4.4 | Graphical ClosedVessel identity | Isomers, save migration |
+| 4.5 | Decompression + valve | Pressure threshold, release into field |
+| 4.6 | Ventilation and scrubbers | Directed flow, absorption of specific substances |
+| 4.7 | Metal oxidation | Fe/Al/Cu by cell environment + temperature, no fixed recipes |
+| 4.8 | G3 profiling | 200 leaks < 2 ms/tick, Spark profile |
 
-### Фаза 5 — M5 (сайдкар и мосты)
-| Пункт | Что сделать |
+### Phase 5 — M5 (sidecar and bridges)
+| Point | What to do |
 |---|---|
-| 5.1 | Go-сайдкар: ретросинтез BFS/A*, протокол, изоляция сбоев |
-| 5.2 | Эвристика последнего шага (офлайн-фолбэк) |
-| 5.3 | Кнопка «Как получить X?» (B2) |
-| 5.4 | Мост Mekanism (E1) |
-| 5.5 | Мост GT (E3) |
-| 5.6 | KubeJS-хуки (E2) |
+| 5.1 | Go sidecar: retrosynthesis BFS/A*, protocol, failure isolation |
+| 5.2 | Last-step heuristic (offline fallback) |
+| 5.3 | "How to get X?" button (B2) |
+| 5.4 | Mekanism bridge (E1) |
+| 5.5 | GT bridge (E3) |
+| 5.6 | KubeJS hooks (E2) |
 
-### Фаза 6 — M6 (радиация)
-| Пункт | Что сделать |
+### Phase 6 — M6 (radiation)
+| Point | What to do |
 |---|---|
-| 6.1 | Нуклиды (Z, A, масса, T½), цепочка Th-232 |
-| 6.2 | Вековое равновесие |
-| 6.3 | Дозиметр D1, лучевая болезнь |
-| 6.4 | Пробеги α/β/γ/n, экранирование |
-| 6.5 | Радон Rn-220 |
-| 6.6 | Матрица контейнеров (HF vs стекло/ПЭ/ПТФЭ) |
-| 6.7 | Заражённые предметы и чанки, дезактивация |
+| 6.1 | Nuclides (Z, A, mass, T½), Th-232 chain |
+| 6.2 | Secular equilibrium |
+| 6.3 | Dosimeter D1, radiation sickness |
+| 6.4 | α/β/γ/n runs, shielding |
+| 6.5 | Radon Rn-220 |
+| 6.6 | Container matrix (HF vs glass/PE/PTFE) |
+| 6.7 | Contaminated items and chunks, decontamination |
 
-### Фаза 7 — M7 (датчики, телеметрия, дизайнер)
-| Пункт | Что сделать |
+### Phase 7 — M7 (sensors, telemetry, designer)
+| Point | What to do |
 |---|---|
-| 7.1 | Read-only API полей (gasField, radField, thermalField) |
+| 7.1 | Read-only field API (gasField, radField, thermalField) |
 | 7.2 | TelemetryChannel publish/subscribe |
-| 7.3 | Датчики состава/температуры/радиации |
-| 7.4 | Дизайнер молекул (B3) |
-| 7.5 | Реестр открытий и генерация имён |
+| 7.3 | Composition/temperature/radiation sensors |
+| 7.4 | Molecule designer (B3) |
+| 7.5 | Discovery registry and name generation |
 
-### Фаза 8 — слои мира
-| Пункт | Что сделать |
+### Phase 8 — world layers
+| Point | What to do |
 |---|---|
-| 8.1 | Вода (пресная/солёная/грязная/заражённая), очистка |
-| 8.2 | Климат: температура тела, контактные травмы, СИЗ, микробиология |
-| 8.3 | Еда: макро/микро, дефициты, консервация, порча |
+| 8.1 | Water (fresh/salty/dirty/contaminated), purification |
+| 8.2 | Climate: body temperature, contact injuries, PPE, microbiology |
+| 8.3 | Food: macros/micros, deficiencies, preservation, spoilage |
 
-## Запрещено (раздел 6.6)
-- `git add -A`, `git commit -am`, `git tag`, merge в `main`, push вне `arena/bb7eef66-chemmod`
-- Создание редстоун-механик
-- Собственные таблицы «вещество → свойство»
-- Догадки вместо `NO_MODEL`
-- Запуск клиента через `runClient` напрямую
-- Удаление чужих ассетов
-- PR #3 в `main`
+## Forbidden (section 6.6)
+- `git add -A`, `git commit -am`, `git tag`, merge into `main`, push outside `arena/bb7eef66-chemmod`
+- Creation of redstone mechanics
+- Own "substance → property" tables
+- Guesses instead of `NO_MODEL`
+- Running client directly via `runClient`
+- Deleting other people's assets
+- PR #3 into `main`
 
-## Формат отчёта владельцу (раздел 7)
-- Конец фазы — сводка: пунктов закрыто, тесты до/после, что осталось, один экран
-- `BLOCKED` — сразу, без попыток обойти, только разрешённые формулировки (раздел 6.5)
-- `owner decision needed` — один вопрос, 2–3 варианта, рекомендация
-- Промежуточные «я сделал X, продолжать?» не нужны
+## Report format to owner (section 7)
+- End of phase — summary: points closed, tests before/after, what remains, one screen
+- `BLOCKED` — immediately, without attempts to bypass, only allowed formulations (section 6.5)
+- `owner decision needed` — one question, 2–3 options, recommendation
+- Intermediate "I did X, continue?" not needed
 
-## Важное примечание о GitHub
-Репозиторий инициализирован: `C:\Projects\chemmod/.git`. Удалённый origin: `https://github.com/antonovichkorp1985-maker/chemmod`. Ветка разработки: `arena/bb7eef66-chemmod`. Агент коммитит и пушит по контракту исполнения (раздел 6 плана).
+## Important GitHub note
+Repository initialized: `C:\Projects\chemmod/.git`. Remote origin: `https://github.com/antonovichkorp1985-maker/chemmod`. Development branch: `arena/bb7eef66-chemmod`. Agent commits and pushes per execution contract (section 6 of the plan).
