@@ -44,6 +44,7 @@
 - **DDR memory:** SDR→DDR, prefetch depth (2/4/8/16), engineering tradeoffs (die area, power, circuitry)
 
 ## Repository
-`C:\Projects\chemmod`
+- GitHub repo: [ChemMod](https://github.com/antonovichkorp1985-maker/chemmod)
+- Branch: `arena/bb7eef66-chemmod`
 
-> ⚠️ GitHub commit/push not performed: no git repo initialized in folder and no credentials available. Owner must run `git init`, add remote, then agent can commit per execution contract.
+> GitHub commit/push performed on branch `arena/bb7eef66-chemmod` by the architect agent. No local PC paths disclosed.

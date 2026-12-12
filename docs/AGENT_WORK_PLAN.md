@@ -11,18 +11,18 @@
 ## What to Study Before Coding (mandatory)
 
 ### 1. Repository documents (read in full)
-- `docs\ПЛАН-CHEMMOD-ПОЛНЫЙ-2026-11-01.md` — this master plan (Constitution, MASTER-TODO, point specifications, execution contract)
-- `docs\architecture.md` — architectural boundary, World-Tech Manifesto
-- `docs\adr\0003-physical-equipment-and-food-processing.md` — physical equipment placement, independent food chemistry
-- `docs\adr\0001-canonical-material-authority.md` — molecular graph owns molecular identity
-- `docs\adr\0004-gas-field-precedes-radiation.md` — gas field carries radiation sources
-- `docs\adr\0005-geometry-derived-configuration-in-graph.md` — geometry derived, configuration in graph
-- `docs\testing\apparatus-thermal-inertia.md` — laboratory apparatus thermal inertia
+- `docs/ПЛАН-CHEMMOD-ПОЛНЫЙ-2026-11-01.md` — this master plan (Constitution, MASTER-TODO, point specifications, execution contract)
+- `docs/architecture.md` — architectural boundary, World-Tech Manifesto
+- `docs/adr/0003-physical-equipment-and-food-processing.md` — physical equipment placement, independent food chemistry
+- `docs/adr/0001-canonical-material-authority.md` — molecular graph owns molecular identity
+- `docs/adr/0004-gas-field-precedes-radiation.md` — gas field carries radiation sources
+- `docs/adr/0005-geometry-derived-configuration-in-graph.md` — geometry derived, configuration in graph
+- `docs/testing/apparatus-thermal-inertia.md` — laboratory apparatus thermal inertia
 
 ### 2. Core source code (study structure)
-- `core\src\main\kotlin\io\github\antonovichkorp\chemmod\core\chemistry\FunctionalGroups.kt` — functional group derivation from molecular graph
-- `core\src\main\kotlin\io\github\antonovichkorp\chemmod\core\gas\GasToxicity.kt` — base gas toxicity mechanism model
-- `core\src\main\kotlin\io\github\antonovichkorp\chemmod\core\gas\GasExposure.kt` — dose accumulation model (C×t)
+- `core/src/main/kotlin/io/github/antonovichkorp/chemmod/core/chemistry/FunctionalGroups.kt` — functional group derivation from molecular graph
+- `core/src/main/kotlin/io/github/antonovichkorp/chemmod/core/gas/GasToxicity.kt` — base gas toxicity mechanism model
+- `core/src/main/kotlin/io/github/antonovichkorp/chemmod/core/gas/GasExposure.kt` — dose accumulation model (C×t)
 - Classes `WorldGasField`, `ClosedVessel`, `gas_tank` — gas field and vessels
 
 ### 3. Physical principles (from references, mandatory to implement)
@@ -31,7 +31,6 @@
 - **DDR memory:** SDR→DDR, prefetch (2/4/8/16), area/power/circuitry tradeoffs
 
 ### 4. User's modpack (for environment understanding)
-- Path: `C:\Users\Рич\AppData\Roaming\PrismLauncher\instances\1.21.1(1)\minecraft\mods`
 - Installed: TFC, Create, Aeronautics Plus, GTCEu, PneumaticCraft, HBM, TACZ, KineticEarsTails (KET), Not Enough Animations (NEA), Emotecraft, FirstPerson
 - KET — custom ears/tails mod; NEA — action animations, does not bend joints while walking/running
 
@@ -118,4 +117,4 @@
 - Intermediate "I did X, continue?" not needed
 
 ## Important GitHub note
-Repository initialized: `C:\Projects\chemmod/.git`. Remote origin: `https://github.com/antonovichkorp1985-maker/chemmod`. Development branch: `arena/bb7eef66-chemmod`. Agent commits and pushes per execution contract (section 6 of the plan).
+Repository initialized locally. Remote origin: [ChemMod](https://github.com/antonovichkorp1985-maker/chemmod). Development branch: `arena/bb7eef66-chemmod`. Agent commits and pushes per execution contract (section 6 of the plan). No local PC paths disclosed.
