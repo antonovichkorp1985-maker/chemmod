@@ -39,9 +39,10 @@ public final class ChemMod {
     }
 
     private static void registerReloadListeners(AddReloadListenerEvent event) {
-        event.addListener((ResourceManagerReloadListener) resourceManager ->
-            GasExposureConfig.getInstance().reload(resourceManager)
-        );
+        event.addListener((ResourceManagerReloadListener) resourceManager -> {
+            GasExposureConfig.getInstance().reload(resourceManager);
+            io.github.antonovichkorp.chemmod.core.bridge.ScriptedChemistryRegistry.clear();
+        });
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {

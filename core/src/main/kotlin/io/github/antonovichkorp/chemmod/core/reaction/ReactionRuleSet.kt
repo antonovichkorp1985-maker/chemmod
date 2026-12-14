@@ -294,6 +294,14 @@ class ReactionRuleSet private constructor(
 
     fun rule(id: ReactionRuleId): ReactionRule = requireNotNull(rules[id]) { "Unknown reaction rule $id" }
 
+    /** Return a new [ReactionRuleSet] combining these rules with [additionalRules] (replacing by ID). */
+    fun withAdditionalRules(additionalRules: Collection<ReactionRule>): ReactionRuleSet {
+        if (additionalRules.isEmpty()) return this
+        val merged = LinkedHashMap<ReactionRuleId, ReactionRule>(rules)
+        for (r in additionalRules) merged[r.id] = r
+        return ReactionRuleSet(schemaVersion, merged.values.toList())
+    }
+
     companion object {
         const val CURRENT_SCHEMA = 2
 

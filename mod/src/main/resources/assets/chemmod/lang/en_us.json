@@ -447,5 +447,14 @@
   "sensation.chemmod.odor.sharp_acidic": "A sharp, acrid acidic vapor.",
   "sensation.chemmod.odor.sweet_ether": "A light, sweet ethereal odor.",
   "sensation.chemmod.odor.alcoholic": "A clean, sharp alcohol vapor.",
-  "sensation.chemmod.hemoptysis": "A rattling cough brings up pink froth and blood…"
+  "sensation.chemmod.hemoptysis": "A rattling cough brings up pink froth and blood…",
+  "gui.chemmod.reactor.howget.header": "How to synthesize %s:",
+  "gui.chemmod.reactor.howget.simplified": "[Simplified offline route — sidecar unavailable]",
+  "gui.chemmod.reactor.howget.cached": "(cached)",
+  "gui.chemmod.reactor.howget.route": "Route %s (%s step(s)):",
+  "gui.chemmod.reactor.howget.none": "No known reaction route reaches this substance.",
+  "gui.chemmod.reactor.howget.none_anti_spoiler": "No route using only discovered substances (anti-spoiler active).",
+  "message.chemmod.bridge.mekanism.mixture_rejected": "Mekanism bridge rejected mixture: only single pure substances (>= 99.9%) can convert.",
+  "message.chemmod.bridge.mekanism.purity_too_low": "Mekanism bridge rejected substance: purity %.2f%% is below required 99.9%%.",
+  "message.chemmod.bridge.gt.invalid_moles": "GregTech bridge rejected transfer: molar amount must be positive and finite."
 }

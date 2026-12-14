@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package chemmod.retrosynthesis;
+
+option go_package = "chemmod/sidecar/proto";
+
+// Retrosynthesis sidecar RPC specification (plan 5.1).
+// Transport: length-prefixed binary frames over TCP loopback or Unix domain socket.
+// Prototype in Go maps 1:1 mechanically to Kotlin core RetrosynthesisProtocol.
+
+service RetrosynthesisService {
+  rpc PlanRoutes (PlanRequest) returns (PlanResponse);
+  rpc Health (HealthRequest) returns (HealthResponse);
+}
+
+message HealthRequest {}
+
+message HealthResponse {
+  bool ok = 1;
+  uint64 cached_entries = 2;
+}
+
+message PlanRequest {
+  string target_smiles = 1;
+  string target_canonical_key = 2;
+  repeated string available_smiles = 3;
+  uint32 max_depth = 4;
+  uint32 max_routes = 5;
+  bool anti_spoiler = 6;
+  uint32 timeout_millis = 7;
+}
+
+message SynthesisStep {
+  string rule_id = 1;
+  repeated string reactant_smiles = 2;
+  repeated string product_smiles = 3;
+  string equation = 4;
+}
+
+message SynthesisRoute {
+  repeated SynthesisStep steps = 1;
+  double heuristic_cost = 2;
+}
+
+message PlanResponse {
+  repeated SynthesisRoute routes = 1;
+  bool from_cache = 2;
+  bool simplified = 3;
+  uint64 elapsed_micros = 4;
+  string error_message = 5;
+}

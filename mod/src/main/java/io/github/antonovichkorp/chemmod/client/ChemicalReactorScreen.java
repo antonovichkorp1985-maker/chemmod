@@ -2,7 +2,9 @@ package io.github.antonovichkorp.chemmod.client;
 
 import io.github.antonovichkorp.chemmod.content.ChemicalReactorBlockEntity;
 import io.github.antonovichkorp.chemmod.content.ChemicalReactorMenu;
+import io.github.antonovichkorp.chemmod.core.Molecule;
 import io.github.antonovichkorp.chemmod.discovery.ReactorDiscoveryView;
+import io.github.antonovichkorp.chemmod.retrosynthesis.RetrosynthesisService;
 import net.minecraft.util.FormattedCharSequence;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,6 +26,8 @@ public final class ChemicalReactorScreen extends AbstractContainerScreen<Chemica
 
     private boolean showingRuleHelp;
     private boolean showingDiscoveries;
+    private boolean showingHowGet;
+    private List<Component> howGetLines = List.of();
 
     public ChemicalReactorScreen(ChemicalReactorMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
@@ -41,19 +45,26 @@ public final class ChemicalReactorScreen extends AbstractContainerScreen<Chemica
         addRenderableWidget(Button.builder(Component.literal("?"), button -> {
                 showingRuleHelp = !showingRuleHelp;
                 showingDiscoveries = false;
+                showingHowGet = false;
             })
             .bounds(leftPos + 237, topPos + 4, 12, 12)
             .tooltip(Tooltip.create(Component.translatable("gui.chemmod.reactor.help")))
             .build());
         addRenderableWidget(Button.builder(Component.translatable("gui.chemmod.reactor.howget"), button -> {
-                var tooltip = Tooltip.create(Component.translatable("gui.chemmod.reactor.howget_info"));
-                button.setTooltip(tooltip);
+                showingHowGet = !showingHowGet;
+                showingRuleHelp = false;
+                showingDiscoveries = false;
+                if (showingHowGet) {
+                    howGetLines = computeHowGetLines();
+                }
             })
             .bounds(leftPos + 225, topPos + 4, 14, 12)
+            .tooltip(Tooltip.create(Component.translatable("gui.chemmod.reactor.howget")))
             .build());
         addRenderableWidget(Button.builder(Component.translatable("gui.chemmod.reactor.discoveries"), button -> {
                 showingDiscoveries = !showingDiscoveries;
                 showingRuleHelp = false;
+                showingHowGet = false;
             })
             .bounds(leftPos + 8, topPos + 108, 240, 16)
             .build());
@@ -109,7 +120,13 @@ public final class ChemicalReactorScreen extends AbstractContainerScreen<Chemica
         super.render(graphics, mouseX, mouseY, partialTick);
         // Full text is wrapped by Minecraft's screen-bounded tooltip renderer,
         // never painted over the inventory as an unbounded help paragraph.
-        if (showingDiscoveries) {
+        if (showingHowGet) {
+            List<FormattedCharSequence> lines = new ArrayList<>();
+            for (Component text : howGetLines) {
+                lines.addAll(font.split(text, Math.max(40, Math.min(240, width - 20))));
+            }
+            graphics.renderTooltip(font, lines, mouseX, mouseY);
+        } else if (showingDiscoveries) {
             List<FormattedCharSequence> lines = new ArrayList<>();
             for (Component text : discoveryText()) {
                 lines.addAll(font.split(text, Math.max(40, Math.min(240, width - 20))));
@@ -154,6 +171,25 @@ public final class ChemicalReactorScreen extends AbstractContainerScreen<Chemica
             }
         }
         return text;
+    }
+
+    private List<Component> computeHowGetLines() {
+        var targetContents = ReactorDiscoveryView.singleContents(menu.getSlot(0).getItem());
+        if (targetContents == null) {
+            targetContents = ReactorDiscoveryView.singleContents(
+                menu.getSlot(ChemicalReactorBlockEntity.OUTPUT_FIRST_SLOT).getItem());
+        }
+        if (targetContents == null) {
+            return List.of(Component.translatable("gui.chemmod.reactor.howget_no_target"));
+        }
+        List<Molecule> precursors = new ArrayList<>();
+        for (int slotIndex = 0; slotIndex < ChemicalReactorBlockEntity.OUTPUT_FIRST_SLOT; slotIndex++) {
+            var contents = ReactorDiscoveryView.singleContents(menu.getSlot(slotIndex).getItem());
+            if (contents != null) precursors.add(contents.molecule());
+        }
+        var service = RetrosynthesisService.getInstance();
+        var result = service.query(targetContents.molecule(), precursors);
+        return service.formatTooltip(targetContents.molecule(), result);
     }
 
     private Component statusText() {
