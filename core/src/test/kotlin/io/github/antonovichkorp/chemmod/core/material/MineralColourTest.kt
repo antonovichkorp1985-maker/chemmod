@@ -46,7 +46,7 @@ class MineralColourTest {
     @Test
     fun `most of the catalogue is coloured`() {
         val coloured = catalogue.minerals.values.count { it.colourArgb != null }
-        assertEquals(28, coloured)
-        assertEquals(32, catalogue.minerals.size)
+        assertEquals(29, coloured)
+        assertEquals(33, catalogue.minerals.size)
     }
 }

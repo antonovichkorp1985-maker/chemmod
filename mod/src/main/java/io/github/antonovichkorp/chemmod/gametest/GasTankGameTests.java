@@ -234,6 +234,69 @@ public class GasTankGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "chemical_reactor_batch", timeoutTicks = 60)
+    public static void legacyV1SaveMigratesFormulaEntriesToCanonicalMolecules(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        net.minecraft.nbt.CompoundTag legacyTag = new net.minecraft.nbt.CompoundTag();
+        net.minecraft.nbt.CompoundTag legacyMoles = new net.minecraft.nbt.CompoundTag();
+        legacyMoles.putDouble("H2", 1.5);
+        legacyMoles.putDouble("N2", 0.5);
+        legacyTag.put("moles", legacyMoles);
+
+        GasTankBlockEntity migrated = new GasTankBlockEntity(helper.absolutePos(TANK), ChemBlocks.GAS_TANK.get().defaultBlockState());
+        migrated.loadWithComponents(legacyTag, registries);
+
+        helper.assertTrue(Math.abs(migrated.vessel().molesOf(H2) - 1.5) < 1e-9,
+            "legacy v1 H2 entry failed to migrate to canonical H2 graph");
+        helper.assertTrue(Math.abs(migrated.vessel().molesOf(N2) - 0.5) < 1e-9,
+            "legacy v1 N2 entry failed to migrate to canonical N2 graph");
+        helper.succeed();
+    }
+
+    @GameTest(template = "chemical_reactor_batch", timeoutTicks = 60)
+    public static void pressureReliefValveConservesTotalMassBetweenTankAndWorldField(GameTestHelper helper) {
+        GasTankBlockEntity tank = tankWithLevel(helper);
+        WorldGasField gas = helper.getLevel().getData(ChemAttachments.GAS_FIELD.get());
+
+        tank.setPressureReliefThresholdPascals(GasTankBlockEntity.WALL_STRENGTH_PASCALS - 1.0);
+        tank.addMoles(N2, 10.0);
+        double worldBefore = gas.field().totalMoles();
+        double tankBefore = tank.vessel().totalMoles();
+
+        tank.setPressureReliefThresholdPascals(GasTankBlockEntity.WALL_STRENGTH_PASCALS * 0.8);
+        double released = tank.checkPressureRelief();
+        double tankAfter = tank.vessel().totalMoles();
+        double worldAdded = gas.field().totalMoles() - worldBefore;
+
+        helper.assertTrue(released > 0.0, "relief valve did not release excess gas");
+        helper.assertTrue(Math.abs(worldAdded - released) < 1e-6,
+            "world gas added (" + worldAdded + ") != released moles (" + released + ")");
+        helper.assertTrue(Math.abs((tankAfter + worldAdded) - tankBefore) < 1e-6,
+            "mass not conserved across pressure relief: before=" + tankBefore + ", after=" + (tankAfter + worldAdded));
+        helper.succeed();
+    }
+
+    @GameTest(template = "chemical_reactor_batch", timeoutTicks = 60)
+    public static void breakingPressurizedTankDepressurizesContentsIntoWorldField(GameTestHelper helper) {
+        BlockPos pos = helper.absolutePos(TANK.above(4));
+        var level = helper.getLevel();
+        WorldGasField gas = level.getData(ChemAttachments.GAS_FIELD.get());
+
+        level.setBlock(pos, ChemBlocks.GAS_TANK.get().defaultBlockState(), 3);
+        var be = level.getBlockEntity(pos);
+        helper.assertTrue(be instanceof GasTankBlockEntity, "gas tank block entity missing");
+        GasTankBlockEntity tank = (GasTankBlockEntity) be;
+        tank.addMoles(N2, 2.0);
+        double worldBefore = gas.molesAt(pos, N2);
+
+        level.removeBlock(pos, false);
+
+        double worldAfter = gas.molesAt(pos, N2);
+        helper.assertTrue(Math.abs((worldAfter - worldBefore) - 2.0) < 1e-6,
+            "breaking pressurized tank did not release its 2.0 mol N2 into world gas field");
+        helper.succeed();
+    }
+
     private static GasTankBlockEntity tank(GameTestHelper helper) {
         helper.setBlock(TANK, ChemBlocks.GAS_TANK.get().defaultBlockState());
         return new GasTankBlockEntity(helper.absolutePos(TANK), helper.getBlockState(TANK));

@@ -434,5 +434,18 @@
   "tooltip.chemmod.respirator_filter.invalid": "Invalid filter data",
   "tooltip.chemmod.respirator_filter.selectivity": "Absorbs acid/toxic/reactive gases; inert gases pass through",
   "message.chemmod.gas_mask.filter_inserted": "Filter installed in gas mask",
-  "message.chemmod.gas_mask.not_wearing": "Must wear gas mask in helmet slot to install filter"
+  "message.chemmod.gas_mask.not_wearing": "Must wear gas mask in helmet slot to install filter",
+  "sensation.chemmod.odor.none": "",
+  "sensation.chemmod.odor.bitter_almond": "A faint, bitter-almond scent hangs in the air…",
+  "sensation.chemmod.odor.sulfurous_rotten": "A sharp, suffocating stench of rotten eggs.",
+  "sensation.chemmod.odor.olfactory_fatigue": "The stench suddenly vanished…",
+  "sensation.chemmod.odor.pungent_halogen": "Your nose burns with a sharp bleach-like sting.",
+  "sensation.chemmod.odor.ammoniacal_fishy": "A biting, ammoniacal odor catches your throat.",
+  "sensation.chemmod.odor.phosphine_garlic": "A foul garlic-like metallic fume.",
+  "sensation.chemmod.odor.petrol_solvent": "A sharp, sweetish hydrocarbon solvent smell.",
+  "sensation.chemmod.odor.fruity_ester": "A sweet, fruity ester aroma.",
+  "sensation.chemmod.odor.sharp_acidic": "A sharp, acrid acidic vapor.",
+  "sensation.chemmod.odor.sweet_ether": "A light, sweet ethereal odor.",
+  "sensation.chemmod.odor.alcoholic": "A clean, sharp alcohol vapor.",
+  "sensation.chemmod.hemoptysis": "A rattling cough brings up pink froth and blood…"
 }

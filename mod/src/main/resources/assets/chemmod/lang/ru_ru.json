@@ -434,5 +434,18 @@
   "tooltip.chemmod.respirator_filter.invalid": "Некорректные данные фильтра",
   "tooltip.chemmod.respirator_filter.selectivity": "Поглощает кислотные/токсичные/реактивные газы; инертные проходят",
   "message.chemmod.gas_mask.filter_inserted": "Фильтр установлен в противогаз",
-  "message.chemmod.gas_mask.not_wearing": "Наденьте противогаз в слот шлема, чтобы установить фильтр"
+  "message.chemmod.gas_mask.not_wearing": "Наденьте противогаз в слот шлема, чтобы установить фильтр",
+  "sensation.chemmod.odor.none": "",
+  "sensation.chemmod.odor.bitter_almond": "В воздухе слабый сладковатый запах миндаля…",
+  "sensation.chemmod.odor.sulfurous_rotten": "Резкий удушливый запах тухлых яиц.",
+  "sensation.chemmod.odor.olfactory_fatigue": "Запах внезапно полностью исчез…",
+  "sensation.chemmod.odor.pungent_halogen": "В носу жжёт, резко пахнет хлоркой.",
+  "sensation.chemmod.odor.ammoniacal_fishy": "Едкий аммиачно-рыбный дух перехватывает дыхание.",
+  "sensation.chemmod.odor.phosphine_garlic": "Резкий чесночно-карбидный запах паров.",
+  "sensation.chemmod.odor.petrol_solvent": "Сладковатый резкий запах растворителя и бензина.",
+  "sensation.chemmod.odor.fruity_ester": "Сладковатый фруктовый запах эфиров.",
+  "sensation.chemmod.odor.sharp_acidic": "Едкий кислый пар раздражает слизистую.",
+  "sensation.chemmod.odor.sweet_ether": "Лёгкий сладковатый эфирный запах.",
+  "sensation.chemmod.odor.alcoholic": "Резкий спиртовой запах.",
+  "sensation.chemmod.hemoptysis": "Глубокий кашель с розовой пеной и кровью…"
 }

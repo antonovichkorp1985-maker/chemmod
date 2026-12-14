@@ -90,6 +90,14 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
         const val DEFAULT_BUOYANT_DRIFT_METRES_PER_SECOND = 0.5
 
         private const val TRACE_MOLES = 1e-12
+        /**
+         * Minimum moles in a cell before it spawns a new diffusive front into an empty neighbor.
+         * Prevents O(t^3) sub-nanomole ghost-shell explosion across thousands of empty cells while
+         * conserving every single mole (zero gas is created or deleted).
+         */
+        private const val DIFFUSION_FRONTIER_MOLES = 1e-5
+        private val NO_OP_RATE: (GasCell, String) -> Double = { _, _ -> 0.0 }
+        private val ALL_CELLS_ACTIVE: (GasCell) -> Boolean = { true }
 
         /** +x/+y/+z only, so each unordered neighbour pair is exchanged exactly once per step. */
         private val HALF_NEIGHBOURS = listOf(
@@ -104,6 +112,8 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
     }
 
     private val cells = linkedMapOf<GasCell, MutableMap<String, Double>>()
+    /** Secondary index: species -> cells holding > TRACE_MOLES of that species, avoiding O(S*C) scans. */
+    private val cellsBySpecies = HashMap<String, LinkedHashSet<GasCell>>()
     /** Structural witnesses keyed by the full canonical digest; formulas are never identity. */
     private val molecularWitnesses = linkedMapOf<String, Molecule>()
     private val listeners = mutableListOf<GasFieldOccupancyListener>()
@@ -158,8 +168,13 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
 
     fun occupiedCells(): Set<GasCell> = cells.keys.toSet()
 
-    fun allSpecies(): Set<String> =
-        cells.values.flatMapTo(linkedSetOf()) { it.keys }.filter { molesOfSpecies(it) > TRACE_MOLES }.toSet()
+    fun allSpecies(): Set<String> {
+        val active = LinkedHashSet<String>(cellsBySpecies.size)
+        for ((species, set) in cellsBySpecies) {
+            if (set.isNotEmpty()) active.add(species)
+        }
+        return active
+    }
 
     fun totalMoles(species: String): Double = molesOfSpecies(species)
 
@@ -244,18 +259,24 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
      * @param sourcePerSecond first-order addition rate per cell and species - mechanical exhaust/fans.
      * @param buoyantDriftMetresPerSecond drift speed per unit of buoyancy excess.
      */
+    @JvmOverloads
     fun advance(
         seconds: Double,
         properties: GasFieldProperties,
         openToAtmosphere: (GasCell) -> Boolean = { false },
         airChangesPerSecond: Double = 0.0,
-        sinkPerSecond: (GasCell, String) -> Double = { _, _ -> 0.0 },
-        sourcePerSecond: (GasCell, String) -> Double = { _, _ -> 0.0 },
+        sinkPerSecond: (GasCell, String) -> Double = NO_OP_RATE,
+        sourcePerSecond: (GasCell, String) -> Double = NO_OP_RATE,
         buoyantDriftMetresPerSecond: Double = DEFAULT_BUOYANT_DRIFT_METRES_PER_SECOND,
+        cellStepPredicate: (GasCell) -> Boolean = ALL_CELLS_ACTIVE,
     ) {
         require(seconds > 0.0) { "Time step must be positive" }
         require(airChangesPerSecond >= 0.0) { "Ventilation rate must not be negative" }
         require(buoyantDriftMetresPerSecond >= 0.0) { "Drift speed must not be negative" }
+
+        val checkPredicate = cellStepPredicate !== ALL_CELLS_ACTIVE
+        val hasSink = sinkPerSecond !== NO_OP_RATE
+        val hasSource = sourcePerSecond !== NO_OP_RATE
 
         for (species in allSpecies()) {
             workUnits++
@@ -271,7 +292,7 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
                 val k = diffusion * seconds / (cellSizeMetres * cellSizeMetres)
                 val subSteps = if (k <= MAX_EXPLICIT_EXCHANGE) 1 else ceil(k / MAX_EXPLICIT_EXCHANGE).toInt()
                 val exchange = k / subSteps
-                repeat(subSteps) { diffuse(species, exchange) }
+                repeat(subSteps) { diffuse(species, exchange, checkPredicate, cellStepPredicate) }
             }
 
             // 2. Vertical buoyancy bias: denser than air settles, lighter rises.
@@ -283,20 +304,24 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
             val ratio = GasPhase.buoyancyRelativeToAir(molarMass)
             if (ratio != 1.0 && buoyantDriftMetresPerSecond > 0.0) {
                 val fraction = buoyantDriftMetresPerSecond * abs(ratio - 1.0) * seconds / cellSizeMetres
-                drift(species, fraction.coerceAtMost(0.5), rises = ratio < 1.0)
+                drift(species, fraction.coerceAtMost(0.5), rises = ratio < 1.0, checkPredicate, cellStepPredicate)
             }
 
             // 3. Ventilation exchanges open cells with the atmosphere.
             if (airChangesPerSecond > 0.0) {
                 val exchanged = 1.0 - exp(-airChangesPerSecond * seconds)
-                ventilate(species, exchanged, openToAtmosphere)
+                ventilate(species, exchanged, openToAtmosphere, checkPredicate, cellStepPredicate)
             }
 
             // 4. Sinks: filtration and scrubbing as a first-order removal rate.
-            filter(species, seconds, sinkPerSecond)
+            if (hasSink) {
+                filter(species, seconds, sinkPerSecond, checkPredicate, cellStepPredicate)
+            }
 
             // 5. Sources: mechanical exhaust/fans as a first-order addition rate.
-            source(species, seconds, sourcePerSecond)
+            if (hasSource) {
+                source(species, seconds, sourcePerSecond, checkPredicate, cellStepPredicate)
+            }
         }
     }
 
@@ -305,8 +330,12 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
     private fun addMolesByIdentity(cell: GasCell, species: String, amount: Double) {
         val contents = cells.getOrPut(cell) { linkedMapOf() }
         val before = contents[species] ?: 0.0
-        contents[species] = before + amount
-        if (before <= TRACE_MOLES && before + amount > TRACE_MOLES) announce(cell, species, entered = true)
+        val updated = before + amount
+        contents[species] = updated
+        if (updated > TRACE_MOLES) {
+            cellsBySpecies.getOrPut(species) { LinkedHashSet() }.add(cell)
+        }
+        if (before <= TRACE_MOLES && updated > TRACE_MOLES) announce(cell, species, entered = true)
     }
 
     public fun setMoles(cell: GasCell, species: String, amount: Double) {
@@ -314,9 +343,11 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
         val before = contents[species] ?: 0.0
         if (amount > TRACE_MOLES) {
             contents[species] = amount
+            cellsBySpecies.getOrPut(species) { LinkedHashSet() }.add(cell)
             if (before <= TRACE_MOLES) announce(cell, species, entered = true)
         } else {
             contents.remove(species)
+            cellsBySpecies[species]?.remove(cell)
             if (before > TRACE_MOLES) announce(cell, species, entered = false)
         }
         if (contents.isEmpty()) cells.remove(cell)
@@ -329,70 +360,107 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
         setMoles(cell, key, amount)
     }
 
-    private fun diffuse(species: String, exchange: Double) {
+    private fun diffuse(
+        species: String,
+        exchange: Double,
+        checkPredicate: Boolean,
+        cellStepPredicate: (GasCell) -> Boolean,
+    ) {
         if (exchange <= 0.0) return
-        val deltas = linkedMapOf<GasCell, Double>()
-        for ((cell, contents) in cells) {
-            val n = contents[species] ?: continue
+        val speciesCells = cellsBySpecies[species] ?: return
+        if (speciesCells.isEmpty()) return
+        val deltas = HashMap<GasCell, Double>(speciesCells.size * 2)
+        for (cell in speciesCells) {
+            val n = cells[cell]?.get(species) ?: continue
             if (n <= TRACE_MOLES) continue
+            if (checkPredicate && !cellStepPredicate(cell)) continue
             workUnits++
 
-            // Each unordered neighbour pair is handled exactly once. The positive half-neighbours
-            // are owned by this cell; for a negative half-neighbour, this cell owns the edge only
-            // when that neighbour has no trace-significant amount of this species. Without the
-            // second loop, a sparse field has no map entry to visit on the empty side of the source,
-            // so diffusion occurs only toward +x/+y/+z.
+            val canExpandIntoEmpty = n >= DIFFUSION_FRONTIER_MOLES
             for (offset in HALF_NEIGHBOURS) {
                 val neighbour = GasCell(cell.x + offset.x, cell.y + offset.y, cell.z + offset.z)
-                val flux = exchange * (n - molesOf(neighbour, species))
+                val neighbourMoles = molesOf(neighbour, species)
+                if (neighbourMoles <= TRACE_MOLES && !canExpandIntoEmpty) continue
+                val flux = exchange * (n - neighbourMoles)
                 if (flux == 0.0) continue
                 workUnits++
                 deltas[cell] = (deltas[cell] ?: 0.0) - flux
                 deltas[neighbour] = (deltas[neighbour] ?: 0.0) + flux
             }
-            for (offset in HALF_NEIGHBOURS) {
-                val neighbour = GasCell(cell.x - offset.x, cell.y - offset.y, cell.z - offset.z)
-                val neighbourMoles = molesOf(neighbour, species)
-                if (neighbourMoles > TRACE_MOLES) continue
-                val flux = exchange * (neighbourMoles - n)
-                if (flux == 0.0) continue
-                workUnits++
-                deltas[neighbour] = (deltas[neighbour] ?: 0.0) - flux
-                deltas[cell] = (deltas[cell] ?: 0.0) + flux
+            if (canExpandIntoEmpty) {
+                for (offset in HALF_NEIGHBOURS) {
+                    val neighbour = GasCell(cell.x - offset.x, cell.y - offset.y, cell.z - offset.z)
+                    val neighbourMoles = molesOf(neighbour, species)
+                    if (neighbourMoles > TRACE_MOLES) continue
+                    val flux = exchange * (neighbourMoles - n)
+                    if (flux == 0.0) continue
+                    workUnits++
+                    deltas[neighbour] = (deltas[neighbour] ?: 0.0) - flux
+                    deltas[cell] = (deltas[cell] ?: 0.0) + flux
+                }
             }
         }
         applyDeltas(species, deltas)
     }
 
-    private fun drift(species: String, fraction: Double, rises: Boolean) {
+    private fun drift(
+        species: String,
+        fraction: Double,
+        rises: Boolean,
+        checkPredicate: Boolean,
+        cellStepPredicate: (GasCell) -> Boolean,
+    ) {
         if (fraction <= 0.0) return
-        val deltas = HashMap<GasCell, Double>()
-        for ((cell, contents) in cells) {
-            val n = contents[species] ?: continue
+        val speciesCells = cellsBySpecies[species] ?: return
+        if (speciesCells.isEmpty()) return
+        val deltas = HashMap<GasCell, Double>(speciesCells.size * 2)
+        for (cell in speciesCells) {
+            val n = cells[cell]?.get(species) ?: continue
+            if (n <= TRACE_MOLES) continue
+            if (checkPredicate && !cellStepPredicate(cell)) continue
+            val target = GasCell(cell.x, cell.y + if (rises) 1 else -1, cell.z)
+            if (n < DIFFUSION_FRONTIER_MOLES && molesOf(target, species) <= TRACE_MOLES) continue
             workUnits++
             val moved = fraction * n
-            val target = GasCell(cell.x, cell.y + if (rises) 1 else -1, cell.z)
             deltas[cell] = (deltas[cell] ?: 0.0) - moved
             deltas[target] = (deltas[target] ?: 0.0) + moved
         }
         applyDeltas(species, deltas)
     }
 
-    private fun ventilate(species: String, exchanged: Double, openToAtmosphere: (GasCell) -> Boolean) {
+    private fun ventilate(
+        species: String,
+        exchanged: Double,
+        openToAtmosphere: (GasCell) -> Boolean,
+        checkPredicate: Boolean,
+        cellStepPredicate: (GasCell) -> Boolean,
+    ) {
         if (exchanged <= 0.0) return
-        val deltas = HashMap<GasCell, Double>()
-        for ((cell, contents) in cells) {
-            val n = contents[species] ?: continue
+        val speciesCells = cellsBySpecies[species] ?: return
+        if (speciesCells.isEmpty()) return
+        val deltas = HashMap<GasCell, Double>(speciesCells.size)
+        for (cell in speciesCells) {
+            val n = cells[cell]?.get(species) ?: continue
+            if (checkPredicate && !cellStepPredicate(cell)) continue
             workUnits++
             if (openToAtmosphere(cell)) deltas[cell] = (deltas[cell] ?: 0.0) - exchanged * n
         }
         applyDeltas(species, deltas)
     }
 
-    private fun filter(species: String, seconds: Double, sinkPerSecond: (GasCell, String) -> Double) {
-        val deltas = HashMap<GasCell, Double>()
-        for ((cell, contents) in cells) {
-            val n = contents[species] ?: continue
+    private fun filter(
+        species: String,
+        seconds: Double,
+        sinkPerSecond: (GasCell, String) -> Double,
+        checkPredicate: Boolean,
+        cellStepPredicate: (GasCell) -> Boolean,
+    ) {
+        val speciesCells = cellsBySpecies[species] ?: return
+        if (speciesCells.isEmpty()) return
+        val deltas = HashMap<GasCell, Double>(speciesCells.size)
+        for (cell in speciesCells) {
+            val n = cells[cell]?.get(species) ?: continue
+            if (checkPredicate && !cellStepPredicate(cell)) continue
             workUnits++
             val rate = sinkPerSecond(cell, species)
             if (rate <= 0.0) continue
@@ -401,16 +469,21 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
         applyDeltas(species, deltas)
     }
 
-    private fun source(species: String, seconds: Double, sourcePerSecond: (GasCell, String) -> Double) {
-        val deltas = HashMap<GasCell, Double>()
+    private fun source(
+        species: String,
+        seconds: Double,
+        sourcePerSecond: (GasCell, String) -> Double,
+        checkPredicate: Boolean,
+        cellStepPredicate: (GasCell) -> Boolean,
+    ) {
+        val deltas = HashMap<GasCell, Double>(cells.size)
         for ((cell, contents) in cells) {
+            if (checkPredicate && !cellStepPredicate(cell)) continue
             workUnits++
             val rate = sourcePerSecond(cell, species)
             if (rate <= 0.0) continue
-            // Source adds gas proportional to the cell's volume capacity, not existing concentration.
-            // This models a fan pushing a fixed volumetric flow rate regardless of local concentration.
             val cellVolume = cellSizeMetres * cellSizeMetres * cellSizeMetres
-            val molarDensity = 101325.0 / (GasPhase.UNIVERSAL_GAS_CONSTANT * 293.15) // mol/m3 at standard conditions
+            val molarDensity = 101325.0 / (GasPhase.UNIVERSAL_GAS_CONSTANT * 293.15)
             val maxMolesPerSecond = rate * cellVolume * molarDensity
             deltas[cell] = (deltas[cell] ?: 0.0) + maxMolesPerSecond * seconds
         }
@@ -418,19 +491,23 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
     }
 
     private fun applyDeltas(species: String, deltas: Map<GasCell, Double>) {
+        if (deltas.isEmpty()) return
+        val index = cellsBySpecies.getOrPut(species) { LinkedHashSet() }
         for ((cell, delta) in deltas) {
             val contents = cells.getOrPut(cell) { linkedMapOf() }
-            val updated = (contents[species] ?: 0.0) + delta
+            val before = contents[species] ?: 0.0
+            val updated = before + delta
             if (updated > TRACE_MOLES) {
-                val wasEmpty = (contents[species] ?: 0.0) <= TRACE_MOLES
                 contents[species] = updated
-                if (wasEmpty) announce(cell, species, entered = true)
+                index.add(cell)
+                if (before <= TRACE_MOLES) announce(cell, species, entered = true)
             } else {
                 contents.remove(species)
-                announce(cell, species, entered = false)
+                index.remove(cell)
+                if (contents.isEmpty()) cells.remove(cell)
+                if (before > TRACE_MOLES) announce(cell, species, entered = false)
             }
         }
-        cells.entries.removeAll { it.value.isEmpty() }
     }
 
     private fun announce(cell: GasCell, species: String, entered: Boolean) {
@@ -439,6 +516,12 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
         }
     }
 
-    private fun molesOfSpecies(species: String): Double =
-        cells.values.sumOf { it[species] ?: 0.0 }
+    private fun molesOfSpecies(species: String): Double {
+        val speciesCells = cellsBySpecies[species] ?: return 0.0
+        var sum = 0.0
+        for (cell in speciesCells) {
+            sum += cells[cell]?.get(species) ?: 0.0
+        }
+        return sum
+    }
 }

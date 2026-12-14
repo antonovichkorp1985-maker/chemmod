@@ -374,4 +374,184 @@ public class WorldGasFieldGameTests {
         // Cell gas may decrease due to ventilation, but not due to scrubber adsorption
         helper.succeed();
     }
+
+    // ========== 4.1 Toxidromes, 4.2 Mask Filter, 4.3 H2 Explosion, 4.7 Oxidation, 4.8 G3 ==========
+
+    @GameTest(template = "chemical_reactor_batch", timeoutTicks = 60)
+    public static void chlorineChamberCausesExposureWhileNitrogenAtSameConcentrationDoesNot(GameTestHelper helper) {
+        WorldGasField gas = helper.getLevel().getData(ChemAttachments.GAS_FIELD.get());
+        BlockPos cl2Pos = helper.absolutePos(HERE.above(20));
+        BlockPos n2Pos = helper.absolutePos(HERE.above(28));
+        var victimCl2 = helper.spawn(EntityType.ZOMBIE, HERE.above(20));
+        var victimN2 = helper.spawn(EntityType.ZOMBIE, HERE.above(28));
+
+        // 5 mol Cl2 + 80 mol H2O in 64 m^3 cell (~1800 ppm Cl2, humid) -> IDLH acid + oxidiser
+        gas.releaseMolecules(cl2Pos, Map.of(
+            Molecule.Companion.fromSMILESlike("ClCl"), 5.0,
+            Molecule.Companion.fromSMILESlike("O"), 80.0
+        ));
+        // Same 5 mol N2 + 80 mol H2O -> benign (O2 still > 19.5%)
+        gas.releaseMolecules(n2Pos, Map.of(
+            Molecule.Companion.fromSMILESlike("N#N"), 5.0,
+            Molecule.Companion.fromSMILESlike("O"), 80.0
+        ));
+
+        float healthBeforeCl2 = victimCl2.getHealth();
+        float healthBeforeN2 = victimN2.getHealth();
+        GasExposureEffects.clearDose(victimCl2);
+        GasExposureEffects.clearDose(victimN2);
+        GasExposureEffects.applyExposure(victimCl2, gas, cl2Pos);
+        GasExposureEffects.applyExposure(victimN2, gas, n2Pos);
+
+        helper.assertTrue(victimCl2.getHealth() < healthBeforeCl2
+                || victimCl2.hasEffect(net.minecraft.world.effect.MobEffects.POISON),
+            "chlorine chamber did not harm or poison the entity");
+        helper.assertTrue(victimN2.getHealth() == healthBeforeN2
+                && !victimN2.hasEffect(net.minecraft.world.effect.MobEffects.POISON),
+            "nitrogen at same concentration harmed or poisoned the entity");
+        helper.succeed();
+    }
+
+    @GameTest(template = "chemical_reactor_batch", timeoutTicks = 60)
+    public static void gasMaskFilterProtectsAgainstChlorineUntilSaturatedAndIgnoresNitrogen(GameTestHelper helper) {
+        WorldGasField gas = helper.getLevel().getData(ChemAttachments.GAS_FIELD.get());
+        BlockPos cl2Pos = helper.absolutePos(HERE.above(36));
+        var entity = helper.spawn(EntityType.ZOMBIE, HERE.above(36));
+
+        var mask = new net.minecraft.world.item.ItemStack(io.github.antonovichkorp.chemmod.content.ChemItems.GAS_MASK.get());
+        // Small filter capacity (500 µmol = 5e-4 mol) so we can verify consumption & saturation
+        var filter = io.github.antonovichkorp.chemmod.content.RespiratorFilterItem.freshFilter(5.0e-4);
+        io.github.antonovichkorp.chemmod.content.GasMaskItem.setFilter(mask, filter);
+        entity.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, mask);
+
+        // Inert N2 must not be absorbed by the filter
+        helper.assertTrue(!io.github.antonovichkorp.chemmod.content.GasMaskItem.canProtectAgainst(mask, "N2"),
+            "filter must not consume capacity on inert N2");
+        helper.assertTrue(io.github.antonovichkorp.chemmod.content.GasMaskItem.canProtectAgainst(mask, "Cl2"),
+            "filter must protect against reactive Cl2");
+
+        // Release ~50 ppm Cl2 (0.14 mol in 64 m^3 cell) + moisture
+        gas.releaseMolecules(cl2Pos, Map.of(
+            Molecule.Companion.fromSMILESlike("ClCl"), 0.14,
+            Molecule.Companion.fromSMILESlike("O"), 80.0
+        ));
+
+        float healthBefore = entity.getHealth();
+        GasExposureEffects.clearDose(entity);
+        GasExposureEffects.applyExposure(entity, gas, cl2Pos);
+
+        double remainingAfterStep = io.github.antonovichkorp.chemmod.content.RespiratorFilterItem
+            .getContents(io.github.antonovichkorp.chemmod.content.GasMaskItem.getFilter(mask)).remainingMoles();
+        helper.assertTrue(remainingAfterStep < 5.0e-4, "live filter did not consume molar capacity on Cl2");
+        helper.assertTrue(entity.getHealth() == healthBefore, "live filter failed to protect entity from Cl2");
+
+        // Saturate filter completely -> protection drops to 0
+        io.github.antonovichkorp.chemmod.content.GasMaskItem.tryConsumeFilter(mask, remainingAfterStep);
+        helper.assertTrue(!io.github.antonovichkorp.chemmod.content.GasMaskItem.canProtectAgainst(mask, "Cl2"),
+            "saturated filter still claimed protection");
+        helper.succeed();
+    }
+
+    @GameTest(template = "chemical_reactor_batch", timeoutTicks = 60)
+    public static void hydrogenInsideFlammabilityEnvelopeExplodesToWaterWhileBelowLelDoesNot(GameTestHelper helper) {
+        WorldGasField gas = helper.getLevel().getData(ChemAttachments.GAS_FIELD.get());
+        Molecule h2 = Molecule.Companion.fromSMILESlike("[H][H]");
+
+        // 1. Below LEL (~1.5% H2 = 40 mol in 64 m^3 cell): NO explosion
+        BlockPos leanPos = helper.absolutePos(HERE.above(44));
+        GasCell leanCell = gas.cellOf(leanPos);
+        BlockPos leanFire = WorldGasField.representativeBlock(leanCell).offset(1, 0, 1);
+        helper.getLevel().setBlock(leanFire.below(), Blocks.NETHERRACK.defaultBlockState(), 3);
+        helper.getLevel().setBlock(leanFire, Blocks.FIRE.defaultBlockState(), 3);
+        gas.releaseMolecules(leanPos, Map.of(h2, 40.0));
+        double h2BeforeLean = gas.molesAt(leanPos, h2);
+        gas.advance(helper.getLevel(), 1.0);
+        // Lean H2 should NOT undergo explosive consumption (majority remains)
+        helper.assertTrue(gas.molesAt(leanPos, h2) > h2BeforeLean * 0.5,
+            "lean H2 below LEL exploded unexpectedly");
+
+        // 2. Inside [4%, 75%] envelope (~10% H2 = 300 mol in 64 m^3 cell): EXPLODES -> H2O steam!
+        BlockPos richPos = helper.absolutePos(HERE.above(56));
+        GasCell richCell = gas.cellOf(richPos);
+        BlockPos richFire = WorldGasField.representativeBlock(richCell).offset(1, 0, 1);
+        helper.getLevel().setBlock(richFire.below(), Blocks.NETHERRACK.defaultBlockState(), 3);
+        helper.getLevel().setBlock(richFire, Blocks.FIRE.defaultBlockState(), 3);
+        gas.releaseMolecules(richPos, Map.of(h2, 300.0));
+
+        gas.advance(helper.getLevel(), 1.0);
+
+        double steam = gas.molecularContentsIn(richCell).stream()
+            .filter(a -> a.getMolecule().formula().equals("H2O"))
+            .mapToDouble(GasMolecularAmount::getMoles)
+            .sum();
+        helper.assertTrue(steam > 100.0,
+            "explosive H2 inside LEL..UEL did not convert to steam (H2O), got " + steam);
+        helper.assertTrue(gas.molesAt(richPos, h2) < 10.0,
+            "explosive H2 was not consumed during explosion");
+        helper.succeed();
+    }
+
+    @GameTest(template = "chemical_reactor_batch", timeoutTicks = 60)
+    public static void metalOxidationRustsIronAndPatinatesCopperInWorldGasField(GameTestHelper helper) {
+        WorldGasField gas = helper.getLevel().getData(ChemAttachments.GAS_FIELD.get());
+        var level = helper.getLevel();
+        var ticker = io.github.antonovichkorp.chemmod.gas.GasFieldTicker.getOxidationTicker();
+
+        BlockPos ironPos = helper.absolutePos(new BlockPos(1, 1, 1).above(20));
+        BlockPos copperPos = helper.absolutePos(new BlockPos(2, 1, 1).above(20));
+        level.setBlock(ironPos, Blocks.IRON_BLOCK.defaultBlockState(), 3);
+        level.setBlock(copperPos, io.github.antonovichkorp.chemmod.content.ChemBlocks.COPPER_BLOCK.get().defaultBlockState(), 3);
+
+        // Humid air + CO2 in cell (release at both positions in case they straddle a 4m cell boundary)
+        Map<Molecule, Double> humidCo2 = Map.of(
+            Molecule.Companion.fromSMILESlike("O"), 80.0,
+            Molecule.Companion.fromSMILESlike("O=C=O"), 20.0
+        );
+        gas.releaseMolecules(ironPos, humidCo2);
+        gas.releaseMolecules(copperPos, humidCo2);
+
+        var ironState = ticker.checkNow(level, gas, ironPos);
+        var copperState = ticker.checkNow(level, gas, copperPos);
+
+        helper.assertTrue(ironState != null && ironState.getOxideLayers().containsKey("chemmod:iron_oxide"),
+            "iron block in humid oxygenated gas cell did not form iron oxide rust");
+        helper.assertTrue(!ironState.isPassivated(), "iron rust must not passivate");
+        helper.assertTrue(copperState != null && copperState.getOxideLayers().containsKey("chemmod:copper_carbonate"),
+            "copper block in humid CO2+O2 gas cell did not form patina");
+        helper.assertTrue(copperState.isPassivated(), "copper patina must passivate");
+        helper.succeed();
+    }
+
+    @GameTest(template = "chemical_reactor_batch", timeoutTicks = 60)
+    public static void twoHundredActiveLeaksStayWithinTwoMillisecondTickBudget(GameTestHelper helper) {
+        // Use an isolated WorldGasField instance on the live ServerLevel so 200 leaks do not pollute
+        // neighbouring GameTests sharing the same overworld attachment.
+        WorldGasField gas = new WorldGasField();
+        Molecule cl2 = Molecule.Companion.fromSMILESlike("ClCl");
+        Molecule co2 = Molecule.Companion.fromSMILESlike("O=C=O");
+        BlockPos origin = helper.absolutePos(HERE.above(64));
+        java.util.List<BlockPos> observer = java.util.List.of(origin);
+
+        for (int i = 0; i < 200; i++) {
+            BlockPos p = origin.offset((i % 20) * 12, 0, (i / 20) * 12);
+            gas.releaseMolecules(p, Map.of(i % 2 == 0 ? cl2 : co2, 0.5));
+        }
+
+        // Warmup + measure 5 advance steps with real ServerLevel chunk scanning and far-LOD throttling
+        gas.advance(helper.getLevel(), 1.0, observer);
+        long totalNanos = 0L;
+        int throttledCount = 0;
+        for (int s = 0; s < 5; s++) {
+            gas.advance(helper.getLevel(), 1.0, observer);
+            totalNanos += gas.lastAdvanceNanos();
+            throttledCount += gas.lastThrottledFarCellCount();
+        }
+        double msPerStep = (totalNanos / 1_000_000.0) / 5.0;
+        double amortizedMsPerTick = msPerStep / 20.0;
+        helper.assertTrue(throttledCount > 0, "far-LOD throttling did not throttle distant cells");
+        helper.assertTrue(gas.lastActiveCellCount() > 0, "active 4^3 zone around observer was not stepped");
+        helper.assertTrue(amortizedMsPerTick < 2.0,
+            "200 active leaks in WorldGasField exceeded 2.0 ms/tick: " + amortizedMsPerTick + " ms/tick");
+        helper.succeed();
+    }
 }

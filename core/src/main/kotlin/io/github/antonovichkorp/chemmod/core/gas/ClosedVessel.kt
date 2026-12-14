@@ -169,6 +169,19 @@ class ClosedVessel(val volumeCubicMeters: Double, val wallStrengthPascals: Doubl
     fun molecularContents(): List<Molecule> = moles.keys.mapNotNull { key ->
         witnesses[key]
     }.filter { moles[GasField.identityKey(it)]!! > 1e-12 }.distinct()
+
+    companion object {
+        /**
+         * Migrate a legacy v1 formula label (such as "H2", "N2", "CO2", "Cl2") or SMILES-like
+         * witness into a canonical molecular graph without guessing unknown formulas.
+         */
+        @JvmStatic
+        fun resolveLegacySpecies(label: String): Molecule? {
+            val byFormula = SPECIES_BY_KEY.values.firstOrNull { it.molecule.formula() == label }?.molecule
+            if (byFormula != null) return byFormula
+            return runCatching { Molecule.fromSMILESlike(label) }.getOrNull()
+        }
+    }
 }
 
 object GasAppearance {
