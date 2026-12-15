@@ -5,8 +5,9 @@
 - PRs #1–#3 merged into `main`; latest confirmed milestone: PR #3
 - **Phase 4 (`M4`, 4.1–4.8) — DONE** (commit `432d3e4`): gas exposure + toxidromes + organoleptics, molar gas mask filter, H₂ explosion (LEL/UEL), graph `ClosedVessel` / `gas_tank` + migration, valve/decompression, directed exhaust & selective scrubber, metal oxidation (`Fe`/`Al`/`Cu`), G3 profiling (`docs/profiling/g3-200-leaks-profile.md`).
 - **Phase 5 (`M5`, 5.1–5.6) — DONE** (commit `b8fecc7`): Go-sidecar spec + 1:1 Kotlin TCP/Protobuf solver with fault isolation, last-step offline fallback, Reactor "How get?" button (B2) with anti-spoiler, optional Mekanism (≥99.9%) & GregTech (1:1 mol) bridges, KubeJS hooks + example for KubeJS 181.
-- **Phase 6 (`M6`, 6.1–6.7) — DONE**: data-driven nuclides (Th-232 11 rules), analytical Bateman secular equilibrium, dosimetry + ARS stages + gas-mask linkage + Dosimeter HUD, tabular α/β/γ/n shielding (bremsstrahlung + neutron moderation + world block raycast), Rn-220 emanation/ventilation in `WorldGasField`, structural container matrix (`Material × HazardClass × T`, zero ID tables), surface contamination & decontamination.
-- Verified suite: `520` core unit tests, `19` mod unit tests, `113` standalone GameTests, `113` Create 6.0.10 GameTests (all passing).
+- **Phase 6 (`M6`, 6.1–6.7) — DONE** (commit `68f40a9`): data-driven nuclides (Th-232 11 rules), analytical Bateman secular equilibrium, dosimetry + ARS stages + gas-mask linkage + Dosimeter HUD, tabular α/β/γ/n shielding (bremsstrahlung + neutron moderation + world block raycast), Rn-220 emanation/ventilation in `WorldGasField`, structural container matrix (`Material × HazardClass × T`, zero ID tables), surface contamination & decontamination.
+- **Phase 7 (`M7`, 7.1–7.5) & Phase 8 (8.1–8.3) — DONE** (release candidate `v1.0.2-test.9`, author `ChemistryCat`): read-only `ChemFieldApi` + `docs/API-FIELDS.md`, `TelemetryChannel` with swappable transport, direct field sensors, 2D `MoleculeDesigner` (B3), procedural IUPAC `SystematicNameGenerator`, water quality/purification/brine electrolysis, climate/PPE/contact-burn/tetanus/autoclave model, food chemical composition + scurvy + spoilage kinetics.
+- Verified suite: `528` core unit tests, `19` mod unit tests, `116` standalone GameTests, `116` Create 6.0.10 GameTests (all passing).
 
 ## What to Study Before Coding (mandatory)
 
@@ -85,21 +86,21 @@
 | 6.6 | [x] | Structural container matrix (`Material × HazardClass × T`, HF/fluoroacids vs glass/PE/PTFE) |
 | 6.7 | [x] | Contaminated items and chunks, decontamination |
 
-### Phase 7 — M7 (sensors, telemetry, designer)
-| Point | What to do |
-|---|---|
-| 7.1 | Read-only field API (gasField, radField, thermalField) |
-| 7.2 | TelemetryChannel publish/subscribe |
-| 7.3 | Composition/temperature/radiation sensors |
-| 7.4 | Molecule designer (B3) |
-| 7.5 | Discovery registry and name generation |
+### Phase 7 — M7 (sensors, telemetry, designer) — DONE
+| Point | Status | What to do |
+|---|---|---|
+| 7.1 | [x] | Read-only field API (`gasField`, `radField`, `thermalField`) + `docs/API-FIELDS.md` |
+| 7.2 | [x] | `TelemetryChannel` publish/subscribe with swappable transport |
+| 7.3 | [x] | Composition/temperature/radiation direct field sensors |
+| 7.4 | [x] | 2D Molecule designer (B3) with validation and theoretical property prediction |
+| 7.5 | [x] | Immutable discovery registry and procedural IUPAC-lite name generator |
 
-### Phase 8 — world layers
-| Point | What to do |
-|---|---|
-| 8.1 | Water (fresh/salty/dirty/contaminated), purification |
-| 8.2 | Climate: body temperature, contact injuries, PPE, microbiology |
-| 8.3 | Food: macros/micros, deficiencies, preservation, spoilage |
+### Phase 8 — world layers — DONE
+| Point | Status | What to do |
+|---|---|---|
+| 8.1 | [x] | Water (fresh/salty/dirty/contaminated), purification, brine electrolysis |
+| 8.2 | [x] | Climate: body temperature, contact burns (>60°C), PPE, tetanus/H2O2, autoclave |
+| 8.3 | [x] | Food: macros/micros data component, scurvy deficiency, preservation & spoilage |
 
 ## Forbidden (section 6.6)
 - `git add -A`, `git commit -am`, `git tag`, merge into `main`, push outside `arena/bb7eef66-chemmod`

@@ -70,6 +70,12 @@ public final class ChemComponents {
             .networkSynchronized(SurfaceContaminationContents.STREAM_CODEC)
             .build());
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<FoodCompositionContents>> FOOD_COMPOSITION =
+        COMPONENTS.register("food_composition", () -> DataComponentType.<FoodCompositionContents>builder()
+            .persistent(FoodCompositionContents.CODEC)
+            .networkSynchronized(FoodCompositionContents.STREAM_CODEC)
+            .build());
+
     private ChemComponents() {}
 
     public static void register(IEventBus eventBus) {

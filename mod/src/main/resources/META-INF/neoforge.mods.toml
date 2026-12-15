@@ -10,7 +10,7 @@ description='''
 Predictive chemistry and exact physical material batches for Minecraft.
 Optional adapters preserve ChemMod's server-authoritative processing model.
 '''
-authors="antonovichkorp1985-maker"
+authors="ChemistryCat"
 
 [[dependencies.chemmod]]
 modId="neoforge"

@@ -7,8 +7,15 @@ import io.github.antonovichkorp.chemmod.core.properties.PredictedProperties
 import io.github.antonovichkorp.chemmod.core.properties.PropertyPredictor
 
 class Molecule private constructor(val graph: MoleculeGraph) {
-    fun canonicalId(): Long = MoleculeCanonicalizer.canonicalId(graph)
-    fun canonicalKey(): String = MoleculeCanonicalizer.canonicalKey(graph)
+    private val cachedCanonicalKey: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        MoleculeCanonicalizer.canonicalKey(graph)
+    }
+    private val cachedCanonicalId: Long by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        MoleculeCanonicalizer.canonicalId(graph)
+    }
+
+    fun canonicalId(): Long = cachedCanonicalId
+    fun canonicalKey(): String = cachedCanonicalKey
     /** Deterministic supported notation for storing this graph as a witness. */
     fun structuralWitness(): String = StructureNotationWriter.write(graph)
     fun validate(): List<ValidationIssue> = MoleculeValidator.validate(graph)
