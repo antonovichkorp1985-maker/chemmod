@@ -219,9 +219,9 @@ object PeriodicInorganicEngine {
         else -> "$halogenSym[$metalSym]($halogenSym)$halogenSym"
     }
 
-    /** Returns all elements from H (1) through U (92) sorted by atomic number Z. */
+    /** Returns all elements in the loaded Periodic Table (Z = 1..118+) sorted by atomic number Z. */
     @JvmStatic
     @JvmOverloads
     fun periodicTableElements(table: ElementTable = ElementTable.default()): List<Element> =
-        table.all().filter { it.atomicNumber in 1..92 }.sortedBy { it.atomicNumber }
+        table.all().sortedBy { it.atomicNumber }
 }

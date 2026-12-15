@@ -3,6 +3,9 @@ package io.github.antonovichkorp.chemmod.content;
 import io.github.antonovichkorp.chemmod.core.CommonSubstance;
 import io.github.antonovichkorp.chemmod.core.CommonSubstances;
 import io.github.antonovichkorp.chemmod.core.Molecule;
+import io.github.antonovichkorp.chemmod.core.chemistry.AcidBaseCharacter;
+import io.github.antonovichkorp.chemmod.core.chemistry.AcidBaseEngine;
+import io.github.antonovichkorp.chemmod.core.chemistry.AcidBaseProfile;
 import io.github.antonovichkorp.chemmod.core.chemistry.ReferenceMoleculeCatalog;
 import io.github.antonovichkorp.chemmod.core.gas.Atmosphere;
 import io.github.antonovichkorp.chemmod.core.model.Element;
@@ -11,6 +14,8 @@ import io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine;
 import io.github.antonovichkorp.chemmod.core.periodic.PeriodicLaw;
 import io.github.antonovichkorp.chemmod.core.phase.AtmosphericPhaseEstimateModel;
 import io.github.antonovichkorp.chemmod.core.phase.Phase;
+import io.github.antonovichkorp.chemmod.core.radiation.NuclearStabilityAssessment;
+import io.github.antonovichkorp.chemmod.core.radiation.NuclearStabilityModel;
 import io.github.antonovichkorp.chemmod.gas.ChemAttachments;
 import io.github.antonovichkorp.chemmod.gas.WorldGasField;
 import io.github.antonovichkorp.chemmod.integration.WaterFluidAdapters;
@@ -351,6 +356,48 @@ public final class SubstanceVialItem extends Item {
                 "tooltip.chemmod.molar_mass",
                 String.format(Locale.ROOT, "%.3f", molecule.molarMass())
             ).withStyle(ChatFormatting.DARK_GRAY));
+            AcidBaseProfile ab = AcidBaseEngine.classify(molecule);
+            if (ab.getCharacter() != AcidBaseCharacter.NEUTRAL) {
+                ChatFormatting abColor = switch (ab.getCharacter()) {
+                    case STRONG_ACID, WEAK_ACID -> ChatFormatting.RED;
+                    case STRONG_BASE, WEAK_BASE -> ChatFormatting.BLUE;
+                    default -> ChatFormatting.LIGHT_PURPLE;
+                };
+                String metric = ab.getEstimatedPka() != null
+                    ? String.format(Locale.ROOT, "pKa %.1f", ab.getEstimatedPka())
+                    : (ab.getEstimatedPkb() != null
+                        ? String.format(Locale.ROOT, "pKb %.1f", ab.getEstimatedPkb())
+                        : "");
+                tooltip.add(Component.translatable(
+                    "tooltip.chemmod.acid_base." + ab.getCharacter().name().toLowerCase(Locale.ROOT),
+                    metric
+                ).withStyle(abColor));
+            }
+            var distinctElements = molecule.getGraph().getAtoms().stream()
+                .map(a -> a.getElement())
+                .collect(java.util.stream.Collectors.toMap(Element::getAtomicNumber, e -> e, (a, b) -> a));
+            if (distinctElements.size() == 1) {
+                Element el = distinctElements.values().iterator().next();
+                int z = el.getAtomicNumber();
+                Integer group = PeriodicLaw.groupOf(z);
+                String groupStr = group != null ? group.toString() : "f/g";
+                tooltip.add(Component.translatable(
+                    "tooltip.chemmod.periodic_info",
+                    z,
+                    PeriodicLaw.periodOf(z),
+                    groupStr,
+                    PeriodicLaw.blockOf(z).name().toLowerCase(Locale.ROOT)
+                ).withStyle(ChatFormatting.DARK_AQUA));
+                int aEst = Math.max(z, (int) Math.round(el.getAtomicMass()));
+                NuclearStabilityAssessment nuc = NuclearStabilityModel.assess(z, aEst);
+                if (nuc.getInIslandOfStability()) {
+                    tooltip.add(Component.translatable(
+                        "tooltip.chemmod.nuclear.island_of_stability",
+                        z,
+                        nuc.getNeutronNumberN()
+                    ).withStyle(ChatFormatting.LIGHT_PURPLE));
+                }
+            }
             if (CommonSubstances.INSTANCE.findByCanonicalKey(molecule.canonicalKey()) != null) {
                 var catalogDescriptor = ReferenceMoleculeCatalog.INSTANCE.describe(molecule.getGraph());
                 for (String classId : catalogDescriptor.getClasses()) {

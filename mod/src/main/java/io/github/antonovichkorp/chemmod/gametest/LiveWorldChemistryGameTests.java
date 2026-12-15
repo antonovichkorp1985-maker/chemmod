@@ -2,8 +2,13 @@ package io.github.antonovichkorp.chemmod.gametest;
 
 import io.github.antonovichkorp.chemmod.ChemMod;
 import io.github.antonovichkorp.chemmod.core.Molecule;
+import io.github.antonovichkorp.chemmod.core.chemistry.AcidBaseEngine;
 import io.github.antonovichkorp.chemmod.core.periodic.LiveInorganicReaction;
+import io.github.antonovichkorp.chemmod.core.periodic.OrbitalBlock;
 import io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine;
+import io.github.antonovichkorp.chemmod.core.periodic.PeriodicLaw;
+import io.github.antonovichkorp.chemmod.core.radiation.NuclearStabilityAssessment;
+import io.github.antonovichkorp.chemmod.core.radiation.NuclearStabilityModel;
 import io.github.antonovichkorp.chemmod.gas.ChemAttachments;
 import io.github.antonovichkorp.chemmod.gas.WorldGasField;
 import io.github.antonovichkorp.chemmod.world.WorldChemistryEvents;
@@ -72,6 +77,30 @@ public final class LiveWorldChemistryGameTests {
         }
         if (steamAfter < 3.9) {
             helper.fail("Expected 2 H2 + O2 -> 2 H2O stoichiometry (~4.0 mol H2O), got " + steamAfter);
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "chemical_reactor_batch", timeoutTicks = 40)
+    public static void unboundedPeriodicLawAndIslandOfStabilityAndPhWorkInModRuntime(GameTestHelper helper) {
+        if (PeriodicInorganicEngine.periodicTableElements().size() < 118) {
+            helper.fail("Expected all 118 elements exposed in periodicTableElements()");
+            return;
+        }
+        if (PeriodicLaw.periodOf(126) != 8 || PeriodicLaw.blockOf(126) != OrbitalBlock.G) {
+            helper.fail("Expected Z=126 (Unbihexium) in Period 8 g-block");
+            return;
+        }
+        NuclearStabilityAssessment fl298 = NuclearStabilityModel.assess(114, 298);
+        if (!fl298.getInIslandOfStability()) {
+            helper.fail("Expected Fl-298 (Z=114, N=184) to be inside the Island of Stability");
+            return;
+        }
+        Molecule hcl = Molecule.Companion.fromSMILESlike("Cl");
+        double ph = AcidBaseEngine.computeSolutionPh(Map.of(hcl, 0.1));
+        if (ph < 0.8 || ph > 1.2) {
+            helper.fail("Expected 0.1 M HCl pH ~ 1.0, got " + ph);
             return;
         }
         helper.succeed();

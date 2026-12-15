@@ -240,7 +240,7 @@ public final class ChemItems {
             .build()
     );
 
-    /** Second creative tab exposing the full Periodic Table (Z = 1..92) and core inorganic reagents. */
+    /** Second creative tab exposing the full Periodic Table (all 118 elements) and core inorganic reagents. */
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> PERIODIC_TAB = TABS.register(
         "periodic_table",
         () -> CreativeModeTab.builder()
