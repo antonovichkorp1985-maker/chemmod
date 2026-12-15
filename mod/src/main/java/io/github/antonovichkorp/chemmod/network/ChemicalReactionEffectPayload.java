@@ -43,7 +43,8 @@ public record ChemicalReactionEffectPayload(
         THERMAL_EFFERVESCENCE,
         COLORED_GAS_PLUME,
         PRECIPITATE_FALLOUT,
-        VESSEL_CORROSION
+        VESSEL_CORROSION,
+        LUMINESCENCE_GLOW
     }
 
     public static final Type<ChemicalReactionEffectPayload> TYPE = new Type<>(
@@ -217,6 +218,18 @@ public record ChemicalReactionEffectPayload(
                 }
                 level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 0.9F, 1.4F, false);
                 level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.LAVA_EXTINGUISH, SoundSource.PLAYERS, 0.85F, 1.7F, false);
+            }
+
+            case LUMINESCENCE_GLOW -> {
+                // Soft optical glow for fluorescent, phosphorescent, radioluminescent, or incandescent substances
+                DustParticleOptions glow = new DustParticleOptions(rgbVec(p.primaryRgb()), 0.9F);
+                int count = Math.max(4, (int) (10 * p.intensity()));
+                for (int i = 0; i < count; i++) {
+                    double ox = (rng.nextDouble() - 0.5) * 0.55;
+                    double oy = (rng.nextDouble() - 0.3) * 0.45;
+                    double oz = (rng.nextDouble() - 0.5) * 0.55;
+                    level.addAlwaysVisibleParticle(glow, true, p.x() + ox, p.y() + oy, p.z() + oz, 0.0, 0.015, 0.0);
+                }
             }
 
             case ALKALI_WATER_SPLASH -> {

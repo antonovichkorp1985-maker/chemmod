@@ -17,12 +17,22 @@ import io.github.antonovichkorp.chemmod.core.chemistry.VesselCompatibilityResult
 import io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterial;
 import io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterialCompatibilityEngine;
 import io.github.antonovichkorp.chemmod.core.gas.Atmosphere;
+import io.github.antonovichkorp.chemmod.core.gas.IdealGasThermodynamicsEngine;
 import io.github.antonovichkorp.chemmod.core.model.Element;
 import io.github.antonovichkorp.chemmod.core.periodic.LiveInorganicReaction;
 import io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine;
 import io.github.antonovichkorp.chemmod.core.periodic.PeriodicLaw;
 import io.github.antonovichkorp.chemmod.core.phase.AtmosphericPhaseEstimateModel;
 import io.github.antonovichkorp.chemmod.core.phase.Phase;
+import io.github.antonovichkorp.chemmod.core.physics.HeatTransferEngine;
+import io.github.antonovichkorp.chemmod.core.physics.LatticePackingType;
+import io.github.antonovichkorp.chemmod.core.physics.LuminescenceEngine;
+import io.github.antonovichkorp.chemmod.core.physics.LuminescenceMechanism;
+import io.github.antonovichkorp.chemmod.core.physics.LuminescenceProfile;
+import io.github.antonovichkorp.chemmod.core.physics.MaterialMechanicsEngine;
+import io.github.antonovichkorp.chemmod.core.physics.MechanicalProperties;
+import io.github.antonovichkorp.chemmod.core.physics.PressureVesselBurstAssessment;
+import io.github.antonovichkorp.chemmod.core.physics.ThermalStepResult;
 import io.github.antonovichkorp.chemmod.core.radiation.NuclearStabilityAssessment;
 import io.github.antonovichkorp.chemmod.core.radiation.NuclearStabilityModel;
 import io.github.antonovichkorp.chemmod.gas.ChemAttachments;
@@ -66,12 +76,79 @@ public final class SubstanceVialItem extends Item {
     public void inventoryTick(ItemStack stack, Level level, Entity entity, int slotId, boolean isSelected) {
         if (level.isClientSide || !(level instanceof ServerLevel serverLevel)) return;
         if (entity.tickCount % 40 != 0) return; // Check every 2 seconds
-        if (!(entity instanceof Player player) || player.getAbilities().instabuild) return;
+        if (!(entity instanceof Player player)) return;
         SubstanceContents contents = stack.get(ChemComponents.SUBSTANCE.get());
         if (contents == null) return;
+        Molecule molecule = contents.molecule();
 
+        // 1. Heat Transfer (conduction + convection + Stefan-Boltzmann radiation)
+        double tempK = vialTempK(stack);
+        double nearbyHeatW = detectNearbyHeatSourceWatts(serverLevel, player.blockPosition());
+        if (nearbyHeatW > 0.0 || Math.abs(tempK - 293.15) > 0.5) {
+            ThermalStepResult step = HeatTransferEngine.stepThermalState(
+                tempK, 293.15, 110.0, 0.008, 12.0, 0.88, nearbyHeatW, 0.0, 2.0
+            );
+            tempK = step.getFinalTempK();
+            setVialTempK(stack, tempK);
+            if (!player.getAbilities().instabuild && isSelected && tempK > 343.15) {
+                player.hurt(serverLevel.damageSources().onFire(), 1.0F);
+                player.displayClientMessage(
+                    Component.translatable("message.chemmod.vial.hot_burn", String.format(Locale.ROOT, "%.0f", tempK - 273.15))
+                        .withStyle(ChatFormatting.GOLD),
+                    true
+                );
+            }
+            // Overheated pressurized glass vial burst via Barlow/Lamé hoop stress vs lattice-derived UTS(T)
+            if (!player.getAbilities().instabuild && tempK > 520.0 && isAmbientGas(serverLevel, player, molecule)) {
+                double moles = contents.micromoles() / 1_000_000.0;
+                double pIn = IdealGasThermodynamicsEngine.pressurePa(Math.max(0.05, moles), tempK, 0.0005);
+                MechanicalProperties glass = MaterialMechanicsEngine.deriveMechanicalProperties(
+                    LatticePackingType.AMORPHOUS_NETWORK, 452.0, 27.3, 1090.0, tempK, 0.010
+                );
+                PressureVesselBurstAssessment burst = MaterialMechanicsEngine.evaluatePressureVesselBurst(
+                    pIn, 101_325.0, 0.012, 0.0015, glass, 0.0005, IdealGasThermodynamicsEngine.adiabaticIndexGamma(molecule)
+                );
+                if (burst.getWillBurst()) {
+                    PacketDistributor.sendToPlayersNear(
+                        serverLevel, null, player.getX(), player.getEyeY(), player.getZ(), 32.0,
+                        new ChemicalReactionEffectPayload(
+                            ChemicalReactionEffectPayload.EffectKind.VESSEL_CORROSION,
+                            player.getX(), player.getEyeY() - 0.2, player.getZ(),
+                            1.3F, 0xE0F2FE, 0xF8FAFC
+                        )
+                    );
+                    serverLevel.getData(ChemAttachments.GAS_FIELD.get())
+                        .releaseMolecules(player.blockPosition(), java.util.Map.of(molecule, moles));
+                    player.hurt(serverLevel.damageSources().explosion(null), 4.0F);
+                    stack.shrink(1);
+                    player.displayClientMessage(
+                        Component.translatable("message.chemmod.vessel.pressure_burst").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+                        true
+                    );
+                    return;
+                }
+            }
+        }
+
+        // 2. Optical luminescence / fluorescence / radioluminescence / incandescence glow when held
+        if (isSelected) {
+            LuminescenceProfile glow = LuminescenceEngine.evaluate(molecule, tempK);
+            if (glow.getMechanism() != LuminescenceMechanism.NONE && glow.getEmissionRgb() != null) {
+                PacketDistributor.sendToPlayersNear(
+                    serverLevel, null, player.getX(), player.getEyeY(), player.getZ(), 32.0,
+                    new ChemicalReactionEffectPayload(
+                        ChemicalReactionEffectPayload.EffectKind.LUMINESCENCE_GLOW,
+                        player.getX(), player.getEyeY() - 0.3, player.getZ(),
+                        (float) glow.getIntensity(), glow.getEmissionRgb(), glow.getEmissionRgb()
+                    )
+                );
+            }
+        }
+
+        // 3. Real vessel chemistry: HF / F2 etches borosilicate glass in survival
+        if (player.getAbilities().instabuild) return;
         VesselCompatibilityResult compat = VesselMaterialCompatibilityEngine.evaluate(
-            VesselMaterial.BOROSILICATE_GLASS, contents.molecule(), 298.15
+            VesselMaterial.BOROSILICATE_GLASS, molecule, tempK
         );
         if (compat.getSeverity() != CompatibilitySeverity.SEVERE_CORROSION) return;
 
@@ -300,8 +377,8 @@ public final class SubstanceVialItem extends Item {
                 try {
                     ItemStack output = new ItemStack(ChemItems.SUBSTANCE_VIAL.get());
                     VialMixingTransaction.combine(heldState, otherState).applyTo(output);
+                    triggerLiveMixingEffects(level, player, heldState, otherState, output);
                     if (!player.getInventory().add(output)) player.drop(output, false);
-                    triggerLiveMixingEffects(level, player, heldState, otherState);
                     player.displayClientMessage(Component.translatable("message.chemmod.mixture.mixed"), true);
                 } catch (IllegalArgumentException | ArithmeticException exception) {
                     player.displayClientMessage(Component.translatable("message.chemmod.mixture.cannot_mix"), true);
@@ -332,7 +409,7 @@ public final class SubstanceVialItem extends Item {
         if (!level.isClientSide()) {
             output.applyTo(held);
             VialContentsState.empty().applyTo(other);
-            triggerLiveMixingEffects(level, player, heldState, otherState);
+            triggerLiveMixingEffects(level, player, heldState, otherState, held);
             player.displayClientMessage(Component.translatable("message.chemmod.mixture.mixed"), true);
             level.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.BOTTLE_EMPTY, SoundSource.PLAYERS, 0.8F, 1.0F);
@@ -340,12 +417,13 @@ public final class SubstanceVialItem extends Item {
         return InteractionResultHolder.sidedSuccess(held, level.isClientSide);
     }
 
-    /** Fires live visual & optical feedback when two vials are poured together (neutralization, precipitate, colored gas). */
+    /** Fires live visual, optical & thermal feedback when two vials are poured together. */
     private static void triggerLiveMixingEffects(
         Level level,
         Player player,
         VialContentsState first,
-        VialContentsState second
+        VialContentsState second,
+        ItemStack outputStack
     ) {
         if (!(level instanceof ServerLevel serverLevel)) return;
         SubstanceContents s1 = first.substance();
@@ -363,6 +441,19 @@ public final class SubstanceVialItem extends Item {
                 && (c1 == AcidBaseCharacter.STRONG_BASE || c1 == AcidBaseCharacter.WEAK_BASE));
 
         if (isNeutralization) {
+            // Exothermic neutralization ΔH ≈ -57 kJ/mol heats the vial via HeatTransferEngine!
+            double limitingMoles = Math.min(s1.micromoles(), s2.micromoles()) / 1_000_000.0;
+            double reactionHeatJ = Math.min(18_000.0, limitingMoles * 57_300.0);
+            ThermalStepResult heated = HeatTransferEngine.stepThermalState(
+                vialTempK(outputStack), 293.15, 180.0, 0.008, 12.0, 0.88, 0.0, reactionHeatJ, 0.5
+            );
+            setVialTempK(outputStack, heated.getFinalTempK());
+            player.displayClientMessage(
+                Component.translatable("message.chemmod.vial.exothermic_heated",
+                    String.format(Locale.ROOT, "%.1f", heated.getFinalTempK() - 273.15))
+                    .withStyle(ChatFormatting.GOLD),
+                true
+            );
             PacketDistributor.sendToPlayersNear(
                 serverLevel, null, player.getX(), player.getEyeY(), player.getZ(), 32.0,
                 new ChemicalReactionEffectPayload(
@@ -526,8 +617,25 @@ public final class SubstanceVialItem extends Item {
                     lewis.getHardness().name().toLowerCase(Locale.ROOT)
                 ).withStyle(ChatFormatting.DARK_AQUA));
             }
+            double tempK = vialTempK(stack);
+            if (Math.abs(tempK - 293.15) > 1.0) {
+                ChatFormatting tColor = tempK > 340.0 ? ChatFormatting.RED
+                    : (tempK > 305.0 ? ChatFormatting.GOLD : ChatFormatting.AQUA);
+                tooltip.add(Component.translatable(
+                    "tooltip.chemmod.vial.temperature",
+                    String.format(Locale.ROOT, "%.1f", tempK - 273.15),
+                    String.format(Locale.ROOT, "%.0f", tempK)
+                ).withStyle(tColor));
+            }
+            LuminescenceProfile lum = LuminescenceEngine.evaluate(molecule, tempK);
+            if (lum.getMechanism() != LuminescenceMechanism.NONE && lum.getWavelengthNm() != null) {
+                tooltip.add(Component.translatable(
+                    "tooltip.chemmod.luminescence." + lum.getMechanism().name().toLowerCase(Locale.ROOT),
+                    String.format(Locale.ROOT, "%.0f", lum.getWavelengthNm())
+                ).withStyle(ChatFormatting.GREEN));
+            }
             VesselCompatibilityResult vesselCompat = VesselMaterialCompatibilityEngine.evaluate(
-                VesselMaterial.BOROSILICATE_GLASS, molecule, 298.15
+                VesselMaterial.BOROSILICATE_GLASS, molecule, tempK
             );
             if (vesselCompat.getSeverity() == CompatibilitySeverity.SEVERE_CORROSION) {
                 tooltip.add(Component.translatable(
@@ -622,5 +730,42 @@ public final class SubstanceVialItem extends Item {
                     .withStyle(ChatFormatting.DARK_GRAY));
             }
         }
+    }
+
+    public static double vialTempK(ItemStack stack) {
+        Integer mk = stack.get(ChemComponents.MATERIAL_TEMPERATURE.get());
+        return mk != null && mk > 0 ? mk / 1000.0 : 293.15;
+    }
+
+    public static void setVialTempK(ItemStack stack, double tempK) {
+        if (Math.abs(tempK - 293.15) <= 0.5) {
+            stack.remove(ChemComponents.MATERIAL_TEMPERATURE.get());
+        } else {
+            stack.set(ChemComponents.MATERIAL_TEMPERATURE.get(), Math.max(10_000, (int) Math.round(tempK * 1000.0)));
+        }
+    }
+
+    private static double detectNearbyHeatSourceWatts(ServerLevel level, BlockPos center) {
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        double maxWatts = 0.0;
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dy = -1; dy <= 2; dy++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    p.set(center.getX() + dx, center.getY() + dy, center.getZ() + dz);
+                    var state = level.getBlockState(p);
+                    if (state.is(net.minecraft.world.level.block.Blocks.LAVA)) {
+                        maxWatts = Math.max(maxWatts, 1400.0);
+                    } else if (state.is(net.minecraft.world.level.block.Blocks.FIRE)
+                        || state.is(net.minecraft.world.level.block.Blocks.SOUL_FIRE)
+                        || state.is(net.minecraft.world.level.block.Blocks.CAMPFIRE)) {
+                        maxWatts = Math.max(maxWatts, 650.0);
+                    } else if (state.hasProperty(net.minecraft.world.level.block.AbstractFurnaceBlock.LIT)
+                        && state.getValue(net.minecraft.world.level.block.AbstractFurnaceBlock.LIT)) {
+                        maxWatts = Math.max(maxWatts, 450.0);
+                    }
+                }
+            }
+        }
+        return maxWatts;
     }
 }

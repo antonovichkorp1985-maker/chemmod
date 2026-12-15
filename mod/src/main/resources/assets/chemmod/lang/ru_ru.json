@@ -551,5 +551,14 @@
   "tooltip.chemmod.lewis.base": "Основание Льюиса (ЖМКО: %s)",
   "tooltip.chemmod.vessel.glass_incompatible": "⚠ Разъедает стекло! (%s) — нужен фторопласт (PTFE)",
   "message.chemmod.vessel.glass_etching": "⚠ Стеклянная пробирка шипит и разъедается: %s",
-  "message.chemmod.vessel.glass_shattered": "💥 Стеклянная пробирка лопнула от травления кислотой!"
+  "message.chemmod.vessel.glass_shattered": "💥 Стеклянная пробирка лопнула от травления кислотой!",
+  "message.chemmod.vessel.pressure_burst": "💥 Перегретая пробирка разорвалась от избыточного давления!",
+  "message.chemmod.vial.hot_burn": "🔥 Пробирка слишком горячая (%s °C)!",
+  "message.chemmod.vial.exothermic_heated": "🔥 Экзотермическая реакция: пробирка нагрелась до %s °C!",
+  "tooltip.chemmod.vial.temperature": "Температура: %s °C (%s K)",
+  "tooltip.chemmod.luminescence.fluorescence_pi_conjugated": "Флуоресценция (π-сопряжение, ~%s нм)",
+  "tooltip.chemmod.luminescence.phosphorescence_lanthanide_or_d10": "Люминесценция / фосфоресценция (~%s нм)",
+  "tooltip.chemmod.luminescence.chemiluminescence": "Хемилюминесценция (~%s нм)",
+  "tooltip.chemmod.luminescence.radioluminescence": "Радиолюминесценция (~%s нм)",
+  "tooltip.chemmod.luminescence.thermal_incandescence": "Тепловое свечение каления (~%s нм)"
 }

@@ -551,5 +551,14 @@
   "tooltip.chemmod.lewis.base": "Lewis base (HSAB: %s)",
   "tooltip.chemmod.vessel.glass_incompatible": "⚠ Etches glass! (%s) — requires PTFE vessel",
   "message.chemmod.vessel.glass_etching": "⚠ Glass vial is hissing and etching: %s",
-  "message.chemmod.vessel.glass_shattered": "💥 The glass vial shattered from acid etching!"
+  "message.chemmod.vessel.glass_shattered": "💥 The glass vial shattered from acid etching!",
+  "message.chemmod.vessel.pressure_burst": "💥 Overheated pressurized vial burst past glass tensile strength!",
+  "message.chemmod.vial.hot_burn": "🔥 Vial is scalding hot (%s °C)!",
+  "message.chemmod.vial.exothermic_heated": "🔥 Exothermic reaction heated the vial to %s °C!",
+  "tooltip.chemmod.vial.temperature": "Temperature: %s °C (%s K)",
+  "tooltip.chemmod.luminescence.fluorescence_pi_conjugated": "Fluorescence (π-conjugated, ~%s nm)",
+  "tooltip.chemmod.luminescence.phosphorescence_lanthanide_or_d10": "Phosphorescence / luminescence (~%s nm)",
+  "tooltip.chemmod.luminescence.chemiluminescence": "Chemiluminescence (~%s nm)",
+  "tooltip.chemmod.luminescence.radioluminescence": "Radioluminescence (~%s nm)",
+  "tooltip.chemmod.luminescence.thermal_incandescence": "Thermal incandescence (~%s nm)"
 }

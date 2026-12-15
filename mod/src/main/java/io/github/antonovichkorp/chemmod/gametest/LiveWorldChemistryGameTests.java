@@ -6,6 +6,9 @@ import io.github.antonovichkorp.chemmod.core.chemistry.AcidBaseEngine;
 import io.github.antonovichkorp.chemmod.core.chemistry.CompatibilitySeverity;
 import io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterial;
 import io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterialCompatibilityEngine;
+import io.github.antonovichkorp.chemmod.core.physics.HeatTransferEngine;
+import io.github.antonovichkorp.chemmod.core.physics.LuminescenceEngine;
+import io.github.antonovichkorp.chemmod.core.physics.LuminescenceMechanism;
 import io.github.antonovichkorp.chemmod.core.periodic.LiveInorganicReaction;
 import io.github.antonovichkorp.chemmod.core.periodic.OrbitalBlock;
 import io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine;
@@ -109,6 +112,14 @@ public final class LiveWorldChemistryGameTests {
         Molecule hf = Molecule.Companion.fromSMILESlike("F");
         if (VesselMaterialCompatibilityEngine.evaluate(VesselMaterial.BOROSILICATE_GLASS, hf, 298.15).getSeverity() != CompatibilitySeverity.SEVERE_CORROSION) {
             helper.fail("Expected HF to severely etch borosilicate glass");
+            return;
+        }
+        if (LuminescenceEngine.evaluate(Molecule.Companion.fromSMILESlike("[Ra]"), 293.15).getMechanism() != LuminescenceMechanism.RADIOLUMINESCENCE) {
+            helper.fail("Expected Radium to exhibit radioluminescence");
+            return;
+        }
+        if (HeatTransferEngine.stepThermalState(293.15, 293.15, 120.0, 0.008, 12.0, 0.88, 0.0, 6000.0, 1.0).getFinalTempK() <= 330.0) {
+            helper.fail("Expected exothermic heat to raise vial temperature");
             return;
         }
         helper.succeed();

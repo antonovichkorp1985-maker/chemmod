@@ -345,4 +345,60 @@ class FirstPrinciplesChemistryAndNuclearTest {
         assertEquals(0x9333EA, PrecipitateAndGasColorModel.gasPlumeRgb(i2))
         assertEquals(0x38BDF8, PrecipitateAndGasColorModel.precipitateRgb(cucl2))
     }
+
+    @Test
+    fun `crystal-lattice tensile strength, pressure vessel burst, 3-mode heat transfer and luminescence work`() {
+        val table = ElementTable.default()
+        val feCold = io.github.antonovichkorp.chemmod.core.physics.MaterialMechanicsEngine.deriveForElement(table.require("Fe"), 293.15)
+        val feHot = io.github.antonovichkorp.chemmod.core.physics.MaterialMechanicsEngine.deriveForElement(table.require("Fe"), 1400.0)
+        val naCold = io.github.antonovichkorp.chemmod.core.physics.MaterialMechanicsEngine.deriveForElement(table.require("Na"), 293.15)
+
+        // Iron is dramatically stronger than soft alkali sodium, and thermal softening weakens hot iron
+        assertTrue(feCold.ultimateTensileStrengthMpa > naCold.ultimateTensileStrengthMpa * 10.0)
+        assertTrue(feHot.ultimateTensileStrengthMpa < feCold.ultimateTensileStrengthMpa * 0.5)
+
+        // Thin-walled glass vessel bursts when hoop stress σ_θ = ΔP*r/t exceeds glass UTS
+        val glass = io.github.antonovichkorp.chemmod.core.physics.MaterialMechanicsEngine.deriveMechanicalProperties(
+            io.github.antonovichkorp.chemmod.core.physics.LatticePackingType.AMORPHOUS_NETWORK,
+            452.0, 27.3, 1090.0, 293.15, 0.010,
+        )
+        val safe = io.github.antonovichkorp.chemmod.core.physics.MaterialMechanicsEngine.evaluatePressureVesselBurst(
+            internalPressurePa = 200_000.0, radiusMeters = 0.012, wallThicknessMeters = 0.002, properties = glass,
+        )
+        val ruptured = io.github.antonovichkorp.chemmod.core.physics.MaterialMechanicsEngine.evaluatePressureVesselBurst(
+            internalPressurePa = 25_000_000.0, radiusMeters = 0.012, wallThicknessMeters = 0.002, properties = glass,
+        )
+        assertFalse(safe.willBurst)
+        assertTrue(ruptured.willBurst && ruptured.safetyFactor < 1.0 && ruptured.burstEnergyJoules > 10_000.0)
+
+        // Heat transfer: conduction + convection + Stefan-Boltzmann T^4 radiation + exothermic heating
+        val qCond = io.github.antonovichkorp.chemmod.core.physics.HeatTransferEngine.conductionWatts(50.0, 0.01, 400.0, 300.0, 0.005)
+        assertTrue(kotlin.math.abs(qCond - 10_000.0) < 1.0)
+        val qRad = io.github.antonovichkorp.chemmod.core.physics.HeatTransferEngine.radiationWatts(1.0, 1.0, 1000.0, 300.0)
+        assertTrue(qRad > 55_000.0, "Stefan-Boltzmann 1000 K blackbody should radiate > 55 kW/m^2, got $qRad")
+
+        val heated = io.github.antonovichkorp.chemmod.core.physics.HeatTransferEngine.stepThermalState(
+            currentTempK = 293.15, reactionHeatJoules = 6000.0, heatCapacityJPerK = 120.0, dtSeconds = 1.0,
+        )
+        assertTrue(heated.finalTempK > 340.0, "Exothermic reaction must heat the vial, got ${heated.finalTempK}")
+        val cooled = io.github.antonovichkorp.chemmod.core.physics.HeatTransferEngine.stepThermalState(
+            currentTempK = 500.0, ambientTempK = 293.15, dtSeconds = 10.0,
+        )
+        assertTrue(cooled.finalTempK < 500.0 && cooled.convectionWatts > 0.0 && cooled.radiationWatts > 0.0)
+
+        // Luminescence: Radium radioluminescence, Europium red phosphorescence, benzene/anthracene fluorescence, incandescent iron
+        val ra = Molecule.fromSMILESlike("[Ra]")
+        val eu = Molecule.fromSMILESlike("[Eu]")
+        val benzene = Molecule.fromSMILESlike("C1=CC=CC=C1")
+        val fe = Molecule.fromSMILESlike("[Fe]")
+
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.LuminescenceMechanism.RADIOLUMINESCENCE,
+            io.github.antonovichkorp.chemmod.core.physics.LuminescenceEngine.evaluate(ra).mechanism)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.LuminescenceMechanism.PHOSPHORESCENCE_LANTHANIDE_OR_D10,
+            io.github.antonovichkorp.chemmod.core.physics.LuminescenceEngine.evaluate(eu).mechanism)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.LuminescenceMechanism.FLUORESCENCE_PI_CONJUGATED,
+            io.github.antonovichkorp.chemmod.core.physics.LuminescenceEngine.evaluate(benzene).mechanism)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.LuminescenceMechanism.THERMAL_INCANDESCENCE,
+            io.github.antonovichkorp.chemmod.core.physics.LuminescenceEngine.evaluate(fe, 1200.0).mechanism)
+    }
 }
