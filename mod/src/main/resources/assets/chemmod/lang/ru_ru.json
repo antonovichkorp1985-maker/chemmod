@@ -456,5 +456,18 @@
   "gui.chemmod.reactor.howget.none_anti_spoiler": "Нет маршрута только из открытых веществ (включён анти-спойлер).",
   "message.chemmod.bridge.mekanism.mixture_rejected": "Мост Mekanism отклонил смесь: конвертируются только чистые вещества (≥ 99.9%).",
   "message.chemmod.bridge.mekanism.purity_too_low": "Мост Mekanism отклонил вещество: чистота %.2f%% ниже порога 99.9%%.",
-  "message.chemmod.bridge.gt.invalid_moles": "Мост GregTech отклонил перенос: количество молей должно быть положительным."
+  "message.chemmod.bridge.gt.invalid_moles": "Мост GregTech отклонил перенос: количество молей должно быть положительным.",
+  "message.chemmod.dosimeter.field_reading": "Дозиметр: %s мкЗв/ч | Доза: %s мЗв | %s",
+  "tooltip.chemmod.dosimeter.field_active": "Измеряет живое поле радиации с экранированием, накопленную дозу и образцы в левой руке.",
+  "hud.chemmod.dosimeter.title": "ДОЗИМЕТР",
+  "hud.chemmod.dosimeter.rate": "Фон: %s мкЗв/ч",
+  "hud.chemmod.dosimeter.dose": "Доза: %s мЗв",
+  "hud.chemmod.dosimeter.stage": "Статус: %s",
+  "radiation.chemmod.stage.none": "Норма",
+  "radiation.chemmod.stage.mild": "Лёгкая ОЛБ",
+  "radiation.chemmod.stage.moderate": "Средняя ОЛБ",
+  "radiation.chemmod.stage.severe": "Тяжёлая ОЛБ",
+  "radiation.chemmod.stage.critical": "Критическая ОЛБ",
+  "radiation.chemmod.stage.lethal": "Смертельная ОЛБ",
+  "tooltip.chemmod.contaminated": "Радиоактивное заражение: %s Бк (%s мкЗв/ч)"
 }

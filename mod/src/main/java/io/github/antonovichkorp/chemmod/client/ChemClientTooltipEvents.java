@@ -30,6 +30,15 @@ public final class ChemClientTooltipEvents {
         if (player == null) return; // Startup search-tree tooltips have no world position.
 
         ItemStack stack = event.getItemStack();
+        io.github.antonovichkorp.chemmod.content.SurfaceContaminationContents contam =
+            stack.get(ChemComponents.SURFACE_CONTAMINATION.get());
+        if (contam != null && !contam.isClean()) {
+            event.getToolTip().add(net.minecraft.network.chat.Component.translatable(
+                    "tooltip.chemmod.contaminated",
+                    String.format(Locale.ROOT, "%.1f", contam.totalActivityBq()),
+                    String.format(Locale.ROOT, "%.2f", contam.doseRateMicrosievertPerHour()))
+                .withStyle(ChatFormatting.YELLOW));
+        }
         if (!stack.is(ChemItems.SUBSTANCE_VIAL.get()) && !stack.is(ChemItems.STEEL_FLASK.get())) return;
         if (stack.has(ChemComponents.MIXTURE.get())) {
             event.getToolTip().add(net.minecraft.network.chat.Component.translatable("tooltip.chemmod.phase.mixture")

@@ -1,6 +1,8 @@
 package io.github.antonovichkorp.chemmod.gas;
 
 import io.github.antonovichkorp.chemmod.ChemMod;
+import io.github.antonovichkorp.chemmod.radiation.EntityRadiationDose;
+import io.github.antonovichkorp.chemmod.radiation.WorldRadiationField;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -8,8 +10,8 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 /**
- * Level attachments. The gas field is per level so that dimensions do not share an atmosphere and
- * so it saves with the world it belongs to.
+ * Level and entity attachments. The gas and radiation fields are per level so dimensions do not
+ * share an atmosphere or dose map, and entity radiation dose persists per living entity.
  */
 public final class ChemAttachments {
     private static final DeferredRegister<AttachmentType<?>> ATTACHMENTS =
@@ -18,6 +20,14 @@ public final class ChemAttachments {
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<WorldGasField>> GAS_FIELD =
         ATTACHMENTS.register("gas_field",
             () -> AttachmentType.builder(WorldGasField::new).serialize(WorldGasField.CODEC).build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<WorldRadiationField>> RADIATION_FIELD =
+        ATTACHMENTS.register("radiation_field",
+            () -> AttachmentType.builder(WorldRadiationField::new).serialize(WorldRadiationField.CODEC).build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<EntityRadiationDose>> RADIATION_DOSE =
+        ATTACHMENTS.register("radiation_dose",
+            () -> AttachmentType.builder(EntityRadiationDose::new).serialize(EntityRadiationDose.CODEC).build());
 
     public static void register(IEventBus modEventBus) {
         ATTACHMENTS.register(modEventBus);

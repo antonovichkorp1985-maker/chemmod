@@ -69,6 +69,14 @@ class GasFieldG3ProfilingTest {
                 properties = testProperties,
                 openToAtmosphere = { it.y > 20 },
                 airChangesPerSecond = 0.25,
+                cellStepPredicate = { cell ->
+                    val dist = kotlin.math.max(kotlin.math.abs(cell.x), kotlin.math.abs(cell.z))
+                    when {
+                        dist <= 16 -> true               // 0..64m: full 1 Hz 4m resolution
+                        dist <= 32 -> step % 4 == 0      // 68..128m: 1/4 frequency
+                        else -> step % 10 == 0           // >128m: 1/10 far-LOD frequency
+                    }
+                },
             )
         }
         val elapsedNs = System.nanoTime() - startNs

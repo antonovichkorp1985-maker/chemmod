@@ -31,4 +31,9 @@ public final class ChemClientEvents {
     public static void registerMenuScreens(RegisterMenuScreensEvent event) {
         event.register(ChemMenus.CHEMICAL_REACTOR.get(), ChemicalReactorScreen::new);
     }
+
+    @SubscribeEvent
+    public static void registerGuiLayers(net.neoforged.neoforge.client.event.RegisterGuiLayersEvent event) {
+        event.registerAboveAll(DosimeterHudOverlay.LAYER_ID, new DosimeterHudOverlay());
+    }
 }

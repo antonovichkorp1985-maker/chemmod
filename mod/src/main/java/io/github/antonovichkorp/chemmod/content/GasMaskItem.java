@@ -48,11 +48,16 @@ public final class GasMaskItem extends Item {
 
     /** Check if the mask has a valid, non-saturated filter that can absorb the species. */
     public static boolean canProtectAgainst(ItemStack maskStack, String species) {
+        if (!hasLiveFilter(maskStack)) return false;
+        return RespiratorFilterItem.canAbsorb(species);
+    }
+
+    /** Check if the mask has a valid, non-saturated filter cartridge installed (used for particulate/radon progeny 6.3). */
+    public static boolean hasLiveFilter(ItemStack maskStack) {
         ItemStack filterStack = getFilter(maskStack);
         if (filterStack.isEmpty()) return false;
         var contents = RespiratorFilterItem.getContents(filterStack);
-        if (contents == null || contents.isSaturated()) return false;
-        return RespiratorFilterItem.canAbsorb(species);
+        return contents != null && !contents.isSaturated();
     }
 
     /** Try to consume the given moles from the mask's filter. Returns true if consumption succeeded. */

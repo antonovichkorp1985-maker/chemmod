@@ -206,4 +206,11 @@ accumulatedDoseMicrosievertAround(position, level)     — LOD агрегаци�
   тритий, Sr-90/Y-90, Co-60 и I-131 на месте; сумма долей ветвей равна 1 у каждого нуклида;
   девять переходов без энергии перечислены; элементы без данных — это отсутствие данных, а не
   «стабильный».
-- Исполняет CI (локально JDK нет).
+- Исполняет CI и локальный прогон на JDK 21.
+
+## 7. Расширение Фазы 6 (M6, декабрь 2026)
+
+- **Аналитическое вековое равновесие (`DecayNetwork.chainActivitiesAt`):** точное решение уравнений Бейтмана для произвольных разветвлённых цепочек без пошаговой симуляции; на `t = 10 · T½(Th-232)` активности всех 11 радиоактивных членов ряда совпадают с `A_parent · branchFraction` с относительной погрешностью `< 1e-6`.
+- **Экранирование (`chemmod/radiation/shielding_materials.json`, `ShieldingMaterialCatalog`):** α полностью гасится листом бумаги (`0.01 см`), β в тяжёлых материалах (`Z > 20`, свинец/железо) даёт вторичное тормозное γ-излучение, γ ослабляется строго по `I = I₀·exp(−μx)`, нейтроны замедляются водой/графитом/полиэтиленом с ростом вероятности захвата.
+- **Дозиметрия, радон и заражение:** `chemmod/radiation/dose_model.json`, `WorldRadiationField` (трассировка блоков), `EntityRadiationDose` (пороги ОЛБ + срезание ингаляционной дозы живым фильтром противогаза 4.2), `DosimeterHudOverlay`, `RadonEmanationModel` (Rn-220 в `WorldGasField`), `SurfaceContamination` и `DecontaminationMethod`.
+- Подробная сводка приёмки M6: [`phase6-radiation-and-containers.md`](phase6-radiation-and-containers.md).

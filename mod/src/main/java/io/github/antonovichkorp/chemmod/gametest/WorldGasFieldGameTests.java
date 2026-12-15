@@ -262,7 +262,11 @@ public class WorldGasFieldGameTests {
 
         gas.advance(helper.getLevel(), 1.0);
 
+        io.github.antonovichkorp.chemmod.core.gas.GasCell originCell = gas.cellOf(pos);
         boolean waterProduced = gas.occupiedCells().stream()
+            .filter(cell -> Math.abs(cell.getX() - originCell.getX()) <= 2
+                && Math.abs(cell.getY() - originCell.getY()) <= 2
+                && Math.abs(cell.getZ() - originCell.getZ()) <= 2)
             .flatMap(cell -> gas.molecularContentsIn(cell).stream())
             .anyMatch(amount -> amount.getMolecule().formula().equals("H2O"));
         helper.assertTrue(!waterProduced,

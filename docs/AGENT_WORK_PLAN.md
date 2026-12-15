@@ -1,12 +1,12 @@
 # ChemMod Agent Work Plan
 
-## Repository Status (as of 15.11.2026)
+## Repository Status (as of 15.12.2026)
 - Development branch: `arena/bb7eef66-chemmod`
 - PRs #1–#3 merged into `main`; latest confirmed milestone: PR #3
-- No tagged GitHub release yet
-- Branch `4.7 Metal Oxidation`: successful Gradle build, 492 passing core tests, PR/merge into `main` NOT confirmed
-- Core `core`: ~73 files, ~56 test files
-- `M4` done: `WorldGasField` (sparse `4³`), `O2 < 19.5%` warning, `/chem gas release` / `/chem gas inspect` commands, `kinetic_gas_exhaust` on Create shaft
+- **Phase 4 (`M4`, 4.1–4.8) — DONE** (commit `432d3e4`): gas exposure + toxidromes + organoleptics, molar gas mask filter, H₂ explosion (LEL/UEL), graph `ClosedVessel` / `gas_tank` + migration, valve/decompression, directed exhaust & selective scrubber, metal oxidation (`Fe`/`Al`/`Cu`), G3 profiling (`docs/profiling/g3-200-leaks-profile.md`).
+- **Phase 5 (`M5`, 5.1–5.6) — DONE** (commit `b8fecc7`): Go-sidecar spec + 1:1 Kotlin TCP/Protobuf solver with fault isolation, last-step offline fallback, Reactor "How get?" button (B2) with anti-spoiler, optional Mekanism (≥99.9%) & GregTech (1:1 mol) bridges, KubeJS hooks + example for KubeJS 181.
+- **Phase 6 (`M6`, 6.1–6.7) — DONE**: data-driven nuclides (Th-232 11 rules), analytical Bateman secular equilibrium, dosimetry + ARS stages + gas-mask linkage + Dosimeter HUD, tabular α/β/γ/n shielding (bremsstrahlung + neutron moderation + world block raycast), Rn-220 emanation/ventilation in `WorldGasField`, structural container matrix (`Material × HazardClass × T`, zero ID tables), surface contamination & decontamination.
+- Verified suite: `520` core unit tests, `19` mod unit tests, `113` standalone GameTests, `113` Create 6.0.10 GameTests (all passing).
 
 ## What to Study Before Coding (mandatory)
 
@@ -52,38 +52,38 @@
 
 ## Priority points for implementation (from MASTER-TODO)
 
-### Phase 4 — complete M4 (gas system)
-| Point | What to do | Acceptance criteria |
+### Phase 4 — complete M4 (gas system) — DONE (`432d3e4`)
+| Point | Status | What to do | Acceptance criteria |
+|---|---|---|---|
+| 4.1 | [x] | Gas exposure + toxidromes + organoleptics | Cl₂ deals damage, N₂ doesn't; lung edema depends on mobility; smell from graph |
+| 4.2 | [x] | Consumable gas mask filter | Capacity in moles, saturation = protection 0 |
+| 4.3 | [x] | H₂ explosion | LEL/UEL, balance 2H₂+O₂→2H₂O |
+| 4.4 | [x] | Graphical ClosedVessel identity | Isomers, save migration |
+| 4.5 | [x] | Decompression + valve | Pressure threshold, release into field |
+| 4.6 | [x] | Ventilation and scrubbers | Directed flow, absorption of specific substances |
+| 4.7 | [x] | Metal oxidation | Fe/Al/Cu by cell environment + temperature, no fixed recipes |
+| 4.8 | [x] | G3 profiling | 200 leaks < 2 ms/tick, profile saved in `docs/profiling/` |
+
+### Phase 5 — M5 (sidecar and bridges) — DONE (`b8fecc7`)
+| Point | Status | What to do |
 |---|---|---|
-| 4.1 | Gas exposure + toxidromes + organoleptics | Cl₂ deals damage, N₂ doesn't; lung edema depends on mobility; smell from graph |
-| 4.2 | Consumable gas mask filter | Capacity in moles, saturation = protection 0 |
-| 4.3 | H₂ explosion | LEL/UEL, balance 2H₂+O₂→2H₂O |
-| 4.4 | Graphical ClosedVessel identity | Isomers, save migration |
-| 4.5 | Decompression + valve | Pressure threshold, release into field |
-| 4.6 | Ventilation and scrubbers | Directed flow, absorption of specific substances |
-| 4.7 | Metal oxidation | Fe/Al/Cu by cell environment + temperature, no fixed recipes |
-| 4.8 | G3 profiling | 200 leaks < 2 ms/tick, Spark profile |
+| 5.1 | [x] | Go sidecar: retrosynthesis BFS/A*, protocol, failure isolation |
+| 5.2 | [x] | Last-step heuristic (offline fallback) |
+| 5.3 | [x] | "How to get X?" button (B2) |
+| 5.4 | [x] | Mekanism bridge (E1) |
+| 5.5 | [x] | GT bridge (E3) |
+| 5.6 | [x] | KubeJS hooks (E2) |
 
-### Phase 5 — M5 (sidecar and bridges)
-| Point | What to do |
-|---|---|
-| 5.1 | Go sidecar: retrosynthesis BFS/A*, protocol, failure isolation |
-| 5.2 | Last-step heuristic (offline fallback) |
-| 5.3 | "How to get X?" button (B2) |
-| 5.4 | Mekanism bridge (E1) |
-| 5.5 | GT bridge (E3) |
-| 5.6 | KubeJS hooks (E2) |
-
-### Phase 6 — M6 (radiation)
-| Point | What to do |
-|---|---|
-| 6.1 | Nuclides (Z, A, mass, T½), Th-232 chain |
-| 6.2 | Secular equilibrium |
-| 6.3 | Dosimeter D1, radiation sickness |
-| 6.4 | α/β/γ/n runs, shielding |
-| 6.5 | Radon Rn-220 |
-| 6.6 | Container matrix (HF vs glass/PE/PTFE) |
-| 6.7 | Contaminated items and chunks, decontamination |
+### Phase 6 — M6 (radiation & containers) — DONE
+| Point | Status | What to do |
+|---|---|---|
+| 6.1 | [x] | Nuclides (Z, A, mass, T½), Th-232 chain (11 rules from `isotopes.json`) |
+| 6.2 | [x] | Analytical secular equilibrium (Bateman equations) |
+| 6.3 | [x] | Dosimeter D1, radiation sickness thresholds, respirator linkage, HUD |
+| 6.4 | [x] | α/β/γ/n ranges, shielding (`shielding_materials.json`), bremsstrahlung, moderation |
+| 6.5 | [x] | Radon Rn-220 emanation & ventilation in `WorldGasField` |
+| 6.6 | [x] | Structural container matrix (`Material × HazardClass × T`, HF/fluoroacids vs glass/PE/PTFE) |
+| 6.7 | [x] | Contaminated items and chunks, decontamination |
 
 ### Phase 7 — M7 (sensors, telemetry, designer)
 | Point | What to do |

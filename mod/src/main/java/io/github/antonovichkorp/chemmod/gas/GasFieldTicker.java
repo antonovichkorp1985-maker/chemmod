@@ -6,6 +6,8 @@ import io.github.antonovichkorp.chemmod.core.gas.GasAppearance;
 import io.github.antonovichkorp.chemmod.core.gas.GasCell;
 import io.github.antonovichkorp.chemmod.core.gas.GasMolecularAmount;
 import io.github.antonovichkorp.chemmod.material.MetalOxidationTicker;
+import io.github.antonovichkorp.chemmod.radiation.EntityRadiationDose;
+import io.github.antonovichkorp.chemmod.radiation.WorldRadiationField;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.world.level.Level;
@@ -49,9 +51,12 @@ public final class GasFieldTicker {
             return;
         }
         WorldGasField gas = level.getData(ChemAttachments.GAS_FIELD.get());
-        gas.advance(level, TICKS_PER_STEP / 20.0);
+        WorldRadiationField radiation = level.getData(ChemAttachments.RADIATION_FIELD.get());
+        double stepSeconds = TICKS_PER_STEP / 20.0;
+        radiation.advanceRadon(level, gas, stepSeconds);
+        gas.advance(level, stepSeconds);
         if (level instanceof ServerLevel server) {
-            applyPlayerExposure(server, gas);
+            applyPlayerExposure(server, gas, radiation, stepSeconds);
             draw(server, gas);
             OXIDATION_TICKER.tick(server, gas);
         }
@@ -64,9 +69,16 @@ public final class GasFieldTicker {
         return OXIDATION_TICKER;
     }
 
-    private static void applyPlayerExposure(ServerLevel level, WorldGasField gas) {
+    private static void applyPlayerExposure(
+        ServerLevel level,
+        WorldGasField gas,
+        WorldRadiationField radiation,
+        double stepSeconds
+    ) {
         for (ServerPlayer player : level.players()) {
             GasExposureEffects.applyExposure(player, gas, player.blockPosition());
+            EntityRadiationDose dose = player.getData(ChemAttachments.RADIATION_DOSE.get());
+            dose.applyExposure(player, radiation, gas, stepSeconds);
         }
     }
 

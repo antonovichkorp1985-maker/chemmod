@@ -64,6 +64,12 @@ public final class ChemComponents {
             .networkSynchronized(RespiratorFilterContents.streamCodec())
             .build());
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<SurfaceContaminationContents>> SURFACE_CONTAMINATION =
+        COMPONENTS.register("surface_contamination", () -> DataComponentType.<SurfaceContaminationContents>builder()
+            .persistent(SurfaceContaminationContents.CODEC)
+            .networkSynchronized(SurfaceContaminationContents.STREAM_CODEC)
+            .build());
+
     private ChemComponents() {}
 
     public static void register(IEventBus eventBus) {

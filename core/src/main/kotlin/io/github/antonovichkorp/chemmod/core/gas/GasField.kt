@@ -142,15 +142,29 @@ class GasField(val cellSizeMetres: Double = DEFAULT_CELL_SIZE_METRES) {
 
     /** Add a graph-identified gas quantity; isomers remain separate even when their formula matches. */
     fun addMoles(cell: GasCell, molecule: Molecule, amount: Double) {
-        require(molecule.validate().isEmpty()) { "Gas species must be a valid molecular graph" }
         require(amount.isFinite() && amount >= 0.0) { "Gas amount must be finite and non-negative" }
         if (amount == 0.0) return
         val key = identityKey(molecule)
-        molecularWitnesses[key]?.let { existing ->
+        val existing = molecularWitnesses[key]
+        if (existing == null) {
+            require(molecule.validate().isEmpty()) { "Gas species must be a valid molecular graph" }
+            molecularWitnesses[key] = molecule
+        } else {
             require(existing.canonicalKey() == molecule.canonicalKey()) { "Molecular identity collision" }
         }
-        molecularWitnesses[key] = molecule
         addMolesByIdentity(cell, key, amount)
+    }
+
+    /** Remove up to [amount] moles of [molecule] from [cell]; returns the actual moles removed. */
+    fun removeMoles(cell: GasCell, molecule: Molecule, amount: Double): Double {
+        require(amount.isFinite() && amount >= 0.0) { "Gas amount must be finite and non-negative" }
+        if (amount == 0.0) return 0.0
+        val key = identityKey(molecule)
+        val existing = molesOf(cell, key)
+        if (existing <= 0.0) return 0.0
+        val removed = amount.coerceAtMost(existing)
+        setMoles(cell, key, (existing - removed).coerceAtLeast(0.0))
+        return removed
     }
 
     fun molesOf(cell: GasCell, species: String): Double = cells[cell]?.get(species) ?: 0.0

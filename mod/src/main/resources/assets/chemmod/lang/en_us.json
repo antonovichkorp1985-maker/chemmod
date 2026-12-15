@@ -456,5 +456,18 @@
   "gui.chemmod.reactor.howget.none_anti_spoiler": "No route using only discovered substances (anti-spoiler active).",
   "message.chemmod.bridge.mekanism.mixture_rejected": "Mekanism bridge rejected mixture: only single pure substances (>= 99.9%) can convert.",
   "message.chemmod.bridge.mekanism.purity_too_low": "Mekanism bridge rejected substance: purity %.2f%% is below required 99.9%%.",
-  "message.chemmod.bridge.gt.invalid_moles": "GregTech bridge rejected transfer: molar amount must be positive and finite."
+  "message.chemmod.bridge.gt.invalid_moles": "GregTech bridge rejected transfer: molar amount must be positive and finite.",
+  "message.chemmod.dosimeter.field_reading": "Dosimeter: %s µSv/h | Dose: %s mSv | %s",
+  "tooltip.chemmod.dosimeter.field_active": "Measures live shielded radiation field, accumulated dose, and off-hand isotope samples.",
+  "hud.chemmod.dosimeter.title": "DOSIMETER",
+  "hud.chemmod.dosimeter.rate": "Rate: %s µSv/h",
+  "hud.chemmod.dosimeter.dose": "Dose: %s mSv",
+  "hud.chemmod.dosimeter.stage": "Status: %s",
+  "radiation.chemmod.stage.none": "Normal",
+  "radiation.chemmod.stage.mild": "Mild ARS",
+  "radiation.chemmod.stage.moderate": "Moderate ARS",
+  "radiation.chemmod.stage.severe": "Severe ARS",
+  "radiation.chemmod.stage.critical": "Critical ARS",
+  "radiation.chemmod.stage.lethal": "Lethal ARS",
+  "tooltip.chemmod.contaminated": "Radioactive contamination: %s Bq (%s µSv/h)"
 }

@@ -94,6 +94,9 @@ class IsotopeData private constructor(private val isotopes: List<Isotope>) {
         }
 
         @JvmStatic
+        fun bundled(): IsotopeData = default()
+
+        @JvmStatic
         fun default(): IsotopeData = cached ?: synchronized(this) {
             cached ?: run {
                 val stream = IsotopeData::class.java.getResourceAsStream("/chemmod/isotopes.json")
