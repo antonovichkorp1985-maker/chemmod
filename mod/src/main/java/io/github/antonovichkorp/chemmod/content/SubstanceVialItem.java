@@ -6,11 +6,16 @@ import io.github.antonovichkorp.chemmod.core.Molecule;
 import io.github.antonovichkorp.chemmod.core.chemistry.AcidBaseCharacter;
 import io.github.antonovichkorp.chemmod.core.chemistry.AcidBaseEngine;
 import io.github.antonovichkorp.chemmod.core.chemistry.AcidBaseProfile;
+import io.github.antonovichkorp.chemmod.core.chemistry.CompatibilitySeverity;
 import io.github.antonovichkorp.chemmod.core.chemistry.LewisAndSuperacidEngine;
 import io.github.antonovichkorp.chemmod.core.chemistry.LewisProfile;
 import io.github.antonovichkorp.chemmod.core.chemistry.LewisRole;
+import io.github.antonovichkorp.chemmod.core.chemistry.PrecipitateAndGasColorModel;
 import io.github.antonovichkorp.chemmod.core.chemistry.ReferenceMoleculeCatalog;
 import io.github.antonovichkorp.chemmod.core.chemistry.SuperStrengthClass;
+import io.github.antonovichkorp.chemmod.core.chemistry.VesselCompatibilityResult;
+import io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterial;
+import io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterialCompatibilityEngine;
 import io.github.antonovichkorp.chemmod.core.gas.Atmosphere;
 import io.github.antonovichkorp.chemmod.core.model.Element;
 import io.github.antonovichkorp.chemmod.core.periodic.LiveInorganicReaction;
@@ -23,6 +28,7 @@ import io.github.antonovichkorp.chemmod.core.radiation.NuclearStabilityModel;
 import io.github.antonovichkorp.chemmod.gas.ChemAttachments;
 import io.github.antonovichkorp.chemmod.gas.WorldGasField;
 import io.github.antonovichkorp.chemmod.integration.WaterFluidAdapters;
+import io.github.antonovichkorp.chemmod.network.ChemicalReactionEffectPayload;
 import io.github.antonovichkorp.chemmod.world.WorldChemistryEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -33,6 +39,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -41,6 +48,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.List;
 import java.util.Locale;
@@ -48,6 +56,57 @@ import java.util.Locale;
 public final class SubstanceVialItem extends Item {
     public SubstanceVialItem(Properties properties) {
         super(properties);
+    }
+
+    /**
+     * Real vessel chemistry: storing HF or F2 in a borosilicate glass vial etches the SiO2 wall
+     * (SiO2 + 4 HF -> SiF4↑ + 2 H2O), hissing, warning the player, and eventually shattering the vial!
+     */
+    @Override
+    public void inventoryTick(ItemStack stack, Level level, Entity entity, int slotId, boolean isSelected) {
+        if (level.isClientSide || !(level instanceof ServerLevel serverLevel)) return;
+        if (entity.tickCount % 40 != 0) return; // Check every 2 seconds
+        if (!(entity instanceof Player player) || player.getAbilities().instabuild) return;
+        SubstanceContents contents = stack.get(ChemComponents.SUBSTANCE.get());
+        if (contents == null) return;
+
+        VesselCompatibilityResult compat = VesselMaterialCompatibilityEngine.evaluate(
+            VesselMaterial.BOROSILICATE_GLASS, contents.molecule(), 298.15
+        );
+        if (compat.getSeverity() != CompatibilitySeverity.SEVERE_CORROSION) return;
+
+        PacketDistributor.sendToPlayersNear(
+            serverLevel, null, player.getX(), player.getEyeY(), player.getZ(), 32.0,
+            new ChemicalReactionEffectPayload(
+                ChemicalReactionEffectPayload.EffectKind.VESSEL_CORROSION,
+                player.getX(), player.getEyeY() - 0.2, player.getZ(),
+                1.0F, 0xE2E8F0, 0xCBD5E1
+            )
+        );
+        player.displayClientMessage(
+            Component.translatable("message.chemmod.vessel.glass_etching", compat.getReactionEquation() != null ? compat.getReactionEquation() : "SiO2 + HF")
+                .withStyle(ChatFormatting.RED),
+            true
+        );
+
+        // ~25% chance every 2 seconds -> average ~8s before glass vial breaches in survival
+        if (serverLevel.random.nextInt(4) == 0) {
+            WorldGasField gas = serverLevel.getData(ChemAttachments.GAS_FIELD.get());
+            double moles = contents.micromoles() / 1_000_000.0;
+            if (compat.getEvolvedGasSmiles() != null) {
+                try {
+                    Molecule evolved = Molecule.Companion.fromSMILESlike(compat.getEvolvedGasSmiles());
+                    gas.releaseMolecules(player.blockPosition(), java.util.Map.of(evolved, moles * 0.25));
+                } catch (IllegalArgumentException ignored) {}
+            }
+            gas.releaseMolecules(player.blockPosition(), java.util.Map.of(contents.molecule(), moles * 0.5));
+            player.hurt(serverLevel.damageSources().magic(), 3.0F);
+            stack.shrink(1);
+            player.displayClientMessage(
+                Component.translatable("message.chemmod.vessel.glass_shattered").withStyle(ChatFormatting.DARK_RED, ChatFormatting.BOLD),
+                true
+            );
+        }
     }
 
     @Override
@@ -141,11 +200,23 @@ public final class SubstanceVialItem extends Item {
                 WorldGasField gas = serverLevel.getData(ChemAttachments.GAS_FIELD.get());
                 BlockPos pos = player.blockPosition();
                 gas.releaseMolecules(pos, java.util.Map.of(molecule, moles));
-                serverLevel.sendParticles(
-                    ParticleTypes.CLOUD,
-                    player.getX(), player.getEyeY() - 0.2, player.getZ(),
-                    10, 0.25, 0.2, 0.25, 0.04
-                );
+                Integer plumeRgb = PrecipitateAndGasColorModel.gasPlumeRgb(molecule);
+                if (plumeRgb != null) {
+                    PacketDistributor.sendToPlayersNear(
+                        serverLevel, null, player.getX(), player.getEyeY(), player.getZ(), 48.0,
+                        new ChemicalReactionEffectPayload(
+                            ChemicalReactionEffectPayload.EffectKind.COLORED_GAS_PLUME,
+                            player.getX(), player.getEyeY() - 0.15, player.getZ(),
+                            1.2F, plumeRgb, plumeRgb
+                        )
+                    );
+                } else {
+                    serverLevel.sendParticles(
+                        ParticleTypes.CLOUD,
+                        player.getX(), player.getEyeY() - 0.2, player.getZ(),
+                        10, 0.25, 0.2, 0.25, 0.04
+                    );
+                }
                 serverLevel.playSound(null, player.getX(), player.getY(), player.getZ(),
                     SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.6F, 1.6F);
                 player.displayClientMessage(
@@ -230,6 +301,7 @@ public final class SubstanceVialItem extends Item {
                     ItemStack output = new ItemStack(ChemItems.SUBSTANCE_VIAL.get());
                     VialMixingTransaction.combine(heldState, otherState).applyTo(output);
                     if (!player.getInventory().add(output)) player.drop(output, false);
+                    triggerLiveMixingEffects(level, player, heldState, otherState);
                     player.displayClientMessage(Component.translatable("message.chemmod.mixture.mixed"), true);
                 } catch (IllegalArgumentException | ArithmeticException exception) {
                     player.displayClientMessage(Component.translatable("message.chemmod.mixture.cannot_mix"), true);
@@ -260,11 +332,68 @@ public final class SubstanceVialItem extends Item {
         if (!level.isClientSide()) {
             output.applyTo(held);
             VialContentsState.empty().applyTo(other);
+            triggerLiveMixingEffects(level, player, heldState, otherState);
             player.displayClientMessage(Component.translatable("message.chemmod.mixture.mixed"), true);
             level.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.BOTTLE_EMPTY, SoundSource.PLAYERS, 0.8F, 1.0F);
         }
         return InteractionResultHolder.sidedSuccess(held, level.isClientSide);
+    }
+
+    /** Fires live visual & optical feedback when two vials are poured together (neutralization, precipitate, colored gas). */
+    private static void triggerLiveMixingEffects(
+        Level level,
+        Player player,
+        VialContentsState first,
+        VialContentsState second
+    ) {
+        if (!(level instanceof ServerLevel serverLevel)) return;
+        SubstanceContents s1 = first.substance();
+        SubstanceContents s2 = second.substance();
+        if (s1 == null || s2 == null) return;
+        Molecule m1 = s1.molecule();
+        Molecule m2 = s2.molecule();
+
+        AcidBaseCharacter c1 = AcidBaseEngine.classify(m1).getCharacter();
+        AcidBaseCharacter c2 = AcidBaseEngine.classify(m2).getCharacter();
+        boolean isNeutralization =
+            ((c1 == AcidBaseCharacter.STRONG_ACID || c1 == AcidBaseCharacter.WEAK_ACID)
+                && (c2 == AcidBaseCharacter.STRONG_BASE || c2 == AcidBaseCharacter.WEAK_BASE))
+            || ((c2 == AcidBaseCharacter.STRONG_ACID || c2 == AcidBaseCharacter.WEAK_ACID)
+                && (c1 == AcidBaseCharacter.STRONG_BASE || c1 == AcidBaseCharacter.WEAK_BASE));
+
+        if (isNeutralization) {
+            PacketDistributor.sendToPlayersNear(
+                serverLevel, null, player.getX(), player.getEyeY(), player.getZ(), 32.0,
+                new ChemicalReactionEffectPayload(
+                    ChemicalReactionEffectPayload.EffectKind.THERMAL_EFFERVESCENCE,
+                    player.getX(), player.getEyeY() - 0.25, player.getZ(),
+                    1.1F, 0xF8FAFC, 0xE2E8F0
+                )
+            );
+            return;
+        }
+
+        // Check if mixing a transition/heavy metal salt with hydroxide/halide/sulfide triggers a colored precipitate
+        boolean hasHeavyMetal = m1.getGraph().getAtoms().stream().anyMatch(a -> PeriodicLaw.isMetal(a.getElement()) && PeriodicLaw.period(a.getElement()) >= 4)
+            || m2.getGraph().getAtoms().stream().anyMatch(a -> PeriodicLaw.isMetal(a.getElement()) && PeriodicLaw.period(a.getElement()) >= 4);
+        boolean hasPrecipitatingPartner = c1 == AcidBaseCharacter.STRONG_BASE || c2 == AcidBaseCharacter.STRONG_BASE
+            || m1.getGraph().getAtoms().stream().anyMatch(a -> a.getElement().getSymbol().equals("S") || a.getElement().getSymbol().equals("I") || a.getElement().getSymbol().equals("Cl"))
+            || m2.getGraph().getAtoms().stream().anyMatch(a -> a.getElement().getSymbol().equals("S") || a.getElement().getSymbol().equals("I") || a.getElement().getSymbol().equals("Cl"));
+
+        if (hasHeavyMetal && hasPrecipitatingPartner) {
+            int precipRgb = m1.getGraph().getAtoms().stream().anyMatch(a -> PeriodicLaw.isMetal(a.getElement()) && PeriodicLaw.period(a.getElement()) >= 4)
+                ? PrecipitateAndGasColorModel.precipitateRgb(m1)
+                : PrecipitateAndGasColorModel.precipitateRgb(m2);
+            PacketDistributor.sendToPlayersNear(
+                serverLevel, null, player.getX(), player.getEyeY(), player.getZ(), 32.0,
+                new ChemicalReactionEffectPayload(
+                    ChemicalReactionEffectPayload.EffectKind.PRECIPITATE_FALLOUT,
+                    player.getX(), player.getEyeY() - 0.25, player.getZ(),
+                    1.0F, precipRgb, precipRgb
+                )
+            );
+        }
     }
 
     @Override
@@ -396,6 +525,15 @@ public final class SubstanceVialItem extends Item {
                     "tooltip.chemmod.lewis.base",
                     lewis.getHardness().name().toLowerCase(Locale.ROOT)
                 ).withStyle(ChatFormatting.DARK_AQUA));
+            }
+            VesselCompatibilityResult vesselCompat = VesselMaterialCompatibilityEngine.evaluate(
+                VesselMaterial.BOROSILICATE_GLASS, molecule, 298.15
+            );
+            if (vesselCompat.getSeverity() == CompatibilitySeverity.SEVERE_CORROSION) {
+                tooltip.add(Component.translatable(
+                    "tooltip.chemmod.vessel.glass_incompatible",
+                    vesselCompat.getReactionEquation() != null ? vesselCompat.getReactionEquation() : "SiO2 + HF"
+                ).withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
             }
             var distinctElements = molecule.getGraph().getAtoms().stream()
                 .map(a -> a.getElement())

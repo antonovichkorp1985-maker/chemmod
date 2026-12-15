@@ -286,4 +286,63 @@ class FirstPrinciplesChemistryAndNuclearTest {
         assertTrue(PeriodicLaw.flameEmissionRgb(11) != PeriodicLaw.flameEmissionRgb(19))
         assertTrue(PeriodicLaw.flameEmissionRgb(3) != PeriodicLaw.flameEmissionRgb(55))
     }
+
+    @Test
+    fun `ideal gas law, isoprocesses, confinement blast scaling, vessel corrosion and colored gases work`() {
+        val he = Molecule.fromSMILESlike("[He]")
+        val h2 = Molecule.fromSMILESlike("[H][H]")
+        val ch4 = Molecule.fromSMILESlike("C")
+        val hf = Molecule.fromSMILESlike("F")
+        val hcl = Molecule.fromSMILESlike("Cl")
+        val cl2 = Molecule.fromSMILESlike("ClCl")
+        val br2 = Molecule.fromSMILESlike("BrBr")
+        val i2 = Molecule.fromSMILESlike("II")
+        val cucl2 = Molecule.fromSMILESlike("Cl[Cu]Cl")
+
+        // Mendeleev-Clapeyron PV = nRT and adiabatic index gamma from degrees of freedom
+        val p = io.github.antonovichkorp.chemmod.core.gas.IdealGasThermodynamicsEngine.pressurePa(1.0, 273.15, 0.022414)
+        assertTrue(p in 101_000.0..101_600.0, "1 mol STP should be ~101.325 kPa, got $p")
+        assertTrue(io.github.antonovichkorp.chemmod.core.gas.IdealGasThermodynamicsEngine.adiabaticIndexGamma(he) in 1.66..1.67)
+        assertTrue(io.github.antonovichkorp.chemmod.core.gas.IdealGasThermodynamicsEngine.adiabaticIndexGamma(h2) in 1.39..1.41)
+        assertTrue(io.github.antonovichkorp.chemmod.core.gas.IdealGasThermodynamicsEngine.adiabaticIndexGamma(ch4) in 1.33..1.34)
+
+        // Isochoric vs Isobaric heating of 1 mol H2 from 300 K to 600 K
+        val state1 = io.github.antonovichkorp.chemmod.core.gas.GasThermodynamicState(101_325.0, 0.0246, 1.0, 300.0)
+        val isochoric = io.github.antonovichkorp.chemmod.core.gas.IdealGasThermodynamicsEngine.evaluateProcess(
+            state1, io.github.antonovichkorp.chemmod.core.gas.IsoProcessType.ISOCHORIC, 600.0, h2
+        )
+        assertEquals(0.0, isochoric.workDoneByGasJoules)
+        assertTrue(kotlin.math.abs(isochoric.finalState.pressurePa - 202_650.0) < 1.0)
+
+        val isobaric = io.github.antonovichkorp.chemmod.core.gas.IdealGasThermodynamicsEngine.evaluateProcess(
+            state1, io.github.antonovichkorp.chemmod.core.gas.IsoProcessType.ISOBARIC, 600.0, h2
+        )
+        assertTrue(isobaric.workDoneByGasJoules > 2000.0)
+        assertTrue(kotlin.math.abs(isobaric.finalState.volumeM3 - 0.0492) < 1.0e-5)
+
+        // Confined box detonation produces much higher overpressure & blast power than open air
+        val outdoor = io.github.antonovichkorp.chemmod.core.gas.IdealGasThermodynamicsEngine.evaluateConfinedDetonation(2.5F, 0.0)
+        val boxed = io.github.antonovichkorp.chemmod.core.gas.IdealGasThermodynamicsEngine.evaluateConfinedDetonation(2.5F, 1.0)
+        assertEquals(io.github.antonovichkorp.chemmod.core.gas.IsoProcessType.ISOBARIC, outdoor.regime)
+        assertEquals(io.github.antonovichkorp.chemmod.core.gas.IsoProcessType.ISOCHORIC, boxed.regime)
+        assertTrue(boxed.peakOverpressureKpa > outdoor.peakOverpressureKpa * 5.0)
+        assertTrue(boxed.effectiveBlastPower > outdoor.effectiveBlastPower * 2.0F)
+
+        // Vessel compatibility: HF etches borosilicate glass (SiF4↑) but is safe in PTFE; HCl corrodes carbon steel
+        val hfGlass = VesselMaterialCompatibilityEngine.evaluate(VesselMaterial.BOROSILICATE_GLASS, hf)
+        assertEquals(CompatibilitySeverity.SEVERE_CORROSION, hfGlass.severity)
+        assertEquals("F[Si](F)(F)F", hfGlass.evolvedGasSmiles)
+
+        val hfPtfe = VesselMaterialCompatibilityEngine.evaluate(VesselMaterial.PTFE_FLUOROPOLYMER, hf)
+        assertEquals(CompatibilitySeverity.COMPATIBLE, hfPtfe.severity)
+
+        val hclSteel = VesselMaterialCompatibilityEngine.evaluate(VesselMaterial.CARBON_STEEL, hcl)
+        assertEquals(CompatibilitySeverity.SEVERE_CORROSION, hclSteel.severity)
+
+        // Colored gas plumes & precipitate colors
+        assertEquals(0xBEF264, PrecipitateAndGasColorModel.gasPlumeRgb(cl2))
+        assertEquals(0x991B1B, PrecipitateAndGasColorModel.gasPlumeRgb(br2))
+        assertEquals(0x9333EA, PrecipitateAndGasColorModel.gasPlumeRgb(i2))
+        assertEquals(0x38BDF8, PrecipitateAndGasColorModel.precipitateRgb(cucl2))
+    }
 }

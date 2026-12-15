@@ -5,9 +5,12 @@ import io.github.antonovichkorp.chemmod.content.ChemComponents;
 import io.github.antonovichkorp.chemmod.content.ChemItems;
 import io.github.antonovichkorp.chemmod.content.SubstanceContents;
 import io.github.antonovichkorp.chemmod.core.Molecule;
+import io.github.antonovichkorp.chemmod.core.gas.ConfinedDetonationProfile;
 import io.github.antonovichkorp.chemmod.core.gas.GasCell;
 import io.github.antonovichkorp.chemmod.core.gas.GasExplosionEngine;
 import io.github.antonovichkorp.chemmod.core.gas.GasMolecularAmount;
+import io.github.antonovichkorp.chemmod.core.gas.IdealGasThermodynamicsEngine;
+import io.github.antonovichkorp.chemmod.core.gas.IsoProcessType;
 import io.github.antonovichkorp.chemmod.core.periodic.LiveInorganicReaction;
 import io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine;
 import io.github.antonovichkorp.chemmod.core.periodic.PeriodicLaw;
@@ -192,15 +195,22 @@ public final class WorldChemistryEvents {
         double cx = pos.getX() + 0.5;
         double cy = pos.getY() + 0.5;
         double cz = pos.getZ() + 0.5;
-        float power = Math.max(1.8F, plan.getExplosionPower());
-        // Distinct blue-white shockwave detonation for H2/O2 (or orange-blue for hydrocarbons)
+        // Measure physical confinement (0.0 = open outdoor air isobaric relief, 1.0 = sealed room isochoric spike)
+        double confinement = measureConfinementFactor(level, pos);
+        ConfinedDetonationProfile blast = IdealGasThermodynamicsEngine.evaluateConfinedDetonation(
+            Math.max(1.8F, plan.getExplosionPower()), confinement
+        );
+        float power = blast.getEffectiveBlastPower();
         boolean isHydrogen = plan.getFuelMolecule().formula().equals("H2");
         int primaryRgb = isHydrogen ? 0xE0F7FF : 0xFDBA74;
         int secondaryRgb = isHydrogen ? 0x38BDF8 : 0xEA580C;
+        ChemicalReactionEffectPayload.EffectKind effectKind = blast.getRegime() == IsoProcessType.ISOCHORIC
+            ? ChemicalReactionEffectPayload.EffectKind.CONFINED_GAS_DETONATION
+            : ChemicalReactionEffectPayload.EffectKind.GAS_DETONATION;
         PacketDistributor.sendToPlayersNear(
             level, null, cx, cy, cz, 64.0,
             new ChemicalReactionEffectPayload(
-                ChemicalReactionEffectPayload.EffectKind.GAS_DETONATION,
+                effectKind,
                 cx, cy, cz, power, primaryRgb, secondaryRgb
             )
         );
@@ -213,9 +223,31 @@ public final class WorldChemistryEvents {
             Level.ExplosionInteraction.TNT,
             shockwaveParticle,
             ParticleTypes.FLASH,
-            Holder.direct(SoundEvents.FIREWORK_ROCKET_LARGE_BLAST)
+            Holder.direct(blast.getRegime() == IsoProcessType.ISOCHORIC
+                ? SoundEvents.GENERIC_EXPLODE.value()
+                : SoundEvents.FIREWORK_ROCKET_LARGE_BLAST)
         );
         return true;
+    }
+
+    /**
+     * Measures geometric confinement around [pos] in [0.0, 1.0] by probing all 6 cardinal directions
+     * up to 5 blocks: open air -> ~0.17 (only floor), sealed room/box -> 1.0 (isochoric overpressure).
+     */
+    public static double measureConfinementFactor(ServerLevel level, BlockPos pos) {
+        int blockedDirections = 0;
+        for (net.minecraft.core.Direction dir : net.minecraft.core.Direction.values()) {
+            for (int dist = 1; dist <= 5; dist++) {
+                BlockPos p = pos.relative(dir, dist);
+                BlockState state = level.getBlockState(p);
+                if (!state.isAir() && state.isSolidRender(level, p)) {
+                    blockedDirections++;
+                    break;
+                }
+            }
+        }
+        // Subtract 1 for typical ground floor so open outdoor ground reads 0.0, fully boxed room reads 1.0
+        return Math.max(0.0, Math.min(1.0, (blockedDirections - 1) / 5.0));
     }
 
     private static Vector3f rgbVec(int rgb) {

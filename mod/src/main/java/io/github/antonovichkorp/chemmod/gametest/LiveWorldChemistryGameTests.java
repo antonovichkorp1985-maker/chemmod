@@ -3,6 +3,9 @@ package io.github.antonovichkorp.chemmod.gametest;
 import io.github.antonovichkorp.chemmod.ChemMod;
 import io.github.antonovichkorp.chemmod.core.Molecule;
 import io.github.antonovichkorp.chemmod.core.chemistry.AcidBaseEngine;
+import io.github.antonovichkorp.chemmod.core.chemistry.CompatibilitySeverity;
+import io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterial;
+import io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterialCompatibilityEngine;
 import io.github.antonovichkorp.chemmod.core.periodic.LiveInorganicReaction;
 import io.github.antonovichkorp.chemmod.core.periodic.OrbitalBlock;
 import io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine;
@@ -101,6 +104,11 @@ public final class LiveWorldChemistryGameTests {
         double ph = AcidBaseEngine.computeSolutionPh(Map.of(hcl, 0.1));
         if (ph < 0.8 || ph > 1.2) {
             helper.fail("Expected 0.1 M HCl pH ~ 1.0, got " + ph);
+            return;
+        }
+        Molecule hf = Molecule.Companion.fromSMILESlike("F");
+        if (VesselMaterialCompatibilityEngine.evaluate(VesselMaterial.BOROSILICATE_GLASS, hf, 298.15).getSeverity() != CompatibilitySeverity.SEVERE_CORROSION) {
+            helper.fail("Expected HF to severely etch borosilicate glass");
             return;
         }
         helper.succeed();

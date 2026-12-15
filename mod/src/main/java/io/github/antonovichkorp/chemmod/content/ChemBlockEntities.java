@@ -21,15 +21,6 @@ public final class ChemBlockEntities {
             ).build(null)
         );
 
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ChemicalReactorBlockEntity>> CHEMICAL_REACTOR =
-        BLOCK_ENTITY_TYPES.register(
-            "chemical_reactor",
-            () -> BlockEntityType.Builder.of(
-                ChemicalReactorBlockEntity::new,
-                ChemBlocks.CHEMICAL_REACTOR.get()
-            ).build(null)
-        );
-
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<LaboratoryHolderBlockEntity>> LABORATORY_HOLDER =
         BLOCK_ENTITY_TYPES.register("laboratory_holder", () -> BlockEntityType.Builder.of(
             LaboratoryHolderBlockEntity::new, ChemBlocks.LABORATORY_HOLDER.get()).build(null));

@@ -37,9 +37,13 @@ public record ChemicalReactionEffectPayload(
 
     public enum EffectKind {
         GAS_DETONATION,
+        CONFINED_GAS_DETONATION,
         ALKALI_WATER_SPLASH,
         HALOGEN_CORROSIVE_FLAME,
-        THERMAL_EFFERVESCENCE
+        THERMAL_EFFERVESCENCE,
+        COLORED_GAS_PLUME,
+        PRECIPITATE_FALLOUT,
+        VESSEL_CORROSION
     }
 
     public static final Type<ChemicalReactionEffectPayload> TYPE = new Type<>(
@@ -133,6 +137,86 @@ public record ChemicalReactionEffectPayload(
                 // Sharp supersonic detonation crack + shock thump
                 level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.BLOCKS, 1.4F, 1.65F, false);
                 level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, SoundSource.BLOCKS, 1.8F, 0.65F, false);
+            }
+
+            case CONFINED_GAS_DETONATION -> {
+                // Isochoric confined room blast: intense compressed high-overpressure shockwave + dense bouncing sparks
+                level.addAlwaysVisibleParticle(ParticleTypes.FLASH, true, p.x(), p.y(), p.z(), 0.0, 0.0, 0.0);
+                int denseSparks = (int) (80 * scale);
+                for (int i = 0; i < denseSparks; i++) {
+                    double theta = rng.nextDouble() * Math.PI * 2.0;
+                    double phi = Math.acos(2.0 * rng.nextDouble() - 1.0);
+                    double dx = Math.sin(phi) * Math.cos(theta);
+                    double dy = Math.cos(phi);
+                    double dz = Math.sin(phi) * Math.sin(theta);
+                    double speed = (0.55 + rng.nextDouble() * 0.75) * scale;
+                    level.addAlwaysVisibleParticle(
+                        spectralFlame, true,
+                        p.x(), p.y(), p.z(),
+                        dx * speed, dy * speed, dz * speed
+                    );
+                    if (i % 3 == 0) {
+                        level.addParticle(
+                            ParticleTypes.CRIT,
+                            p.x(), p.y(), p.z(),
+                            dx * speed * 1.2, dy * speed * 1.2, dz * speed * 1.2
+                        );
+                    }
+                }
+                // Deep reverberating indoor boom + pressure wave crack
+                level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 2.2F, 0.52F, false);
+                level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.BLOCKS, 1.5F, 1.35F, false);
+            }
+
+            case COLORED_GAS_PLUME -> {
+                // Thick billowing colored gas cloud (e.g. NO2 "fox tail" reddish-brown, Cl2 yellow-green, I2 violet)
+                DustParticleOptions thickGas = new DustParticleOptions(rgbVec(p.primaryRgb()), 2.4F * Math.min(1.6F, scale));
+                int puffs = (int) (36 * scale);
+                for (int i = 0; i < puffs; i++) {
+                    double ox = (rng.nextDouble() - 0.5) * 0.7 * scale;
+                    double oy = rng.nextDouble() * 0.5 * scale;
+                    double oz = (rng.nextDouble() - 0.5) * 0.7 * scale;
+                    level.addAlwaysVisibleParticle(
+                        thickGas, true,
+                        p.x() + ox, p.y() + oy, p.z() + oz,
+                        ox * 0.08, 0.05 + rng.nextDouble() * 0.11, oz * 0.08
+                    );
+                }
+                level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.7F, 1.35F, false);
+            }
+
+            case PRECIPITATE_FALLOUT -> {
+                // Colored solid precipitate flakes swirling & settling down (PbI2 yellow, Cu(OH)2 blue, Fe(OH)3 rust, AgCl white)
+                DustParticleOptions flake = new DustParticleOptions(rgbVec(p.primaryRgb()), 1.35F);
+                for (int i = 0; i < 34; i++) {
+                    double ox = (rng.nextDouble() - 0.5) * 0.65;
+                    double oz = (rng.nextDouble() - 0.5) * 0.65;
+                    level.addAlwaysVisibleParticle(
+                        flake, true,
+                        p.x() + ox, p.y() + 0.35 + rng.nextDouble() * 0.3, p.z() + oz,
+                        ox * 0.04, -0.06 - rng.nextDouble() * 0.05, oz * 0.04
+                    );
+                    if (i % 4 == 0) {
+                        level.addParticle(ParticleTypes.BUBBLE_POP, p.x() + ox, p.y() + 0.1, p.z() + oz, 0.0, 0.05, 0.0);
+                    }
+                }
+                level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.BREWING_STAND_BREW, SoundSource.BLOCKS, 0.85F, 1.25F, false);
+            }
+
+            case VESSEL_CORROSION -> {
+                // Glass/metal vessel being etched by HF/acid: white SiF4 mist + cracking glass sound
+                DustParticleOptions acidMist = new DustParticleOptions(rgbVec(p.primaryRgb()), 1.7F);
+                for (int i = 0; i < 24; i++) {
+                    double ox = (rng.nextDouble() - 0.5) * 0.5;
+                    double oz = (rng.nextDouble() - 0.5) * 0.5;
+                    level.addAlwaysVisibleParticle(
+                        acidMist, true,
+                        p.x() + ox, p.y() + 0.2 + rng.nextDouble() * 0.3, p.z() + oz,
+                        ox * 0.06, 0.08 + rng.nextDouble() * 0.07, oz * 0.06
+                    );
+                }
+                level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 0.9F, 1.4F, false);
+                level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.LAVA_EXTINGUISH, SoundSource.PLAYERS, 0.85F, 1.7F, false);
             }
 
             case ALKALI_WATER_SPLASH -> {

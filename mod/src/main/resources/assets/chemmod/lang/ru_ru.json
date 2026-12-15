@@ -548,5 +548,8 @@
   "tooltip.chemmod.lewis.superacid": "СУПЕРКИСЛОТА (%s)",
   "tooltip.chemmod.lewis.superbase": "СУПЕРОСНОВАНИЕ",
   "tooltip.chemmod.lewis.acid": "Кислота Льюиса (ЖМКО: %s)",
-  "tooltip.chemmod.lewis.base": "Основание Льюиса (ЖМКО: %s)"
+  "tooltip.chemmod.lewis.base": "Основание Льюиса (ЖМКО: %s)",
+  "tooltip.chemmod.vessel.glass_incompatible": "⚠ Разъедает стекло! (%s) — нужен фторопласт (PTFE)",
+  "message.chemmod.vessel.glass_etching": "⚠ Стеклянная пробирка шипит и разъедается: %s",
+  "message.chemmod.vessel.glass_shattered": "💥 Стеклянная пробирка лопнула от травления кислотой!"
 }
