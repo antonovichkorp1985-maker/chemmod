@@ -240,6 +240,48 @@ public final class ChemItems {
             .build()
     );
 
+    /** Second creative tab exposing the full Periodic Table (Z = 1..92) and core inorganic reagents. */
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> PERIODIC_TAB = TABS.register(
+        "periodic_table",
+        () -> CreativeModeTab.builder()
+            .title(Component.translatable("itemGroup.chemmod.periodic_table"))
+            .icon(() -> vialFromStructure("[Na]", 1_000_000L, 1_000_000))
+            .displayItems((parameters, output) -> {
+                for (var element : io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine.periodicTableElements()) {
+                    String smiles = io.github.antonovichkorp.chemmod.core.periodic.PeriodicLaw.elementalFormSmiles(element);
+                    try {
+                        Molecule mol = Molecule.Companion.fromSMILESlike(smiles);
+                        if (mol.validate().isEmpty()) {
+                            ItemStack stack = vialFromStructure(mol.structuralWitness(), 1_000_000L, 1_000_000);
+                            stack.set(DataComponents.CUSTOM_NAME, Component.literal(
+                                element.getAtomicNumber() + " " + element.getSymbol() + " — " + element.getName()
+                                    + " (" + mol.formula() + ")"
+                            ));
+                            output.accept(stack);
+                        }
+                    } catch (IllegalArgumentException ignored) {
+                        // Skip any element whose monatomic form is not accepted by validator
+                    }
+                }
+                // Key inorganic acids, bases, oxides, and salts for immediate live experimentation
+                String[] reagents = {
+                    "Cl", "F", "O=S(=O)(O)O", "O=N(=O)O", "O=P(O)(O)O", "OO",
+                    "[Na]O", "[K]O", "O[Ca]O", "O=[Ca]", "O=[Cu]",
+                    "[Na]Cl", "[Na]OS(=O)(=O)O[Na]", "O=N(=O)O[K]",
+                    "Cl[Fe]Cl", "Cl[Fe](Cl)Cl", "Cl[Cu]Cl", "Cl[Zn]Cl", "Cl[Al](Cl)Cl", "Cl[Mg]Cl", "Cl[Ca]Cl"
+                };
+                for (String s : reagents) {
+                    try {
+                        Molecule mol = Molecule.Companion.fromSMILESlike(s);
+                        if (mol.validate().isEmpty()) {
+                            output.accept(reactionSample(mol));
+                        }
+                    } catch (IllegalArgumentException ignored) {}
+                }
+            })
+            .build()
+    );
+
     private static List<MaterialItemRegistration> registerMaterialItems() {
         List<MaterialItemRegistration> registrations = new ArrayList<>();
         for (MaterialItemSpec spec : MaterialItemExports.bundledSolidForms()) {

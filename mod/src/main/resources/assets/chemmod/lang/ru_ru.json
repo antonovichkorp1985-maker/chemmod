@@ -534,5 +534,8 @@
   "reaction.chemmod.lime_slaking": "Гашение негашёной извести",
   "reaction.chemmod.lime_slaking.description": "Гидратация оксида кальция водой до гидроксида кальция (гашёной извести).",
   "reaction.chemmod.calcium_hydroxide_hcl_neutralization": "Нейтрализация гашёной извести",
-  "reaction.chemmod.calcium_hydroxide_hcl_neutralization.description": "Нейтрализует гидроксид кальция соляной кислотой с образованием хлорида кальция и воды."
+  "reaction.chemmod.calcium_hydroxide_hcl_neutralization.description": "Нейтрализует гидроксид кальция соляной кислотой с образованием хлорида кальция и воды.",
+  "itemGroup.chemmod.periodic_table": "ChemMod: Таблица Менделеева",
+  "message.chemmod.world.gas_vented": "Выпущен газ в атмосферу: %s (%s моль)",
+  "message.chemmod.world.water_reaction": "Живая реакция с водой: %s"
 }

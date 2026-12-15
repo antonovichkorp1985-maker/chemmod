@@ -4,10 +4,22 @@ import io.github.antonovichkorp.chemmod.core.CommonSubstance;
 import io.github.antonovichkorp.chemmod.core.CommonSubstances;
 import io.github.antonovichkorp.chemmod.core.Molecule;
 import io.github.antonovichkorp.chemmod.core.chemistry.ReferenceMoleculeCatalog;
+import io.github.antonovichkorp.chemmod.core.gas.Atmosphere;
+import io.github.antonovichkorp.chemmod.core.model.Element;
+import io.github.antonovichkorp.chemmod.core.periodic.LiveInorganicReaction;
+import io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine;
+import io.github.antonovichkorp.chemmod.core.periodic.PeriodicLaw;
+import io.github.antonovichkorp.chemmod.core.phase.AtmosphericPhaseEstimateModel;
+import io.github.antonovichkorp.chemmod.core.phase.Phase;
+import io.github.antonovichkorp.chemmod.gas.ChemAttachments;
+import io.github.antonovichkorp.chemmod.gas.WorldGasField;
 import io.github.antonovichkorp.chemmod.integration.WaterFluidAdapters;
+import io.github.antonovichkorp.chemmod.world.WorldChemistryEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -34,7 +46,12 @@ public final class SubstanceVialItem extends Item {
         ItemStack held = player.getItemInHand(hand);
         InteractionResultHolder<ItemStack> mixing = tryMixWithOppositeHand(level, player, hand, held);
         if (mixing != null) return mixing;
-        if (held.has(ChemComponents.SUBSTANCE.get()) || held.has(ChemComponents.MIXTURE.get())) {
+        if (held.has(ChemComponents.SUBSTANCE.get())) {
+            InteractionResultHolder<ItemStack> live = tryLiveWorldRelease(level, player, hand, held);
+            if (live != null) return live;
+            return InteractionResultHolder.pass(held);
+        }
+        if (held.has(ChemComponents.MIXTURE.get())) {
             return InteractionResultHolder.pass(held);
         }
 
@@ -68,6 +85,109 @@ public final class SubstanceVialItem extends Item {
                 SoundEvents.BOTTLE_FILL, SoundSource.PLAYERS, 1.0F, 1.0F);
         }
         return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
+    }
+
+    /**
+     * Live world chemistry on right-click with a filled vial:
+     * 1) Pouring a water-reactive substance (Na, K, Li, Rb, Cs, Ca, Ba, F2, CaO) onto water
+     *    triggers the Periodic Law reaction live.
+     * 2) Opening a vial containing a gas at local ambient conditions vents it directly into
+     *    WorldGasField (and checks for immediate ignition near fire/lava/torches).
+     */
+    private static InteractionResultHolder<ItemStack> tryLiveWorldRelease(
+        Level level,
+        Player player,
+        InteractionHand hand,
+        ItemStack held
+    ) {
+        SubstanceContents contents = held.get(ChemComponents.SUBSTANCE.get());
+        if (contents == null) return null;
+        Molecule molecule = contents.molecule();
+        double moles = contents.micromoles() / 1_000_000.0;
+
+        // 1. Check pouring onto water block
+        BlockHitResult hit = getPlayerPOVHitResult(level, player, ClipContext.Fluid.SOURCE_ONLY);
+        if (hit.getType() == HitResult.Type.BLOCK && !level.getFluidState(hit.getBlockPos()).isEmpty()) {
+            LiveInorganicReaction waterReaction = PeriodicInorganicEngine.reactWithWater(molecule, moles, 298.15);
+            if (waterReaction != null) {
+                if (level instanceof ServerLevel serverLevel) {
+                    BlockPos pos = hit.getBlockPos();
+                    WorldChemistryEvents.executeLiveWaterReaction(
+                        serverLevel, pos, pos.getX() + 0.5, pos.getY() + 0.8, pos.getZ() + 0.5, waterReaction
+                    );
+                    player.displayClientMessage(
+                        Component.translatable("message.chemmod.world.water_reaction", waterReaction.getEquation())
+                            .withStyle(ChatFormatting.GOLD),
+                        true
+                    );
+                    consumeOrEmptyVial(player, hand, held);
+                }
+                return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
+            }
+        }
+
+        // 2. Check venting a gas into WorldGasField (phase derived from graph, never a substance table)
+        if (isAmbientGas(level, player, molecule)) {
+            if (level instanceof ServerLevel serverLevel) {
+                WorldGasField gas = serverLevel.getData(ChemAttachments.GAS_FIELD.get());
+                BlockPos pos = player.blockPosition();
+                gas.releaseMolecules(pos, java.util.Map.of(molecule, moles));
+                serverLevel.sendParticles(
+                    ParticleTypes.CLOUD,
+                    player.getX(), player.getEyeY() - 0.2, player.getZ(),
+                    10, 0.25, 0.2, 0.25, 0.04
+                );
+                serverLevel.playSound(null, player.getX(), player.getY(), player.getZ(),
+                    SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.6F, 1.6F);
+                player.displayClientMessage(
+                    Component.translatable(
+                        "message.chemmod.world.gas_vented",
+                        molecule.formula(),
+                        String.format(Locale.ROOT, "%.2f", moles)
+                    ).withStyle(ChatFormatting.AQUA),
+                    true
+                );
+                WorldChemistryEvents.checkAndExplodeCell(serverLevel, gas, pos);
+                consumeOrEmptyVial(player, hand, held);
+            }
+            return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
+        }
+        return null;
+    }
+
+    private static boolean isAmbientGas(Level level, Player player, Molecule molecule) {
+        try {
+            double alt = Math.max(0.0, player.getY() - level.getSeaLevel());
+            var estimate = AtmosphericPhaseEstimateModel.INSTANCE.at(molecule, Atmosphere.EARTH, alt, "Earth ISA");
+            if (estimate.getVerdict().getPhase() == Phase.GAS) return true;
+        } catch (IllegalArgumentException ignored) {
+            // Fall through to periodic/boiling check for elements without a full Antoine curve
+        }
+        var props = molecule.properties();
+        if (props.getBoilingPointC() != null && props.getBoilingPointC() < 25.0) {
+            return true;
+        }
+        // Monatomic noble gases (Group 18) and light diatomics (H2, N2, O2, F2, Cl2) are gases at STP
+        var atoms = molecule.getGraph().getAtoms();
+        if (atoms.size() == 1) {
+            return PeriodicLaw.family(atoms.get(0).getElement()) == io.github.antonovichkorp.chemmod.core.periodic.ElementFamily.NOBLE_GAS;
+        }
+        if (atoms.size() == 2 && atoms.get(0).getElement().getAtomicNumber() == atoms.get(1).getElement().getAtomicNumber()) {
+            int z = atoms.get(0).getElement().getAtomicNumber();
+            return z == 1 || z == 7 || z == 8 || z == 9 || z == 17;
+        }
+        return false;
+    }
+
+    private static void consumeOrEmptyVial(Player player, InteractionHand hand, ItemStack held) {
+        if (player.getAbilities().instabuild) return;
+        ItemStack empty = new ItemStack(ChemItems.SUBSTANCE_VIAL.get());
+        if (held.getCount() == 1) {
+            player.setItemInHand(hand, empty);
+        } else {
+            held.shrink(1);
+            if (!player.getInventory().add(empty)) player.drop(empty, false);
+        }
     }
 
     /** Sneak-use a filled vial while holding another filled vial to mix exact component quantities. */

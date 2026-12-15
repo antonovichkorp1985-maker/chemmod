@@ -56,6 +56,7 @@ public final class GasFieldTicker {
         radiation.advanceRadon(level, gas, stepSeconds);
         gas.advance(level, stepSeconds);
         if (level instanceof ServerLevel server) {
+            io.github.antonovichkorp.chemmod.world.WorldChemistryEvents.checkOccupiedCellsForIgnition(server, gas);
             applyPlayerExposure(server, gas, radiation, stepSeconds);
             draw(server, gas);
             OXIDATION_TICKER.tick(server, gas);

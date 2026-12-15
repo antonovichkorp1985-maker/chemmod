@@ -1,0 +1,227 @@
+package io.github.antonovichkorp.chemmod.core.periodic
+
+import io.github.antonovichkorp.chemmod.core.Molecule
+import io.github.antonovichkorp.chemmod.core.model.Element
+import io.github.antonovichkorp.chemmod.core.model.ElementTable
+
+/** Result of a live inorganic reaction evaluated from Periodic Law properties (zero substance tables). */
+data class LiveInorganicReaction(
+    val reactionClass: String,
+    val equation: String,
+    val products: List<Molecule>,
+    val releasedGases: Map<Molecule, Double>,
+    /** Heat released in kJ per mole of primary reactant (positive = exothermic). */
+    val heatKilojoulesPerMole: Double,
+    /** World explosion strength (0.0 = fizz/no blast; > 0.0 = live detonation power). */
+    val explosionPower: Float,
+    /** True when exothermic heat auto-ignites evolved H2 in air (Na, K, Rb, Cs). */
+    val autoIgnitesGas: Boolean,
+)
+
+/**
+ * First-principles inorganic reaction engine driven strictly by the Periodic Law ([PeriodicLaw])
+ * and [Element] properties (`group`, `period`, `electronegativity`, `commonIonCharges`, `E°`).
+ *
+ * Adding a new element to `elements.json` immediately gives it water reactivity, acid displacement,
+ * metal-salt displacement, halogen reactivity, and oxide/halide formation with ZERO per-substance rows.
+ */
+object PeriodicInorganicEngine {
+
+    /**
+     * Evaluates what happens when [moles] of [molecule] contacts liquid water at [temperatureKelvin]
+     * in the live world (e.g. throwing Na, K, Li, Rb, Cs, Ca, Ba, F2, or CaO into water).
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun reactWithWater(
+        molecule: Molecule,
+        moles: Double,
+        temperatureKelvin: Double = 298.15,
+    ): LiveInorganicReaction? {
+        if (moles <= 0.0 || !moles.isFinite()) return null
+        val atoms = molecule.graph.atoms
+        val elements = atoms.map { it.element }.distinctBy { it.atomicNumber }
+
+        // 1. Pure elemental substance (single element type)
+        if (elements.size == 1) {
+            val el = elements[0]
+            val fam = PeriodicLaw.family(el)
+            val p = PeriodicLaw.period(el)
+            val h2 = Molecule.fromSMILESlike("[H][H]")
+
+            // Group 1 Alkali metals: 2 M + 2 H2O -> 2 MOH + H2↑ + heat (violence scales down the group!)
+            if (fam == ElementFamily.ALKALI_METAL) {
+                val hydroxide = runCatching { Molecule.fromSMILESlike("[${el.symbol}]O") }.getOrNull()
+                val products = listOfNotNull(hydroxide, h2)
+                val heatKj = 180.0 + 35.0 * (p - 2) // Li ~180, Na ~215, K ~250, Rb ~285, Cs ~320 kJ/mol
+                // Li (p=2): vigorous fizz (0.0 blast); Na (p=3): fiery pop (1.6); K (p=4): 2.6; Rb: 3.6; Cs: 4.5
+                val blast = if (p <= 2) 0.0f else (0.8f + 0.9f * (p - 2)).coerceAtMost(5.0f)
+                return LiveInorganicReaction(
+                    reactionClass = "alkali_metal_water",
+                    equation = "2 ${el.symbol} + 2 H2O -> 2 ${el.symbol}OH + H2",
+                    products = products,
+                    releasedGases = mapOf(h2 to 0.5 * moles),
+                    heatKilojoulesPerMole = heatKj,
+                    explosionPower = blast,
+                    autoIgnitesGas = p >= 3,
+                )
+            }
+
+            // Group 2 Alkaline-earth metals: M + 2 H2O -> M(OH)2 + H2↑ (Ca/Sr/Ba in cold water, Mg in hot water)
+            if (fam == ElementFamily.ALKALINE_EARTH_METAL && (p >= 4 || (p == 3 && temperatureKelvin >= 340.0))) {
+                val hydroxide = runCatching { Molecule.fromSMILESlike("O[${el.symbol}]O") }.getOrNull()
+                val products = listOfNotNull(hydroxide, h2)
+                val heatKj = 120.0 + 25.0 * (p - 3)
+                val blast = if (p >= 6) 1.2f else 0.0f // Ba/Ra mildly explosive; Ca/Sr strong fizz
+                return LiveInorganicReaction(
+                    reactionClass = "alkaline_earth_water",
+                    equation = "${el.symbol} + 2 H2O -> ${el.symbol}(OH)2 + H2",
+                    products = products,
+                    releasedGases = mapOf(h2 to moles),
+                    heatKilojoulesPerMole = heatKj,
+                    explosionPower = blast,
+                    autoIgnitesGas = p >= 6,
+                )
+            }
+
+            // Fluorine (most electronegative halogen, Group 17 period 2): 2 F2 + 2 H2O -> 4 HF + O2↑
+            if (fam == ElementFamily.HALOGEN && p == 2 && atoms.size == 2) {
+                val hf = Molecule.fromSMILESlike("F")
+                val o2 = Molecule.fromSMILESlike("O=O")
+                return LiveInorganicReaction(
+                    reactionClass = "fluorine_water_oxidation",
+                    equation = "2 F2 + 2 H2O -> 4 HF + O2",
+                    products = listOf(hf, o2),
+                    releasedGases = mapOf(hf to 2.0 * moles, o2 to 0.5 * moles),
+                    heatKilojoulesPerMole = 300.0,
+                    explosionPower = 2.0f,
+                    autoIgnitesGas = true,
+                )
+            }
+        }
+
+        // 2. Binary metal oxide (M + O) slaking with water: CaO + H2O -> Ca(OH)2, Na2O + H2O -> 2 NaOH
+        if (elements.size == 2 && elements.any { it.symbol == "O" }) {
+            val metal = elements.firstOrNull { PeriodicLaw.isMetal(it) }
+            if (metal != null) {
+                val fam = PeriodicLaw.family(metal)
+                if (fam == ElementFamily.ALKALI_METAL || (fam == ElementFamily.ALKALINE_EARTH_METAL && PeriodicLaw.period(metal) >= 4)) {
+                    val ox = PeriodicLaw.primaryOxidationState(metal)
+                    val hydroxideSmiles = if (ox == 1) "[${metal.symbol}]O" else "O[${metal.symbol}]O"
+                    val hydroxide = runCatching { Molecule.fromSMILESlike(hydroxideSmiles) }.getOrNull()
+                    return LiveInorganicReaction(
+                        reactionClass = "basic_oxide_slaking",
+                        equation = "${molecule.formula()} + H2O -> ${hydroxide?.formula() ?: "${metal.symbol}(OH)$ox"}",
+                        products = listOfNotNull(hydroxide),
+                        releasedGases = emptyMap(),
+                        heatKilojoulesPerMole = 65.0,
+                        explosionPower = 0.0f,
+                        autoIgnitesGas = false,
+                    )
+                }
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * Evaluates metal + hydrohalic acid displacement (`M + n HX -> MX_n + (n/2) H2↑`) strictly
+     * from the electrochemical activity series [PeriodicLaw.estimatedReductionPotentialVolts].
+     * Noble metals (E° > 0, e.g. Cu, Ag, Au, Pt) do not displace H2.
+     */
+    @JvmStatic
+    fun reactMetalWithHydrohalicAcid(metal: Element, halogen: Element): LiveInorganicReaction? {
+        if (!PeriodicLaw.isMetal(metal)) return null
+        if (PeriodicLaw.family(halogen) != ElementFamily.HALOGEN) return null
+        val e0 = PeriodicLaw.estimatedReductionPotentialVolts(metal) ?: return null
+        if (e0 >= 0.0) return null // Noble metal below hydrogen in activity series
+
+        val ox = PeriodicLaw.primaryOxidationState(metal).coerceIn(1, 3)
+        val saltSmiles = buildHalideSmiles(metal.symbol, halogen.symbol, ox)
+        val salt = runCatching { Molecule.fromSMILESlike(saltSmiles) }.getOrNull() ?: return null
+        val h2 = Molecule.fromSMILESlike("[H][H]")
+        val eq = if (ox % 2 == 0) {
+            "${metal.symbol} + $ox H${halogen.symbol} -> ${salt.formula()} + ${ox / 2} H2"
+        } else {
+            "2 ${metal.symbol} + ${2 * ox} H${halogen.symbol} -> 2 ${salt.formula()} + $ox H2"
+        }
+        return LiveInorganicReaction(
+            reactionClass = "metal_acid_displacement",
+            equation = eq,
+            products = listOf(salt, h2),
+            releasedGases = mapOf(h2 to ox / 2.0),
+            heatKilojoulesPerMole = (-e0 * 95.0).coerceAtLeast(20.0),
+            explosionPower = if (e0 < -2.4) 1.5f else 0.0f,
+            autoIgnitesGas = e0 < -2.4,
+        )
+    }
+
+    /**
+     * Evaluates single-metal displacement from a halide salt (`M1 + M2X_m -> M1X_n + M2`) strictly
+     * from `E°(M1) < E°(M2)` (e.g. Fe displaces Cu from CuCl2; Cu does NOT displace Fe from FeCl2).
+     */
+    @JvmStatic
+    fun reactMetalDisplacement(freeMetal: Element, saltMetal: Element, halogen: Element): LiveInorganicReaction? {
+        if (!PeriodicLaw.isMetal(freeMetal) || !PeriodicLaw.isMetal(saltMetal)) return null
+        if (PeriodicLaw.family(halogen) != ElementFamily.HALOGEN) return null
+        if (freeMetal.atomicNumber == saltMetal.atomicNumber) return null
+        val eFree = PeriodicLaw.estimatedReductionPotentialVolts(freeMetal) ?: return null
+        val eSalt = PeriodicLaw.estimatedReductionPotentialVolts(saltMetal) ?: return null
+        if (eFree >= eSalt) return null // Free metal is less active than salt metal
+
+        val oxFree = PeriodicLaw.primaryOxidationState(freeMetal).coerceIn(1, 3)
+        val newSalt = runCatching { Molecule.fromSMILESlike(buildHalideSmiles(freeMetal.symbol, halogen.symbol, oxFree)) }.getOrNull()
+            ?: return null
+        val displacedMetal = Molecule.fromSMILESlike("[${saltMetal.symbol}]")
+        return LiveInorganicReaction(
+            reactionClass = "metal_salt_displacement",
+            equation = "${freeMetal.symbol} + ${saltMetal.symbol}${halogen.symbol}x -> ${newSalt.formula()} + ${saltMetal.symbol}",
+            products = listOf(newSalt, displacedMetal),
+            releasedGases = emptyMap(),
+            heatKilojoulesPerMole = ((eSalt - eFree) * 80.0).coerceAtLeast(10.0),
+            explosionPower = 0.0f,
+            autoIgnitesGas = false,
+        )
+    }
+
+    /**
+     * Evaluates halogen displacement (`X1_2 + 2 MX2 -> 2 MX1 + X2_2`) strictly from electronegativity:
+     * F2 > Cl2 > Br2 > I2 (Period 2 > 3 > 4 > 5 in Group 17).
+     */
+    @JvmStatic
+    fun reactHalogenDisplacement(freeHalogen: Element, saltHalogen: Element, metal: Element): LiveInorganicReaction? {
+        if (PeriodicLaw.family(freeHalogen) != ElementFamily.HALOGEN) return null
+        if (PeriodicLaw.family(saltHalogen) != ElementFamily.HALOGEN) return null
+        if (!PeriodicLaw.isMetal(metal)) return null
+        val enFree = freeHalogen.electronegativity ?: return null
+        val enSalt = saltHalogen.electronegativity ?: return null
+        if (enFree <= enSalt) return null
+
+        val ox = PeriodicLaw.primaryOxidationState(metal).coerceIn(1, 3)
+        val newSalt = runCatching { Molecule.fromSMILESlike(buildHalideSmiles(metal.symbol, freeHalogen.symbol, ox)) }.getOrNull()
+            ?: return null
+        val displacedHalogen = Molecule.fromSMILESlike(PeriodicLaw.elementalFormSmiles(saltHalogen))
+        return LiveInorganicReaction(
+            reactionClass = "halogen_displacement",
+            equation = "${freeHalogen.symbol}2 + ${metal.symbol}${saltHalogen.symbol}$ox -> ${newSalt.formula()} + ${saltHalogen.symbol}2",
+            products = listOf(newSalt, displacedHalogen),
+            releasedGases = if (PeriodicLaw.period(saltHalogen) <= 3) mapOf(displacedHalogen to 0.5) else emptyMap(),
+            heatKilojoulesPerMole = (enFree - enSalt) * 120.0,
+            explosionPower = 0.0f,
+            autoIgnitesGas = false,
+        )
+    }
+
+    private fun buildHalideSmiles(metalSym: String, halogenSym: String, oxidationState: Int): String = when (oxidationState) {
+        1 -> "[$metalSym]$halogenSym"
+        2 -> "$halogenSym[$metalSym]$halogenSym"
+        else -> "$halogenSym[$metalSym]($halogenSym)$halogenSym"
+    }
+
+    /** Returns all elements from H (1) through U (92) sorted by atomic number Z. */
+    @JvmStatic
+    @JvmOverloads
+    fun periodicTableElements(table: ElementTable = ElementTable.default()): List<Element> =
+        table.all().filter { it.atomicNumber in 1..92 }.sortedBy { it.atomicNumber }
+}
