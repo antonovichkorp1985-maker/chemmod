@@ -198,4 +198,92 @@ class FirstPrinciplesChemistryAndNuclearTest {
         assertNotNull(poly)
         assertEquals("(-C2F4-)n", poly.repeatUnitFormula)
     }
+
+    @Test
+    fun `lewis acid-base, HSAB, superacids and superbases derive from electronic structure`() {
+        val bf3 = Molecule.fromSMILESlike("FB(F)F")
+        val alcl3 = Molecule.fromSMILESlike("Cl[Al](Cl)Cl")
+        val sbf5 = Molecule.fromSMILESlike("F[Sb](F)(F)(F)F")
+        val nh3 = Molecule.fromSMILESlike("N")
+        val hf = Molecule.fromSMILESlike("F")
+        val hso3f = Molecule.fromSMILESlike("O=S(=O)(F)O")
+        val nah = Molecule.fromSMILESlike("[Na][H]")
+
+        val bf3Prof = LewisAndSuperacidEngine.classify(bf3)
+        val alcl3Prof = LewisAndSuperacidEngine.classify(alcl3)
+        val sbf5Prof = LewisAndSuperacidEngine.classify(sbf5)
+        val nh3Prof = LewisAndSuperacidEngine.classify(nh3)
+
+        assertEquals(LewisRole.LEWIS_ACID, bf3Prof.role)
+        assertEquals(LewisRole.LEWIS_ACID, alcl3Prof.role)
+        assertEquals(LewisRole.LEWIS_ACID, sbf5Prof.role)
+        assertEquals(SuperStrengthClass.SUPERACID, sbf5Prof.superStrength)
+        assertEquals(LewisRole.LEWIS_BASE, nh3Prof.role)
+        assertTrue(LewisAndSuperacidEngine.hsabAdductCompatibility(bf3Prof, nh3Prof) > 6.0)
+
+        // Brønsted superacid HSO3F (H0 < -12) and conjugate superacid HF + SbF5 (fluoroantimonic acid)
+        assertEquals(SuperStrengthClass.SUPERACID, LewisAndSuperacidEngine.classify(hso3f).superStrength)
+        val fluoroantimonic = LewisAndSuperacidEngine.evaluateBronstedLewisSuperacid(hf, sbf5)
+        assertTrue(fluoroantimonic.isSuperacid, "HF + SbF5 must form a conjugate superacid")
+        assertTrue(fluoroantimonic.estimatedHammettH0 < -20.0, "Expected H0 < -20, got ${fluoroantimonic.estimatedHammettH0}")
+
+        // Superbase: NaH
+        assertEquals(SuperStrengthClass.SUPERBASE, LewisAndSuperacidEngine.classify(nah).superStrength)
+    }
+
+    @Test
+    fun `radical vs ionic cleavage, reversibility solver and catalysis with poisoning follow physical laws`() {
+        val cl2 = Molecule.fromSMILESlike("ClCl")
+        val nacl = Molecule.fromSMILESlike("[Na]Cl")
+        val pt = Molecule.fromSMILESlike("[Pt]")
+        val h2s = Molecule.fromSMILESlike("S")
+
+        // Cl-Cl under UV -> homolytic radical; Na-Cl -> heterolytic ionic
+        val cl2Path = ReactionMechanismAndCatalysisEngine.classifyBondCleavage(cl2, hasUvLight = true)
+        assertEquals(ReactionPathwayType.RADICAL_HOMOLYTIC, cl2Path.pathway)
+        assertTrue(cl2Path.canInitiateRadicalChain)
+
+        val naclPath = ReactionMechanismAndCatalysisEngine.classifyBondCleavage(nacl, solventDielectricConstant = 78.4)
+        assertEquals(ReactionPathwayType.IONIC_HETEROLYTIC, naclPath.pathway)
+
+        // Catalysis: Pt accelerates reaction exponentially without shifting equilibrium; H2S poisons Pt
+        val cleanPt = ReactionMechanismAndCatalysisEngine.evaluateCatalysis(pt, uncatalyzedEaKjPerMol = 100.0, temperatureKelvin = 400.0)
+        assertEquals(CatalystType.HETEROGENEOUS_D_METAL, cleanPt.catalystType)
+        assertFalse(cleanPt.shiftsEquilibrium)
+        assertTrue(cleanPt.rateAccelerationFactor > 1.0e4, "Expected huge Arrhenius speedup, got ${cleanPt.rateAccelerationFactor}")
+
+        val poisonedPt = ReactionMechanismAndCatalysisEngine.evaluateCatalysis(
+            pt, uncatalyzedEaKjPerMol = 100.0, temperatureKelvin = 400.0, presentPoisons = listOf(h2s)
+        )
+        assertTrue(poisonedPt.activeSurfaceFraction < 0.3)
+        assertTrue(poisonedPt.rateAccelerationFactor < cleanPt.rateAccelerationFactor * 0.01)
+
+        // Reversible reaction equilibrium solver: esterification K_eq = 4.0, [A]0 = [B]0 = 1.0 M => x/(1-x) = 2 => x = 2/3
+        val eq = ThermodynamicEquilibriumEngine.solveReversibleEquilibrium(keq = 4.0, initialA = 1.0, initialB = 1.0)
+        assertEquals(+1, eq.netDirection)
+        assertTrue(eq.equilibriumConversionFraction in 0.66..0.675, "Expected α_eq = 2/3, got ${eq.equilibriumConversionFraction}")
+        assertTrue(kotlin.math.abs((eq.finalC * eq.finalD) / (eq.finalA * eq.finalB) - 4.0) < 1.0e-6)
+
+        // Reversibility explanation: moderate ΔG° is reversible, phase escape makes it irreversible
+        val esterThermo = ThermodynamicEquilibriumEngine.ThermodynamicAssessment(
+            enthalpyChangeKjPerMol = -4.0,
+            entropyChangeKjPerMolK = 0.0,
+            gibbsFreeEnergyKjPerMol = -3.4,
+            equilibriumConstantKeq = 4.0,
+            isSpontaneousForward = true,
+            isExothermic = true,
+        )
+        assertEquals(
+            ThermodynamicEquilibriumEngine.ReversibilityClass.REVERSIBLE_EQUILIBRIUM,
+            ThermodynamicEquilibriumEngine.classifyReversibility(esterThermo, productEscapesPhase = false).reversibility,
+        )
+        assertEquals(
+            ThermodynamicEquilibriumEngine.ReversibilityClass.IRREVERSIBLE_PHASE_DRIVEN,
+            ThermodynamicEquilibriumEngine.classifyReversibility(esterThermo, productEscapesPhase = true).reversibility,
+        )
+
+        // Distinct spectral flame colors for Na (yellow) vs K (lilac) vs Li (crimson) vs Cs (sky-blue)
+        assertTrue(PeriodicLaw.flameEmissionRgb(11) != PeriodicLaw.flameEmissionRgb(19))
+        assertTrue(PeriodicLaw.flameEmissionRgb(3) != PeriodicLaw.flameEmissionRgb(55))
+    }
 }

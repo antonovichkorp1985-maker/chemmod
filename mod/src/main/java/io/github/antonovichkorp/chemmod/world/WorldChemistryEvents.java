@@ -10,9 +10,13 @@ import io.github.antonovichkorp.chemmod.core.gas.GasExplosionEngine;
 import io.github.antonovichkorp.chemmod.core.gas.GasMolecularAmount;
 import io.github.antonovichkorp.chemmod.core.periodic.LiveInorganicReaction;
 import io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine;
+import io.github.antonovichkorp.chemmod.core.periodic.PeriodicLaw;
 import io.github.antonovichkorp.chemmod.gas.ChemAttachments;
 import io.github.antonovichkorp.chemmod.gas.WorldGasField;
+import io.github.antonovichkorp.chemmod.network.ChemicalReactionEffectPayload;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -27,6 +31,8 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import org.joml.Vector3f;
 
 import java.util.List;
 import java.util.Map;
@@ -92,20 +98,32 @@ public final class WorldChemistryEvents {
             gas.releaseMolecules(pos, outcome.getReleasedGases());
         }
 
-        level.sendParticles(ParticleTypes.CLOUD, x, y + 0.3, z, 18, 0.35, 0.25, 0.35, 0.06);
-        level.sendParticles(ParticleTypes.BUBBLE_POP, x, y + 0.2, z, 14, 0.3, 0.1, 0.3, 0.05);
-        if (outcome.getAutoIgnitesGas()) {
-            level.sendParticles(ParticleTypes.FLAME, x, y + 0.4, z, 20, 0.3, 0.3, 0.3, 0.08);
-        }
-        level.playSound(null, x, y, z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 1.2F, 1.3F);
+        int spectralRgb = PeriodicLaw.flameEmissionRgb(outcome.getPrimaryElementZ());
+        ChemicalReactionEffectPayload.EffectKind effectKind = switch (outcome.getReactionClass()) {
+            case "fluorine_water_oxidation" -> ChemicalReactionEffectPayload.EffectKind.HALOGEN_CORROSIVE_FLAME;
+            case "basic_oxide_slaking" -> ChemicalReactionEffectPayload.EffectKind.THERMAL_EFFERVESCENCE;
+            default -> ChemicalReactionEffectPayload.EffectKind.ALKALI_WATER_SPLASH;
+        };
+        int secondaryRgb = effectKind == ChemicalReactionEffectPayload.EffectKind.HALOGEN_CORROSIVE_FLAME
+            ? 0xA3E635
+            : 0xF1F5F9;
+        float visualIntensity = Math.max(0.8F, outcome.getExplosionPower() > 0.0F ? outcome.getExplosionPower() : 1.0F);
+        PacketDistributor.sendToPlayersNear(
+            level, null, x, y, z, 64.0,
+            new ChemicalReactionEffectPayload(effectKind, x, y + 0.15, z, visualIntensity, spectralRgb, secondaryRgb)
+        );
 
         if (outcome.getExplosionPower() > 0.0F) {
+            DustParticleOptions spectralBurst = new DustParticleOptions(rgbVec(spectralRgb), 1.5F);
             level.explode(
-                null,
+                null, null, null,
                 x, y + 0.2, z,
                 outcome.getExplosionPower(),
                 outcome.getAutoIgnitesGas(),
-                Level.ExplosionInteraction.TNT
+                Level.ExplosionInteraction.TNT,
+                spectralBurst,
+                spectralBurst,
+                Holder.direct(SoundEvents.FIREWORK_ROCKET_BLAST)
             );
         }
 
@@ -174,15 +192,38 @@ public final class WorldChemistryEvents {
         double cx = pos.getX() + 0.5;
         double cy = pos.getY() + 0.5;
         double cz = pos.getZ() + 0.5;
-        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, cx, cy, cz, 1, 0.0, 0.0, 0.0, 0.0);
+        float power = Math.max(1.8F, plan.getExplosionPower());
+        // Distinct blue-white shockwave detonation for H2/O2 (or orange-blue for hydrocarbons)
+        boolean isHydrogen = plan.getFuelMolecule().formula().equals("H2");
+        int primaryRgb = isHydrogen ? 0xE0F7FF : 0xFDBA74;
+        int secondaryRgb = isHydrogen ? 0x38BDF8 : 0xEA580C;
+        PacketDistributor.sendToPlayersNear(
+            level, null, cx, cy, cz, 64.0,
+            new ChemicalReactionEffectPayload(
+                ChemicalReactionEffectPayload.EffectKind.GAS_DETONATION,
+                cx, cy, cz, power, primaryRgb, secondaryRgb
+            )
+        );
+        DustParticleOptions shockwaveParticle = new DustParticleOptions(rgbVec(secondaryRgb), 1.6F);
         level.explode(
-            null,
+            null, null, null,
             cx, cy, cz,
-            Math.max(1.8F, plan.getExplosionPower()),
+            power,
             true,
-            Level.ExplosionInteraction.TNT
+            Level.ExplosionInteraction.TNT,
+            shockwaveParticle,
+            ParticleTypes.FLASH,
+            Holder.direct(SoundEvents.FIREWORK_ROCKET_LARGE_BLAST)
         );
         return true;
+    }
+
+    private static Vector3f rgbVec(int rgb) {
+        return new Vector3f(
+            ((rgb >> 16) & 0xFF) / 255.0F,
+            ((rgb >> 8) & 0xFF) / 255.0F,
+            (rgb & 0xFF) / 255.0F
+        );
     }
 
     private static BlockPos findIgnitionSourceInCell(ServerLevel level, BlockPos cellOrigin) {

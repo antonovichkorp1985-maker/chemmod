@@ -208,7 +208,6 @@ public final class ChemItems {
                 output.accept(new ItemStack(ORE_WASHER.get()));
                 output.accept(new ItemStack(ORE_SEPARATOR.get()));
                 output.accept(new ItemStack(REFRACTORY_FURNACE.get()));
-                output.accept(new ItemStack(CHEMICAL_REACTOR.get()));
                 output.accept(new ItemStack(TEST_TUBE_RACK.get()));
                 output.accept(new ItemStack(LABORATORY_TRAY.get()));
                 output.accept(new ItemStack(INGOT_MOLD.get()));

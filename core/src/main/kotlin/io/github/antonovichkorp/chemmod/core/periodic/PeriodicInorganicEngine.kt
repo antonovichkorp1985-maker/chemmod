@@ -16,6 +16,8 @@ data class LiveInorganicReaction(
     val explosionPower: Float,
     /** True when exothermic heat auto-ignites evolved H2 in air (Na, K, Rb, Cs). */
     val autoIgnitesGas: Boolean,
+    /** Dominant reacting element atomic number Z (drives spectral flame color in world effects). */
+    val primaryElementZ: Int = 11,
 )
 
 /**
@@ -64,6 +66,7 @@ object PeriodicInorganicEngine {
                     heatKilojoulesPerMole = heatKj,
                     explosionPower = blast,
                     autoIgnitesGas = p >= 3,
+                    primaryElementZ = el.atomicNumber,
                 )
             }
 
@@ -81,6 +84,7 @@ object PeriodicInorganicEngine {
                     heatKilojoulesPerMole = heatKj,
                     explosionPower = blast,
                     autoIgnitesGas = p >= 6,
+                    primaryElementZ = el.atomicNumber,
                 )
             }
 
@@ -96,6 +100,7 @@ object PeriodicInorganicEngine {
                     heatKilojoulesPerMole = 300.0,
                     explosionPower = 2.0f,
                     autoIgnitesGas = true,
+                    primaryElementZ = el.atomicNumber,
                 )
             }
         }
@@ -117,6 +122,7 @@ object PeriodicInorganicEngine {
                         heatKilojoulesPerMole = 65.0,
                         explosionPower = 0.0f,
                         autoIgnitesGas = false,
+                        primaryElementZ = metal.atomicNumber,
                     )
                 }
             }

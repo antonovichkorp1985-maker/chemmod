@@ -544,5 +544,9 @@
   "tooltip.chemmod.acid_base.weak_base": "Weak base (%s)",
   "tooltip.chemmod.acid_base.amphoteric": "Amphoteric (%s)",
   "tooltip.chemmod.periodic_info": "Z=%s | Period %s | Group %s | %s-block",
-  "tooltip.chemmod.nuclear.island_of_stability": "Superheavy: Island of Stability region (Z=%s, N=%s)"
+  "tooltip.chemmod.nuclear.island_of_stability": "Superheavy: Island of Stability region (Z=%s, N=%s)",
+  "tooltip.chemmod.lewis.superacid": "SUPERACID (%s)",
+  "tooltip.chemmod.lewis.superbase": "SUPERBASE",
+  "tooltip.chemmod.lewis.acid": "Lewis acid (HSAB: %s)",
+  "tooltip.chemmod.lewis.base": "Lewis base (HSAB: %s)"
 }

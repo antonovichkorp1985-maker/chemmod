@@ -544,5 +544,9 @@
   "tooltip.chemmod.acid_base.weak_base": "Слабое основание (%s)",
   "tooltip.chemmod.acid_base.amphoteric": "Амфотерное соединение (%s)",
   "tooltip.chemmod.periodic_info": "Z=%s | Период %s | Группа %s | %s-блок",
-  "tooltip.chemmod.nuclear.island_of_stability": "Сверхтяжёлый: область острова стабильности (Z=%s, N=%s)"
+  "tooltip.chemmod.nuclear.island_of_stability": "Сверхтяжёлый: область острова стабильности (Z=%s, N=%s)",
+  "tooltip.chemmod.lewis.superacid": "СУПЕРКИСЛОТА (%s)",
+  "tooltip.chemmod.lewis.superbase": "СУПЕРОСНОВАНИЕ",
+  "tooltip.chemmod.lewis.acid": "Кислота Льюиса (ЖМКО: %s)",
+  "tooltip.chemmod.lewis.base": "Основание Льюиса (ЖМКО: %s)"
 }

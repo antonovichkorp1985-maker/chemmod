@@ -227,4 +227,30 @@ object PeriodicLaw {
             else -> "$sym-$sym"
         }
     }
+
+    /**
+     * Dominant visible atomic flame-emission color (0xRRGGBB) for live optical reaction effects
+     * (e.g. Na 589 nm golden-yellow, K lilac, Li crimson, Cs sky-blue, Ba green, Cu emerald).
+     */
+    @JvmStatic
+    fun flameEmissionRgb(z: Int): Int = when (z) {
+        3 -> 0xDC143C   // Li: crimson red (670.8 nm)
+        5 -> 0x4ADE80   // B: bright green
+        11 -> 0xFFB300  // Na: golden yellow D-line (589 nm)
+        12 -> 0xF8FAFC  // Mg: blinding white
+        19 -> 0xC084FC  // K: lilac-violet (766/404 nm)
+        20 -> 0xEA580C  // Ca: brick orange-red
+        29 -> 0x10B981  // Cu: emerald green
+        37 -> 0xE11D48  // Rb: ruby red
+        38 -> 0xEF4444  // Sr: carmine red
+        55 -> 0x38BDF8  // Cs: sky blue (455 nm)
+        56 -> 0x84CC16  // Ba: apple green (524 nm)
+        9 -> 0xBEF264   // F: pale yellow-green corrosive flame
+        else -> when (familyOf(z)) {
+            ElementFamily.ALKALI_METAL -> 0xF59E0B
+            ElementFamily.ALKALINE_EARTH_METAL -> 0xFB923C
+            ElementFamily.HALOGEN -> 0xA3E635
+            else -> 0xE0F2FE
+        }
+    }
 }

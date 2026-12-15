@@ -5,6 +5,8 @@ import io.github.antonovichkorp.chemmod.core.model.BondOrder
 import io.github.antonovichkorp.chemmod.core.model.Element
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.min
+import kotlin.math.sqrt
 
 /**
  * First-principles Chemical Thermodynamics & Equilibrium engine (ZERO substance tables).
@@ -94,6 +96,135 @@ object ThermodynamicEquilibriumEngine {
             equilibriumConstantKeq = keq,
             isSpontaneousForward = deltaG < 0.0,
             isExothermic = deltaH < 0.0,
+        )
+    }
+
+    enum class ReversibilityClass {
+        /** |ΔG°| <= 50 kJ/mol in a closed system: both forward & reverse rates are significant. */
+        REVERSIBLE_EQUILIBRIUM,
+        /** ΔG° < -50 kJ/mol (K_eq >> 10^8): thermodynamically driven to completion. */
+        IRREVERSIBLE_THERMODYNAMIC,
+        /** Open-system gas escape or insoluble precipitate removes product, pulling reaction to completion. */
+        IRREVERSIBLE_PHASE_DRIVEN,
+        /** ΔG° > +50 kJ/mol (K_eq << 10^-8): reverse dominates unless external work/energy is supplied. */
+        NON_SPONTANEOUS_REVERSE_DOMINANT,
+    }
+
+    data class ReversibilityExplanation(
+        val reversibility: ReversibilityClass,
+        val deltaGKjPerMol: Double,
+        val keq: Double,
+        val reason: String,
+    )
+
+    data class EquilibriumConversionResult(
+        val equilibriumConstantKeq: Double,
+        val initialQuotientQ: Double,
+        /** Net reaction extent ξ_eq (mol/L): positive = net forward, negative = net reverse. */
+        val equilibriumExtentXi: Double,
+        /** Fractional conversion of the limiting reactant α_eq in [0.0, 1.0]. */
+        val equilibriumConversionFraction: Double,
+        /** +1 if Q < K_eq (proceeds forward), -1 if Q > K_eq (proceeds reverse), 0 at equilibrium. */
+        val netDirection: Int,
+        val finalA: Double,
+        val finalB: Double,
+        val finalC: Double,
+        val finalD: Double,
+    )
+
+    /**
+     * Explains WHY a reaction is reversible or practically irreversible from ΔG°(T), K_eq,
+     * and whether a product leaves the reaction phase (gas venting in open vessel or precipitate).
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun classifyReversibility(
+        assessment: ThermodynamicAssessment,
+        productEscapesPhase: Boolean = false,
+    ): ReversibilityExplanation {
+        val dg = assessment.gibbsFreeEnergyKjPerMol
+        val keq = assessment.equilibriumConstantKeq
+        return when {
+            productEscapesPhase && dg < 15.0 -> ReversibilityExplanation(
+                reversibility = ReversibilityClass.IRREVERSIBLE_PHASE_DRIVEN,
+                deltaGKjPerMol = dg,
+                keq = keq,
+                reason = "Product leaves the reaction phase (gas escape or insoluble precipitate), preventing the reverse reaction via Le Chatelier's principle",
+            )
+            dg < -50.0 -> ReversibilityExplanation(
+                reversibility = ReversibilityClass.IRREVERSIBLE_THERMODYNAMIC,
+                deltaGKjPerMol = dg,
+                keq = keq,
+                reason = "Strongly exergonic (ΔG° = %.1f kJ/mol, K_eq = %.2e): reverse barrier is too high, goes to completion".format(dg, keq),
+            )
+            dg > 50.0 -> ReversibilityExplanation(
+                reversibility = ReversibilityClass.NON_SPONTANEOUS_REVERSE_DOMINANT,
+                deltaGKjPerMol = dg,
+                keq = keq,
+                reason = "Strongly endergonic (ΔG° = +%.1f kJ/mol, K_eq = %.2e): reverse reaction dominates unless external work/energy is supplied".format(dg, keq),
+            )
+            else -> ReversibilityExplanation(
+                reversibility = ReversibilityClass.REVERSIBLE_EQUILIBRIUM,
+                deltaGKjPerMol = dg,
+                keq = keq,
+                reason = "Moderate ΔG° (%.1f kJ/mol, K_eq = %.3g) in a closed phase: both forward and reverse reactions occur at comparable rates until Q = K_eq".format(dg, keq),
+            )
+        }
+    }
+
+    /**
+     * Analytically solves the reversible equilibrium extent ξ_eq and conversion coefficient α_eq
+     * for `A + B <-> C + D` with equilibrium constant [keq] = ([C][D]) / ([A][B]).
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun solveReversibleEquilibrium(
+        keq: Double,
+        initialA: Double,
+        initialB: Double,
+        initialC: Double = 0.0,
+        initialD: Double = 0.0,
+    ): EquilibriumConversionResult {
+        require(keq > 0.0 && keq.isFinite()) { "K_eq must be finite and positive" }
+        require(initialA >= 0.0 && initialB >= 0.0 && initialC >= 0.0 && initialD >= 0.0) { "Concentrations must be non-negative" }
+
+        val q0 = if (initialA * initialB > 1.0e-18) (initialC * initialD) / (initialA * initialB) else Double.POSITIVE_INFINITY
+        val dir = when {
+            abs(q0 - keq) <= 1.0e-9 * maxOf(1.0, keq) -> 0
+            q0 < keq -> +1
+            else -> -1
+        }
+
+        // Solve (C0 + x)(D0 + x) = K * (A0 - x)(B0 - x)
+        // => (1 - K) x^2 + (C0 + D0 + K(A0 + B0)) x + (C0*D0 - K*A0*B0) = 0
+        val qa = 1.0 - keq
+        val qb = initialC + initialD + keq * (initialA + initialB)
+        val qc = initialC * initialD - keq * initialA * initialB
+
+        val xiMin = -min(initialC, initialD)
+        val xiMax = min(initialA, initialB)
+        val xi = if (abs(qa) < 1.0e-12) {
+            if (abs(qb) < 1.0e-12) 0.0 else (-qc / qb).coerceIn(xiMin, xiMax)
+        } else {
+            val disc = (qb * qb - 4.0 * qa * qc).coerceAtLeast(0.0)
+            val root1 = (-qb + sqrt(disc)) / (2.0 * qa)
+            val root2 = (-qb - sqrt(disc)) / (2.0 * qa)
+            val inRange = listOf(root1, root2).filter { it >= xiMin - 1.0e-9 && it <= xiMax + 1.0e-9 }
+            (inRange.firstOrNull() ?: root1).coerceIn(xiMin, xiMax)
+        }
+
+        val limiting = min(initialA, initialB)
+        val alpha = if (limiting > 1.0e-12) (xi / limiting).coerceIn(0.0, 1.0) else 0.0
+        return EquilibriumConversionResult(
+            equilibriumConstantKeq = keq,
+            initialQuotientQ = q0,
+            equilibriumExtentXi = xi,
+            equilibriumConversionFraction = alpha,
+            netDirection = dir,
+            finalA = (initialA - xi).coerceAtLeast(0.0),
+            finalB = (initialB - xi).coerceAtLeast(0.0),
+            finalC = (initialC + xi).coerceAtLeast(0.0),
+            finalD = (initialD + xi).coerceAtLeast(0.0),
         )
     }
 

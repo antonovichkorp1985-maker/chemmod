@@ -6,7 +6,11 @@ import io.github.antonovichkorp.chemmod.core.Molecule;
 import io.github.antonovichkorp.chemmod.core.chemistry.AcidBaseCharacter;
 import io.github.antonovichkorp.chemmod.core.chemistry.AcidBaseEngine;
 import io.github.antonovichkorp.chemmod.core.chemistry.AcidBaseProfile;
+import io.github.antonovichkorp.chemmod.core.chemistry.LewisAndSuperacidEngine;
+import io.github.antonovichkorp.chemmod.core.chemistry.LewisProfile;
+import io.github.antonovichkorp.chemmod.core.chemistry.LewisRole;
 import io.github.antonovichkorp.chemmod.core.chemistry.ReferenceMoleculeCatalog;
+import io.github.antonovichkorp.chemmod.core.chemistry.SuperStrengthClass;
 import io.github.antonovichkorp.chemmod.core.gas.Atmosphere;
 import io.github.antonovichkorp.chemmod.core.model.Element;
 import io.github.antonovichkorp.chemmod.core.periodic.LiveInorganicReaction;
@@ -372,6 +376,26 @@ public final class SubstanceVialItem extends Item {
                     "tooltip.chemmod.acid_base." + ab.getCharacter().name().toLowerCase(Locale.ROOT),
                     metric
                 ).withStyle(abColor));
+            }
+            LewisProfile lewis = LewisAndSuperacidEngine.classify(molecule);
+            if (lewis.getSuperStrength() == SuperStrengthClass.SUPERACID) {
+                tooltip.add(Component.translatable(
+                    "tooltip.chemmod.lewis.superacid",
+                    lewis.getHammettH0() != null ? String.format(Locale.ROOT, "H0 %.1f", lewis.getHammettH0()) : "H0 < -12"
+                ).withStyle(ChatFormatting.DARK_RED, ChatFormatting.BOLD));
+            } else if (lewis.getSuperStrength() == SuperStrengthClass.SUPERBASE) {
+                tooltip.add(Component.translatable("tooltip.chemmod.lewis.superbase")
+                    .withStyle(ChatFormatting.DARK_BLUE, ChatFormatting.BOLD));
+            } else if (lewis.getRole() == LewisRole.LEWIS_ACID && ab.getCharacter() == AcidBaseCharacter.NEUTRAL) {
+                tooltip.add(Component.translatable(
+                    "tooltip.chemmod.lewis.acid",
+                    lewis.getHardness().name().toLowerCase(Locale.ROOT)
+                ).withStyle(ChatFormatting.GOLD));
+            } else if (lewis.getRole() == LewisRole.LEWIS_BASE && ab.getCharacter() == AcidBaseCharacter.NEUTRAL) {
+                tooltip.add(Component.translatable(
+                    "tooltip.chemmod.lewis.base",
+                    lewis.getHardness().name().toLowerCase(Locale.ROOT)
+                ).withStyle(ChatFormatting.DARK_AQUA));
             }
             var distinctElements = molecule.getGraph().getAtoms().stream()
                 .map(a -> a.getElement())

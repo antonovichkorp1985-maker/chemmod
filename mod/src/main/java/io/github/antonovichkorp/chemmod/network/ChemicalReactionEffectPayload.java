@@ -1,0 +1,218 @@
+package io.github.antonovichkorp.chemmod.network;
+
+import io.github.antonovichkorp.chemmod.ChemMod;
+import net.minecraft.core.particles.DustColorTransitionOptions;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import org.joml.Vector3f;
+
+/**
+ * Server-to-client custom optical & acoustic chemical reaction effect packet.
+ *
+ * Replaces generic Minecraft TNT smoke with distinct, physically motivated visual signatures:
+ *  - GAS_DETONATION (H2 + O2): expanding blue-white plasma shockwave sphere + flash + rising steam plume.
+ *  - ALKALI_WATER_SPLASH (Li/Na/K/Rb/Cs/Ca/Ba + H2O): spectral flame-test spark fountain
+ *    (Na golden-yellow, K lilac, Li crimson, Cs sky-blue, Ba green) + low hugging alkali mist + water splash.
+ *  - HALOGEN_CORROSIVE_FLAME (F2 + H2O): pale yellow-green corrosive flame + spreading choking HF haze.
+ *  - THERMAL_EFFERVESCENCE (CaO slaking / acid dissolution): dense effervescent bubbles + gentle steam.
+ */
+public record ChemicalReactionEffectPayload(
+    EffectKind kind,
+    double x,
+    double y,
+    double z,
+    float intensity,
+    int primaryRgb,
+    int secondaryRgb
+) implements CustomPacketPayload {
+
+    public enum EffectKind {
+        GAS_DETONATION,
+        ALKALI_WATER_SPLASH,
+        HALOGEN_CORROSIVE_FLAME,
+        THERMAL_EFFERVESCENCE
+    }
+
+    public static final Type<ChemicalReactionEffectPayload> TYPE = new Type<>(
+        ResourceLocation.fromNamespaceAndPath(ChemMod.MOD_ID, "chemical_reaction_effect")
+    );
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, ChemicalReactionEffectPayload> STREAM_CODEC = StreamCodec.of(
+        (buf, payload) -> {
+            buf.writeEnum(payload.kind());
+            buf.writeDouble(payload.x());
+            buf.writeDouble(payload.y());
+            buf.writeDouble(payload.z());
+            buf.writeFloat(payload.intensity());
+            buf.writeInt(payload.primaryRgb());
+            buf.writeInt(payload.secondaryRgb());
+        },
+        buf -> new ChemicalReactionEffectPayload(
+            buf.readEnum(EffectKind.class),
+            buf.readDouble(),
+            buf.readDouble(),
+            buf.readDouble(),
+            buf.readFloat(),
+            buf.readInt(),
+            buf.readInt()
+        )
+    );
+
+    @Override
+    public Type<ChemicalReactionEffectPayload> type() {
+        return TYPE;
+    }
+
+    public static void handle(ChemicalReactionEffectPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            Level level = context.player().level();
+            if (!level.isClientSide) return;
+            spawnClientEffect(level, payload);
+        });
+    }
+
+    private static Vector3f rgbVec(int rgb) {
+        float r = ((rgb >> 16) & 0xFF) / 255.0F;
+        float g = ((rgb >> 8) & 0xFF) / 255.0F;
+        float b = (rgb & 0xFF) / 255.0F;
+        return new Vector3f(r, g, b);
+    }
+
+    private static void spawnClientEffect(Level level, ChemicalReactionEffectPayload p) {
+        RandomSource rng = level.random;
+        float scale = Math.max(0.5F, Math.min(3.5F, p.intensity()));
+        DustColorTransitionOptions spectralFlame = new DustColorTransitionOptions(
+            rgbVec(p.primaryRgb()),
+            rgbVec(p.secondaryRgb()),
+            1.4F * Math.min(1.8F, scale)
+        );
+        DustParticleOptions mist = new DustParticleOptions(rgbVec(p.secondaryRgb()), 1.6F);
+
+        switch (p.kind()) {
+            case GAS_DETONATION -> {
+                // 1. Blinding central flash (no grey TNT cube!)
+                level.addAlwaysVisibleParticle(ParticleTypes.FLASH, true, p.x(), p.y(), p.z(), 0.0, 0.0, 0.0);
+
+                // 2. Expanding spherical shockwave shell of blue-white plasma
+                int ringPoints = (int) (48 * scale);
+                for (int i = 0; i < ringPoints; i++) {
+                    double theta = rng.nextDouble() * Math.PI * 2.0;
+                    double phi = Math.acos(2.0 * rng.nextDouble() - 1.0);
+                    double dx = Math.sin(phi) * Math.cos(theta);
+                    double dy = Math.cos(phi);
+                    double dz = Math.sin(phi) * Math.sin(theta);
+                    double speed = (0.35 + rng.nextDouble() * 0.45) * scale;
+                    level.addAlwaysVisibleParticle(
+                        spectralFlame, true,
+                        p.x() + dx * 0.25, p.y() + dy * 0.25, p.z() + dz * 0.25,
+                        dx * speed, dy * speed, dz * speed
+                    );
+                }
+
+                // 3. Rising hot white H2O steam column
+                int steamCount = (int) (26 * scale);
+                for (int i = 0; i < steamCount; i++) {
+                    double ox = (rng.nextDouble() - 0.5) * 1.2 * scale;
+                    double oz = (rng.nextDouble() - 0.5) * 1.2 * scale;
+                    level.addParticle(
+                        ParticleTypes.CLOUD,
+                        p.x() + ox, p.y() + rng.nextDouble() * 0.6, p.z() + oz,
+                        ox * 0.05, 0.14 + rng.nextDouble() * 0.18, oz * 0.05
+                    );
+                }
+
+                // Sharp supersonic detonation crack + shock thump
+                level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.BLOCKS, 1.4F, 1.65F, false);
+                level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, SoundSource.BLOCKS, 1.8F, 0.65F, false);
+            }
+
+            case ALKALI_WATER_SPLASH -> {
+                // 1. Fountain of element-specific spectral flame sparks (Na=yellow, K=lilac, Li=crimson, Cs=blue)
+                int sparks = (int) (40 * scale);
+                for (int i = 0; i < sparks; i++) {
+                    double angle = rng.nextDouble() * Math.PI * 2.0;
+                    double radial = (0.12 + rng.nextDouble() * 0.32) * scale;
+                    double vy = 0.22 + rng.nextDouble() * 0.42 * scale;
+                    level.addAlwaysVisibleParticle(
+                        spectralFlame, true,
+                        p.x() + Math.cos(angle) * 0.15,
+                        p.y() + 0.15,
+                        p.z() + Math.sin(angle) * 0.15,
+                        Math.cos(angle) * radial, vy, Math.sin(angle) * radial
+                    );
+                }
+
+                // 2. Low hugging horizontal alkaline mist ring across the water surface
+                int mistRing = 32;
+                for (int i = 0; i < mistRing; i++) {
+                    double angle = (Math.PI * 2.0 * i) / mistRing;
+                    double r = 0.35 + rng.nextDouble() * 0.85 * scale;
+                    level.addParticle(
+                        ParticleTypes.CAMPFIRE_COSY_SMOKE,
+                        p.x() + Math.cos(angle) * r,
+                        p.y() + 0.08,
+                        p.z() + Math.sin(angle) * r,
+                        Math.cos(angle) * 0.04, 0.05 + rng.nextDouble() * 0.05, Math.sin(angle) * 0.04
+                    );
+                }
+
+                // 3. Violent water splash & fizzing H2 bubbles
+                for (int i = 0; i < 24; i++) {
+                    double ox = (rng.nextDouble() - 0.5) * 1.1;
+                    double oz = (rng.nextDouble() - 0.5) * 1.1;
+                    level.addParticle(ParticleTypes.SPLASH, p.x() + ox, p.y() + 0.2, p.z() + oz, ox * 0.2, 0.35, oz * 0.2);
+                    level.addParticle(ParticleTypes.BUBBLE_POP, p.x() + ox * 0.6, p.y() + 0.05, p.z() + oz * 0.6, 0.0, 0.08, 0.0);
+                }
+
+                // Intense chemical hiss + surface pop
+                level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 1.3F, 1.45F, false);
+                if (p.intensity() >= 1.2F) {
+                    level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.BLOCKS, 1.2F, 1.25F, false);
+                }
+            }
+
+            case HALOGEN_CORROSIVE_FLAME -> {
+                // Swirling pale yellow-green corrosive flame & spreading choking HF vapor
+                for (int i = 0; i < 44; i++) {
+                    double angle = rng.nextDouble() * Math.PI * 2.0;
+                    double r = rng.nextDouble() * 1.4 * scale;
+                    level.addAlwaysVisibleParticle(
+                        spectralFlame, true,
+                        p.x() + Math.cos(angle) * r * 0.3,
+                        p.y() + 0.1 + rng.nextDouble() * 0.4,
+                        p.z() + Math.sin(angle) * r * 0.3,
+                        Math.cos(angle) * 0.18, 0.08 + rng.nextDouble() * 0.16, Math.sin(angle) * 0.18
+                    );
+                    level.addParticle(
+                        mist,
+                        p.x() + Math.cos(angle) * r,
+                        p.y() + 0.2 + rng.nextDouble() * 0.6,
+                        p.z() + Math.sin(angle) * r,
+                        Math.cos(angle) * 0.03, 0.02, Math.sin(angle) * 0.03
+                    );
+                }
+                level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.BLAZE_SHOOT, SoundSource.BLOCKS, 1.1F, 1.5F, false);
+                level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 1.2F, 0.85F, false);
+            }
+
+            case THERMAL_EFFERVESCENCE -> {
+                for (int i = 0; i < 24; i++) {
+                    double ox = (rng.nextDouble() - 0.5) * 0.7;
+                    double oz = (rng.nextDouble() - 0.5) * 0.7;
+                    level.addParticle(ParticleTypes.BUBBLE_POP, p.x() + ox, p.y() + 0.1, p.z() + oz, 0.0, 0.08, 0.0);
+                    level.addParticle(ParticleTypes.CLOUD, p.x() + ox, p.y() + 0.2, p.z() + oz, 0.0, 0.07, 0.0);
+                }
+                level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.8F, 1.6F, false);
+            }
+        }
+    }
+}

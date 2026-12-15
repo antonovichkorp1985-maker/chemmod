@@ -9,6 +9,7 @@ import io.github.antonovichkorp.chemmod.content.ChemMenus;
 import io.github.antonovichkorp.chemmod.gas.ChemAttachments;
 import io.github.antonovichkorp.chemmod.gas.GasExposureConfig;
 import io.github.antonovichkorp.chemmod.integration.create.CreateIntegration;
+import io.github.antonovichkorp.chemmod.network.ChemicalReactionEffectPayload;
 import io.github.antonovichkorp.chemmod.network.ReactorDiscoveryPayload;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -46,7 +47,10 @@ public final class ChemMod {
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playToClient(ReactorDiscoveryPayload.TYPE,
+        var registrar = event.registrar("1");
+        registrar.playToClient(ReactorDiscoveryPayload.TYPE,
             ReactorDiscoveryPayload.STREAM_CODEC, ReactorDiscoveryPayload::handle);
+        registrar.playToClient(ChemicalReactionEffectPayload.TYPE,
+            ChemicalReactionEffectPayload.STREAM_CODEC, ChemicalReactionEffectPayload::handle);
     }
 }
