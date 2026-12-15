@@ -524,6 +524,348 @@
         "activationEnergyJoulesPerMole": 25000.0
       },
       "displayDescriptionKey": "reaction.chemmod.pcb_copper_etching.description"
+    },
+    {
+      "id": "chemmod:haber_bosch_ammonia",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": ["N"],
+        "requiredElements": ["N"],
+        "requireNeutral": true
+      },
+      "coReactantStructures": ["[H][H]"],
+      "productStructures": ["N"],
+      "conditions": {
+        "minimumTemperatureKelvin": 673.0,
+        "minimumPressureKilopascals": 15000.0
+      },
+      "displayNameKey": "reaction.chemmod.haber_bosch_ammonia",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 400.0,
+        "activationEnergyJoulesPerMole": 48000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.haber_bosch_ammonia.description"
+    },
+    {
+      "id": "chemmod:contact_so2_oxidation",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": ["S", "O"],
+        "requiredElements": ["S", "O"],
+        "requireNeutral": true,
+        "requirePositiveOxygenDemand": true
+      },
+      "coReactantStructures": ["O=O"],
+      "productStructures": ["O=S(=O)=O"],
+      "conditions": {
+        "minimumTemperatureKelvin": 673.0
+      },
+      "displayNameKey": "reaction.chemmod.contact_so2_oxidation",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 350.0,
+        "activationEnergyJoulesPerMole": 42000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.contact_so2_oxidation.description"
+    },
+    {
+      "id": "chemmod:so3_hydration_sulfuric_acid",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": ["S", "O"],
+        "requiredElements": ["S", "O"],
+        "requireNeutral": true
+      },
+      "coReactantStructures": ["O"],
+      "productStructures": ["O=S(=O)(O)O"],
+      "conditions": {
+        "minimumTemperatureKelvin": 293.0
+      },
+      "displayNameKey": "reaction.chemmod.so3_hydration_sulfuric_acid",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 800.0,
+        "activationEnergyJoulesPerMole": 22000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.so3_hydration_sulfuric_acid.description"
+    },
+    {
+      "id": "chemmod:peroxide_decomposition",
+      "matcher": {
+        "kind": "bond_order",
+        "firstElement": "O",
+        "secondElement": "O",
+        "bondOrder": "SINGLE"
+      },
+      "targetProductBondOrder": "DOUBLE",
+      "productStructures": ["O"],
+      "conditions": {
+        "minimumTemperatureKelvin": 298.0
+      },
+      "displayNameKey": "reaction.chemmod.peroxide_decomposition",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 200.0,
+        "activationEnergyJoulesPerMole": 30000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.peroxide_decomposition.description"
+    },
+    {
+      "id": "chemmod:naoh_hcl_neutralization",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": ["Na", "O", "H"],
+        "requiredElements": ["Na", "O", "H"],
+        "requireNeutral": true
+      },
+      "coReactantStructures": ["Cl"],
+      "productStructures": ["[Na]Cl", "O"],
+      "conditions": {
+        "minimumTemperatureKelvin": 273.0
+      },
+      "displayNameKey": "reaction.chemmod.naoh_hcl_neutralization",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 1500.0,
+        "activationEnergyJoulesPerMole": 18000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.naoh_hcl_neutralization.description"
+    },
+    {
+      "id": "chemmod:naoh_h2so4_neutralization",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": ["Na", "O", "H"],
+        "requiredElements": ["Na", "O", "H"],
+        "requireNeutral": true
+      },
+      "coReactantStructures": ["O=S(=O)(O)O"],
+      "productStructures": ["[Na]OS(=O)(=O)O[Na]", "O"],
+      "conditions": {
+        "minimumTemperatureKelvin": 273.0
+      },
+      "displayNameKey": "reaction.chemmod.naoh_h2so4_neutralization",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 1500.0,
+        "activationEnergyJoulesPerMole": 18000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.naoh_h2so4_neutralization.description"
+    },
+    {
+      "id": "chemmod:koh_hno3_neutralization",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": ["K", "O", "H"],
+        "requiredElements": ["K", "O", "H"],
+        "requireNeutral": true
+      },
+      "coReactantStructures": ["O=N(=O)O"],
+      "productStructures": ["O=N(=O)O[K]", "O"],
+      "conditions": {
+        "minimumTemperatureKelvin": 273.0
+      },
+      "displayNameKey": "reaction.chemmod.koh_hno3_neutralization",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 1500.0,
+        "activationEnergyJoulesPerMole": 18000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.koh_hno3_neutralization.description"
+    },
+    {
+      "id": "chemmod:iron_hcl_dissolution",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": ["Fe"],
+        "requiredElements": ["Fe"],
+        "requireNeutral": true
+      },
+      "coReactantStructures": ["Cl"],
+      "productStructures": ["Cl[Fe]Cl", "[H][H]"],
+      "conditions": {
+        "minimumTemperatureKelvin": 293.0
+      },
+      "displayNameKey": "reaction.chemmod.iron_hcl_dissolution",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 250.0,
+        "activationEnergyJoulesPerMole": 28000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.iron_hcl_dissolution.description"
+    },
+    {
+      "id": "chemmod:zinc_hcl_dissolution",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": ["Zn"],
+        "requiredElements": ["Zn"],
+        "requireNeutral": true
+      },
+      "coReactantStructures": ["Cl"],
+      "productStructures": ["Cl[Zn]Cl", "[H][H]"],
+      "conditions": {
+        "minimumTemperatureKelvin": 293.0
+      },
+      "displayNameKey": "reaction.chemmod.zinc_hcl_dissolution",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 320.0,
+        "activationEnergyJoulesPerMole": 26000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.zinc_hcl_dissolution.description"
+    },
+    {
+      "id": "chemmod:aluminum_hcl_dissolution",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": ["Al"],
+        "requiredElements": ["Al"],
+        "requireNeutral": true
+      },
+      "coReactantStructures": ["Cl"],
+      "productStructures": ["Cl[Al](Cl)Cl", "[H][H]"],
+      "conditions": {
+        "minimumTemperatureKelvin": 293.0
+      },
+      "displayNameKey": "reaction.chemmod.aluminum_hcl_dissolution",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 380.0,
+        "activationEnergyJoulesPerMole": 26000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.aluminum_hcl_dissolution.description"
+    },
+    {
+      "id": "chemmod:magnesium_hcl_dissolution",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": ["Mg"],
+        "requiredElements": ["Mg"],
+        "requireNeutral": true
+      },
+      "coReactantStructures": ["Cl"],
+      "productStructures": ["Cl[Mg]Cl", "[H][H]"],
+      "conditions": {
+        "minimumTemperatureKelvin": 293.0
+      },
+      "displayNameKey": "reaction.chemmod.magnesium_hcl_dissolution",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 450.0,
+        "activationEnergyJoulesPerMole": 24000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.magnesium_hcl_dissolution.description"
+    },
+    {
+      "id": "chemmod:fecl2_chlorination",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": ["Fe", "Cl"],
+        "requiredElements": ["Fe", "Cl"],
+        "requireNeutral": true
+      },
+      "coReactantStructures": ["Cl-Cl"],
+      "productStructures": ["Cl[Fe](Cl)Cl"],
+      "conditions": {
+        "minimumTemperatureKelvin": 293.0
+      },
+      "displayNameKey": "reaction.chemmod.fecl2_chlorination",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 400.0,
+        "activationEnergyJoulesPerMole": 24000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.fecl2_chlorination.description"
+    },
+    {
+      "id": "chemmod:copper_oxidation",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": ["Cu"],
+        "requiredElements": ["Cu"],
+        "requireNeutral": true
+      },
+      "coReactantStructures": ["O=O"],
+      "productStructures": ["O=[Cu]"],
+      "conditions": {
+        "minimumTemperatureKelvin": 573.0
+      },
+      "displayNameKey": "reaction.chemmod.copper_oxidation",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 180.0,
+        "activationEnergyJoulesPerMole": 38000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.copper_oxidation.description"
+    },
+    {
+      "id": "chemmod:copper_oxide_hydrogen_reduction",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": ["Cu", "O"],
+        "requiredElements": ["Cu", "O"],
+        "requireNeutral": true
+      },
+      "coReactantStructures": ["[H][H]"],
+      "productStructures": ["[Cu]", "O"],
+      "conditions": {
+        "minimumTemperatureKelvin": 523.0
+      },
+      "displayNameKey": "reaction.chemmod.copper_oxide_hydrogen_reduction",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 220.0,
+        "activationEnergyJoulesPerMole": 36000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.copper_oxide_hydrogen_reduction.description"
+    },
+    {
+      "id": "chemmod:copper_oxide_hcl_dissolution",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": ["Cu", "O"],
+        "requiredElements": ["Cu", "O"],
+        "requireNeutral": true
+      },
+      "coReactantStructures": ["Cl"],
+      "productStructures": ["Cl[Cu]Cl", "O"],
+      "conditions": {
+        "minimumTemperatureKelvin": 293.0
+      },
+      "displayNameKey": "reaction.chemmod.copper_oxide_hcl_dissolution",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 300.0,
+        "activationEnergyJoulesPerMole": 26000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.copper_oxide_hcl_dissolution.description"
+    },
+    {
+      "id": "chemmod:lime_slaking",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": ["Ca", "O"],
+        "requiredElements": ["Ca", "O"],
+        "requireNeutral": true
+      },
+      "coReactantStructures": ["O"],
+      "productStructures": ["O[Ca]O"],
+      "conditions": {
+        "minimumTemperatureKelvin": 273.0
+      },
+      "displayNameKey": "reaction.chemmod.lime_slaking",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 900.0,
+        "activationEnergyJoulesPerMole": 20000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.lime_slaking.description"
+    },
+    {
+      "id": "chemmod:calcium_hydroxide_hcl_neutralization",
+      "matcher": {
+        "kind": "formula",
+        "allowedElements": ["Ca", "O", "H"],
+        "requiredElements": ["Ca", "O", "H"],
+        "requireNeutral": true
+      },
+      "coReactantStructures": ["Cl"],
+      "productStructures": ["Cl[Ca]Cl", "O"],
+      "conditions": {
+        "minimumTemperatureKelvin": 273.0
+      },
+      "displayNameKey": "reaction.chemmod.calcium_hydroxide_hcl_neutralization",
+      "kinetics": {
+        "preExponentialFactorPerSecond": 1200.0,
+        "activationEnergyJoulesPerMole": 19000.0
+      },
+      "displayDescriptionKey": "reaction.chemmod.calcium_hydroxide_hcl_neutralization.description"
     }
   ]
 }

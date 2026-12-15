@@ -19,12 +19,15 @@ class ReactionEngineTest {
         assertTrue(rules.values.any { it.matcher is BondOrderPattern }, "bond-level rule types disappeared")
         assertTrue(rules.values.any { it.matcher is AtomTransferPattern }, "atom-transfer rule type disappeared")
 
-        // Combustion rules are keyed by required element classes, never by a list of fuel substances.
+        // Oxidation/combustion rules are keyed by required element classes, never by a list of fuel substances.
         val covered = rules.values
             .filter { it.coReactantStructures == listOf("O=O") }
             .mapNotNull { rule -> (rule.matcher as? FormulaPattern)?.requiredElements?.sorted()?.joinToString("+") }
             .toSet()
-        assertEquals(setOf("C", "H", "C+Cl", "C+N", "C+S"), covered)
+        assertTrue(
+            covered.containsAll(setOf("C", "H", "C+Cl", "C+N", "C+S", "O+S", "Cu")),
+            "expected covered oxidation element classes to include organic + inorganic rules, got $covered",
+        )
     }
 
     @Test
