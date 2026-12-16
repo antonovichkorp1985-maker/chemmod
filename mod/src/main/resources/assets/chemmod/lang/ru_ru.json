@@ -570,5 +570,10 @@
   "tooltip.chemmod.cohesion.ionic_lattice": "ионная решётка",
   "tooltip.chemmod.cohesion.metallic_bonding": "металлическая связь",
   "tooltip.chemmod.cohesion.dipole_dipole": "диполь-дипольное",
-  "tooltip.chemmod.cohesion.london_dispersion": "дисперсионные силы"
+  "tooltip.chemmod.cohesion.london_dispersion": "дисперсионные силы",
+  "tooltip.chemmod.em.conductivity.metallic_conductor": "Проводник (металл) | %s",
+  "tooltip.chemmod.em.conductivity.semiconductor": "Полупроводник | %s",
+  "tooltip.chemmod.em.magnetism.ferromagnetic": "Ферромагнетик",
+  "tooltip.chemmod.em.magnetism.paramagnetic": "Парамагнетик",
+  "tooltip.chemmod.em.magnetism.diamagnetic": "Диамагнетик"
 }

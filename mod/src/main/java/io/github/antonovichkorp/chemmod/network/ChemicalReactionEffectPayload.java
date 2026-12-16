@@ -233,21 +233,27 @@ public record ChemicalReactionEffectPayload(
             }
 
             case ALKALI_WATER_SPLASH -> {
-                // 1. Real ballistic flying burning molten metal chunks (bounce across water with bright golden/spectral trails!)
-                int chunks = (int) (22 * scale);
+                // 1. 40+ ballistic burning molten chunks flying in ALL 360° directions, tinted to the element's spectral flame RGB!
+                Vector3f spectralColor = rgbVec(p.primaryRgb());
+                var engine = net.minecraft.client.Minecraft.getInstance().particleEngine;
+                int chunks = (int) (38 * scale);
                 for (int i = 0; i < chunks; i++) {
-                    double angle = rng.nextDouble() * Math.PI * 2.0;
-                    double radial = (0.16 + rng.nextDouble() * 0.36) * scale;
-                    double vy = 0.28 + rng.nextDouble() * 0.45 * scale;
-                    level.addAlwaysVisibleParticle(
-                        io.github.antonovichkorp.chemmod.content.ChemParticles.BURNING_FRAGMENT.get(), true,
-                        p.x() + Math.cos(angle) * 0.12,
+                    // Distribute evenly across 360° with jitter so chunks spray out in every direction, NOT one bunch!
+                    double angle = (Math.PI * 2.0 * i) / chunks + (rng.nextDouble() - 0.5) * 0.35;
+                    double radial = (0.28 + rng.nextDouble() * 0.52) * Math.min(1.8, scale);
+                    double vy = 0.32 + rng.nextDouble() * 0.52 * Math.min(1.7, scale);
+                    var pt = engine.createParticle(
+                        io.github.antonovichkorp.chemmod.content.ChemParticles.BURNING_FRAGMENT.get(),
+                        p.x() + Math.cos(angle) * 0.18,
                         p.y() + 0.18,
-                        p.z() + Math.sin(angle) * 0.12,
+                        p.z() + Math.sin(angle) * 0.18,
                         Math.cos(angle) * radial, vy, Math.sin(angle) * radial
                     );
+                    if (pt != null) {
+                        pt.setColor(spectralColor.x(), spectralColor.y(), spectralColor.z());
+                    }
                 }
-                // Bright yellow-white flash at the water reaction point
+                // Bright flash at the water reaction point
                 level.addAlwaysVisibleParticle(ParticleTypes.FLASH, true, p.x(), p.y() + 0.2, p.z(), 0.0, 0.0, 0.0);
 
                 // 2. Low hugging white steam/alkali mist over the water surface

@@ -417,4 +417,60 @@ class FirstPrinciplesChemistryAndNuclearTest {
         assertEquals(io.github.antonovichkorp.chemmod.core.physics.AggregateState.GAS, ch4Room.state)
         assertEquals(io.github.antonovichkorp.chemmod.core.physics.AggregateState.GAS, h2oLowP.state, "Water boils at lower T under vacuum")
     }
+
+    @Test
+    fun `photochemistry, phosphor light storage, solution and vapor supersaturation and electromagnetism work`() {
+        val ch4 = Molecule.fromSMILESlike("C")
+        val cl2 = Molecule.fromSMILESlike("ClCl")
+        val nacl = Molecule.fromSMILESlike("[Na]Cl")
+        val h2o = Molecule.fromSMILESlike("O")
+        val fe = Molecule.fromSMILESlike("[Fe]")
+        val si = Molecule.fromSMILESlike("[Si]")
+        val cu = Molecule.fromSMILESlike("[Cu]")
+
+        // Photochemistry: CH4 + Cl2 requires UV sunlight; dark does not proceed
+        val dark = io.github.antonovichkorp.chemmod.core.physics.PhotochemistryAndPhosphorEngine
+            .evaluatePhotochemicalReaction(listOf(ch4, cl2), uvIntensity = 0.05)
+        val sunlit = io.github.antonovichkorp.chemmod.core.physics.PhotochemistryAndPhosphorEngine
+            .evaluatePhotochemicalReaction(listOf(ch4, cl2), uvIntensity = 0.85)
+        assertNotNull(dark)
+        assertNotNull(sunlit)
+        assertFalse(dark.proceeds)
+        assertTrue(sunlit.proceeds)
+
+        // Phosphor energy storage: charges in light, decays slowly in dark
+        val charged = io.github.antonovichkorp.chemmod.core.physics.PhotochemistryAndPhosphorEngine
+            .stepPhosphorCharge(0.0, lightIntensity = 1.0, dtSeconds = 20.0)
+        assertTrue(charged.storedEnergyFraction > 0.75)
+        val glowingInDark = io.github.antonovichkorp.chemmod.core.physics.PhotochemistryAndPhosphorEngine
+            .stepPhosphorCharge(charged.storedEnergyFraction, lightIntensity = 0.0, dtSeconds = 10.0)
+        assertTrue(glowingInDark.afterglowBrightness > 0.60 && glowingInDark.storedEnergyFraction < charged.storedEnergyFraction)
+
+        // Solution supersaturation (cooling hot saturated NaCl precipitates excess) & supersaturated vapor condensation
+        val hotUnsat = SolutionConcentrationAndSaturationEngine.evaluateSolution(nacl, 6.0, 1.0, temperatureK = 360.0)
+        val coldSuper = SolutionConcentrationAndSaturationEngine.evaluateSolution(nacl, 6.0, 1.0, temperatureK = 275.0)
+        assertEquals(SolutionSaturationState.UNSATURATED, hotUnsat.state)
+        assertEquals(SolutionSaturationState.SUPERSATURATED, coldSuper.state)
+        assertTrue(coldSuper.excessMolesToCrystallize > 0.5)
+
+        val supersatSteam = SolutionConcentrationAndSaturationEngine.evaluateVaporSaturation(h2o, partialPressurePa = 50_000.0, temperatureK = 293.15)
+        assertEquals(VaporSaturationState.SUPERSATURATED_VAPOR, supersatSteam.state)
+        assertTrue(supersatSteam.condensesToLiquid)
+
+        // Electromagnetism: Fe ferromagnetic below Curie T_C=1043 K, paramagnetic above T_C; Si semiconductor rises with T; Cu metal drops with T
+        val feCold = io.github.antonovichkorp.chemmod.core.physics.ElectromagnetismMaterialEngine.evaluate(fe, 293.15)
+        val feHot = io.github.antonovichkorp.chemmod.core.physics.ElectromagnetismMaterialEngine.evaluate(fe, 1200.0)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.MagneticClass.FERROMAGNETIC, feCold.magneticClass)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.MagneticClass.PARAMAGNETIC, feHot.magneticClass)
+
+        val siCold = io.github.antonovichkorp.chemmod.core.physics.ElectromagnetismMaterialEngine.evaluate(si, 293.15)
+        val siHot = io.github.antonovichkorp.chemmod.core.physics.ElectromagnetismMaterialEngine.evaluate(si, 600.0)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.ConductivityClass.SEMICONDUCTOR, siCold.conductivityClass)
+        assertTrue(siHot.conductivitySiemensPerMeter > siCold.conductivitySiemensPerMeter * 100.0)
+
+        val cuCold = io.github.antonovichkorp.chemmod.core.physics.ElectromagnetismMaterialEngine.evaluate(cu, 293.15)
+        val cuHot = io.github.antonovichkorp.chemmod.core.physics.ElectromagnetismMaterialEngine.evaluate(cu, 800.0)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.MagneticClass.DIAMAGNETIC, cuCold.magneticClass)
+        assertTrue(cuCold.conductivitySiemensPerMeter > cuHot.conductivitySiemensPerMeter)
+    }
 }

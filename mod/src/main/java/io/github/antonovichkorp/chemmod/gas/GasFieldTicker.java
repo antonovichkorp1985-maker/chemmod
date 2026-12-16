@@ -74,18 +74,54 @@ public final class GasFieldTicker {
         var occupied = java.util.List.copyOf(gas.occupiedCells());
         if (occupied.isEmpty()) return;
 
-        // Slowly rotating atmospheric wind direction + stronger gusts during rain/thunder
+        // Default wind vector from PMWeather when installed, else atmospheric breeze
         double angle = (level.getGameTime() / 2400.0) % (Math.PI * 2.0);
-        double windSpeed = level.isThundering() ? 0.65 : (level.isRaining() ? 0.42 : 0.24);
-        int windDx = (int) Math.round(Math.cos(angle));
-        int windDz = (int) Math.round(Math.sin(angle));
-        if (windDx == 0 && windDz == 0) windDx = 1;
+        double fallbackSpeed = level.isThundering() ? 0.65 : (level.isRaining() ? 0.42 : 0.24);
 
         for (GasCell cell : occupied) {
             BlockPos origin = WorldGasField.representativeBlock(cell);
             boolean outdoors = level.canSeeSky(origin.above(2));
             var contents = gas.molecularContentsIn(cell);
             if (contents.isEmpty()) continue;
+
+            // Live UV sunlight photochemistry (e.g. CH4 + Cl2 --(hν)--> CH3Cl + HCl only in daylight!)
+            if (outdoors && level.isDay() && !level.isRaining() && contents.size() >= 2) {
+                var mols = contents.stream().map(GasMolecularAmount::getMolecule).toList();
+                var photo = io.github.antonovichkorp.chemmod.core.physics.PhotochemistryAndPhosphorEngine
+                    .evaluatePhotochemicalReaction(mols, 0.85);
+                if (photo != null && photo.getProceeds()) {
+                    Molecule ch4 = Molecule.Companion.fromSMILESlike("C");
+                    Molecule cl2 = Molecule.Companion.fromSMILESlike("ClCl");
+                    double nCh4 = gas.field().molesOf(cell, ch4);
+                    double nCl2 = gas.field().molesOf(cell, cl2);
+                    double reacted = Math.min(nCh4, nCl2) * 0.25;
+                    if (reacted > 1.0e-4) {
+                        gas.field().removeMoles(cell, ch4, reacted);
+                        gas.field().removeMoles(cell, cl2, reacted);
+                        gas.field().addMoles(cell, Molecule.Companion.fromSMILESlike("CCl"), reacted);
+                        gas.field().addMoles(cell, Molecule.Companion.fromSMILESlike("Cl"), reacted);
+                    }
+                }
+            }
+
+            // Query real PMWeather wind vector at this cell when PMWeather is loaded
+            net.minecraft.world.phys.Vec3 pmWind = outdoors
+                ? io.github.antonovichkorp.chemmod.integration.PmWeatherWindAdapter.queryWind(level, origin)
+                : null;
+            int windDx;
+            int windDz;
+            double windSpeed;
+            if (pmWind != null && (Math.abs(pmWind.x) > 0.05 || Math.abs(pmWind.z) > 0.05)) {
+                double mag = Math.hypot(pmWind.x, pmWind.z);
+                windDx = (int) Math.round(pmWind.x / mag);
+                windDz = (int) Math.round(pmWind.z / mag);
+                windSpeed = Math.min(0.75, Math.max(0.15, mag / 18.0));
+            } else {
+                windDx = (int) Math.round(Math.cos(angle));
+                windDz = (int) Math.round(Math.sin(angle));
+                windSpeed = fallbackSpeed;
+            }
+            if (windDx == 0 && windDz == 0) windDx = 1;
 
             for (GasMolecularAmount entry : contents) {
                 double moles = entry.getMoles();

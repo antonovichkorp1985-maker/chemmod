@@ -25,11 +25,15 @@ import io.github.antonovichkorp.chemmod.core.periodic.PeriodicLaw;
 import io.github.antonovichkorp.chemmod.core.phase.AtmosphericPhaseEstimateModel;
 import io.github.antonovichkorp.chemmod.core.phase.Phase;
 import io.github.antonovichkorp.chemmod.core.physics.AggregateState;
+import io.github.antonovichkorp.chemmod.core.physics.ConductivityClass;
+import io.github.antonovichkorp.chemmod.core.physics.ElectromagnetismMaterialEngine;
+import io.github.antonovichkorp.chemmod.core.physics.ElectromagnetismProfile;
 import io.github.antonovichkorp.chemmod.core.physics.HeatTransferEngine;
 import io.github.antonovichkorp.chemmod.core.physics.LatticePackingType;
 import io.github.antonovichkorp.chemmod.core.physics.LuminescenceEngine;
 import io.github.antonovichkorp.chemmod.core.physics.LuminescenceMechanism;
 import io.github.antonovichkorp.chemmod.core.physics.LuminescenceProfile;
+import io.github.antonovichkorp.chemmod.core.physics.MagneticClass;
 import io.github.antonovichkorp.chemmod.core.physics.MaterialMechanicsEngine;
 import io.github.antonovichkorp.chemmod.core.physics.MechanicalProperties;
 import io.github.antonovichkorp.chemmod.core.physics.PhaseDiagramEngine;
@@ -642,6 +646,14 @@ public final class SubstanceVialItem extends Item {
                     "tooltip.chemmod.luminescence." + lum.getMechanism().name().toLowerCase(Locale.ROOT),
                     String.format(Locale.ROOT, "%.0f", lum.getWavelengthNm())
                 ).withStyle(ChatFormatting.GREEN));
+            }
+            ElectromagnetismProfile em = ElectromagnetismMaterialEngine.evaluate(molecule, tempK, false);
+            if (em.getConductivityClass() == ConductivityClass.METALLIC_CONDUCTOR
+                || em.getConductivityClass() == ConductivityClass.SEMICONDUCTOR) {
+                tooltip.add(Component.translatable(
+                    "tooltip.chemmod.em.conductivity." + em.getConductivityClass().name().toLowerCase(Locale.ROOT),
+                    Component.translatable("tooltip.chemmod.em.magnetism." + em.getMagneticClass().name().toLowerCase(Locale.ROOT))
+                ).withStyle(em.getMagneticClass() == MagneticClass.FERROMAGNETIC ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.DARK_AQUA));
             }
             VesselCompatibilityResult vesselCompat = VesselMaterialCompatibilityEngine.evaluate(
                 VesselMaterial.BOROSILICATE_GLASS, molecule, tempK

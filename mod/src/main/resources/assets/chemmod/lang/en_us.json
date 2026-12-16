@@ -570,5 +570,10 @@
   "tooltip.chemmod.cohesion.ionic_lattice": "ionic lattice",
   "tooltip.chemmod.cohesion.metallic_bonding": "metallic bonding",
   "tooltip.chemmod.cohesion.dipole_dipole": "dipole-dipole",
-  "tooltip.chemmod.cohesion.london_dispersion": "London dispersion"
+  "tooltip.chemmod.cohesion.london_dispersion": "London dispersion",
+  "tooltip.chemmod.em.conductivity.metallic_conductor": "Metallic conductor | %s",
+  "tooltip.chemmod.em.conductivity.semiconductor": "Semiconductor | %s",
+  "tooltip.chemmod.em.magnetism.ferromagnetic": "Ferromagnetic",
+  "tooltip.chemmod.em.magnetism.paramagnetic": "Paramagnetic",
+  "tooltip.chemmod.em.magnetism.diamagnetic": "Diamagnetic"
 }
