@@ -24,6 +24,7 @@ import io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine;
 import io.github.antonovichkorp.chemmod.core.periodic.PeriodicLaw;
 import io.github.antonovichkorp.chemmod.core.phase.AtmosphericPhaseEstimateModel;
 import io.github.antonovichkorp.chemmod.core.phase.Phase;
+import io.github.antonovichkorp.chemmod.core.physics.AggregateState;
 import io.github.antonovichkorp.chemmod.core.physics.HeatTransferEngine;
 import io.github.antonovichkorp.chemmod.core.physics.LatticePackingType;
 import io.github.antonovichkorp.chemmod.core.physics.LuminescenceEngine;
@@ -31,12 +32,15 @@ import io.github.antonovichkorp.chemmod.core.physics.LuminescenceMechanism;
 import io.github.antonovichkorp.chemmod.core.physics.LuminescenceProfile;
 import io.github.antonovichkorp.chemmod.core.physics.MaterialMechanicsEngine;
 import io.github.antonovichkorp.chemmod.core.physics.MechanicalProperties;
+import io.github.antonovichkorp.chemmod.core.physics.PhaseDiagramEngine;
+import io.github.antonovichkorp.chemmod.core.physics.PhaseStateAssessment;
 import io.github.antonovichkorp.chemmod.core.physics.PressureVesselBurstAssessment;
 import io.github.antonovichkorp.chemmod.core.physics.ThermalStepResult;
 import io.github.antonovichkorp.chemmod.core.radiation.NuclearStabilityAssessment;
 import io.github.antonovichkorp.chemmod.core.radiation.NuclearStabilityModel;
 import io.github.antonovichkorp.chemmod.gas.ChemAttachments;
 import io.github.antonovichkorp.chemmod.gas.WorldGasField;
+import io.github.antonovichkorp.chemmod.integration.TfcClimateAdapter;
 import io.github.antonovichkorp.chemmod.integration.WaterFluidAdapters;
 import io.github.antonovichkorp.chemmod.network.ChemicalReactionEffectPayload;
 import io.github.antonovichkorp.chemmod.world.WorldChemistryEvents;
@@ -81,12 +85,13 @@ public final class SubstanceVialItem extends Item {
         if (contents == null) return;
         Molecule molecule = contents.molecule();
 
-        // 1. Heat Transfer (conduction + convection + Stefan-Boltzmann radiation)
+        // 1. Heat Transfer synchronized with TerraFirmaCraft seasonal ambient temperature!
+        double ambientK = TfcClimateAdapter.ambientTemperatureKelvin(serverLevel, player.blockPosition());
         double tempK = vialTempK(stack);
         double nearbyHeatW = detectNearbyHeatSourceWatts(serverLevel, player.blockPosition());
-        if (nearbyHeatW > 0.0 || Math.abs(tempK - 293.15) > 0.5) {
+        if (nearbyHeatW > 0.0 || Math.abs(tempK - ambientK) > 0.5) {
             ThermalStepResult step = HeatTransferEngine.stepThermalState(
-                tempK, 293.15, 110.0, 0.008, 12.0, 0.88, nearbyHeatW, 0.0, 2.0
+                tempK, ambientK, 110.0, 0.008, 12.0, 0.88, nearbyHeatW, 0.0, 2.0
             );
             tempK = step.getFinalTempK();
             setVialTempK(stack, tempK);
@@ -317,26 +322,17 @@ public final class SubstanceVialItem extends Item {
     }
 
     private static boolean isAmbientGas(Level level, Player player, Molecule molecule) {
+        double ambientK = TfcClimateAdapter.ambientTemperatureKelvin(level, player.blockPosition());
+        double ambientPa = TfcClimateAdapter.ambientPressurePa(level, player.blockPosition());
+        PhaseStateAssessment phase = PhaseDiagramEngine.evaluatePhase(molecule, ambientK, ambientPa);
+        if (phase.getState() == AggregateState.GAS || phase.getState() == AggregateState.SUPERCRITICAL) {
+            return true;
+        }
         try {
             double alt = Math.max(0.0, player.getY() - level.getSeaLevel());
             var estimate = AtmosphericPhaseEstimateModel.INSTANCE.at(molecule, Atmosphere.EARTH, alt, "Earth ISA");
             if (estimate.getVerdict().getPhase() == Phase.GAS) return true;
-        } catch (IllegalArgumentException ignored) {
-            // Fall through to periodic/boiling check for elements without a full Antoine curve
-        }
-        var props = molecule.properties();
-        if (props.getBoilingPointC() != null && props.getBoilingPointC() < 25.0) {
-            return true;
-        }
-        // Monatomic noble gases (Group 18) and light diatomics (H2, N2, O2, F2, Cl2) are gases at STP
-        var atoms = molecule.getGraph().getAtoms();
-        if (atoms.size() == 1) {
-            return PeriodicLaw.family(atoms.get(0).getElement()) == io.github.antonovichkorp.chemmod.core.periodic.ElementFamily.NOBLE_GAS;
-        }
-        if (atoms.size() == 2 && atoms.get(0).getElement().getAtomicNumber() == atoms.get(1).getElement().getAtomicNumber()) {
-            int z = atoms.get(0).getElement().getAtomicNumber();
-            return z == 1 || z == 7 || z == 8 || z == 9 || z == 17;
-        }
+        } catch (IllegalArgumentException ignored) {}
         return false;
     }
 
@@ -622,6 +618,15 @@ public final class SubstanceVialItem extends Item {
                 ).withStyle(ChatFormatting.DARK_AQUA));
             }
             double tempK = vialTempK(stack);
+            PhaseStateAssessment phase = PhaseDiagramEngine.evaluatePhase(molecule, tempK, 101_325.0);
+            double refTempC = phase.getState() == AggregateState.SOLID
+                ? (phase.getNormalMeltingPointK() - 273.15)
+                : (phase.getNormalBoilingPointK() - 273.15);
+            tooltip.add(Component.translatable(
+                "tooltip.chemmod.phase." + phase.getState().name().toLowerCase(Locale.ROOT),
+                String.format(Locale.ROOT, "%.0f", refTempC),
+                Component.translatable("tooltip.chemmod.cohesion." + phase.getDominantForce().name().toLowerCase(Locale.ROOT))
+            ).withStyle(ChatFormatting.GRAY));
             if (Math.abs(tempK - 293.15) > 1.0) {
                 ChatFormatting tColor = tempK > 340.0 ? ChatFormatting.RED
                     : (tempK > 305.0 ? ChatFormatting.GOLD : ChatFormatting.AQUA);

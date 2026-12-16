@@ -128,8 +128,30 @@ public final class WorldChemistryEvents {
                 Holder.direct(SoundEvents.FIREWORK_ROCKET_BLAST)
             );
         }
-        // Do NOT fire a separate blue H2 gas detonation on top of alkali-water reaction;
-        // sodium's own blinding golden-yellow molten-fragment reaction already burned the local H2.
+        // Flying incandescent molten metal droplets ignite nearby flammable blocks (wood, leaves, wool, grass)!
+        if (outcome.getAutoIgnitesGas()) {
+            igniteFlammableLandingSites(level, pos, Math.max(2, (int) Math.ceil(outcome.getExplosionPower() + 1.5)));
+        }
+    }
+
+    private static void igniteFlammableLandingSites(ServerLevel level, BlockPos center, int radius) {
+        var rng = level.random;
+        int droplets = Math.min(12, 4 + radius * 2);
+        for (int i = 0; i < droplets; i++) {
+            int dx = rng.nextInt(radius * 2 + 1) - radius;
+            int dz = rng.nextInt(radius * 2 + 1) - radius;
+            if (dx == 0 && dz == 0) continue;
+            for (int dy = 2; dy >= -2; dy--) {
+                BlockPos target = center.offset(dx, dy, dz);
+                BlockState state = level.getBlockState(target);
+                if (state.isAir() || !state.getFluidState().isEmpty()) continue;
+                BlockPos above = target.above();
+                if (level.getBlockState(above).isAir() && state.getFlammability(level, target, net.minecraft.core.Direction.UP) > 0) {
+                    level.setBlockAndUpdate(above, Blocks.FIRE.defaultBlockState());
+                }
+                break;
+            }
+        }
     }
 
     /**

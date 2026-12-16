@@ -400,5 +400,21 @@ class FirstPrinciplesChemistryAndNuclearTest {
             io.github.antonovichkorp.chemmod.core.physics.LuminescenceEngine.evaluate(benzene).mechanism)
         assertEquals(io.github.antonovichkorp.chemmod.core.physics.LuminescenceMechanism.THERMAL_INCANDESCENCE,
             io.github.antonovichkorp.chemmod.core.physics.LuminescenceEngine.evaluate(fe, 1200.0).mechanism)
+
+        // Phase diagram from intermolecular forces (H-bonding + Clausius-Clapeyron)
+        val h2o = Molecule.fromSMILESlike("O")
+        val h2o2 = Molecule.fromSMILESlike("OO")
+        val ch4 = Molecule.fromSMILESlike("C")
+        val h2oRoom = io.github.antonovichkorp.chemmod.core.physics.PhaseDiagramEngine.evaluatePhase(h2o, 293.15, 101_325.0)
+        val h2o2Room = io.github.antonovichkorp.chemmod.core.physics.PhaseDiagramEngine.evaluatePhase(h2o2, 293.15, 101_325.0)
+        val ch4Room = io.github.antonovichkorp.chemmod.core.physics.PhaseDiagramEngine.evaluatePhase(ch4, 293.15, 101_325.0)
+        val h2oLowP = io.github.antonovichkorp.chemmod.core.physics.PhaseDiagramEngine.evaluatePhase(h2o, 320.0, 2_000.0)
+
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.AggregateState.LIQUID, h2oRoom.state)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.DominantCohesionForce.HYDROGEN_BONDING, h2oRoom.dominantForce)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.AggregateState.LIQUID, h2o2Room.state)
+        assertTrue(h2o2Room.normalBoilingPointK > h2oRoom.normalBoilingPointK, "H2O2 must boil higher than H2O")
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.AggregateState.GAS, ch4Room.state)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.AggregateState.GAS, h2oLowP.state, "Water boils at lower T under vacuum")
     }
 }

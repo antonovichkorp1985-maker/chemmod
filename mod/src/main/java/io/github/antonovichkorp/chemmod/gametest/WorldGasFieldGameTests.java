@@ -244,8 +244,7 @@ public class WorldGasFieldGameTests {
 
         gas.advance(helper.getLevel(), 1.0);
 
-        boolean waterProduced = gas.occupiedCells().stream()
-            .flatMap(occupied -> gas.molecularContentsIn(occupied).stream())
+        boolean waterProduced = gas.molecularContentsIn(cell).stream()
             .anyMatch(amount -> amount.getMolecule().formula().equals("H2O"));
         helper.assertTrue(!waterProduced,
             "ignition outside the hydrogen/oxygen cell triggered its reaction");

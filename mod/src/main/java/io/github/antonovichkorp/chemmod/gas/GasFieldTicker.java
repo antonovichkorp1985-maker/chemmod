@@ -56,10 +56,70 @@ public final class GasFieldTicker {
         radiation.advanceRadon(level, gas, stepSeconds);
         gas.advance(level, stepSeconds);
         if (level instanceof ServerLevel server) {
+            advectWithWindAndBuoyancy(server, gas);
             io.github.antonovichkorp.chemmod.world.WorldChemistryEvents.checkOccupiedCellsForIgnition(server, gas);
             applyPlayerExposure(server, gas, radiation, stepSeconds);
             draw(server, gas);
             OXIDATION_TICKER.tick(server, gas);
+        }
+    }
+
+    /**
+     * Real atmospheric aerodynamics & buoyancy on the gas field:
+     *  - Outdoor cells advect downwind (stronger in rain/thunderstorms & at altitude) and slowly dilute into air.
+     *  - Buoyancy shifts light gases (M < 28.97 g/mol, e.g. H2, CH4, He) upward and heavy gases (Cl2, NO2, Br2, CO2) downward.
+     */
+    private static void advectWithWindAndBuoyancy(ServerLevel level, WorldGasField gas) {
+        if (level.players().isEmpty()) return;
+        var occupied = java.util.List.copyOf(gas.occupiedCells());
+        if (occupied.isEmpty()) return;
+
+        // Slowly rotating atmospheric wind direction + stronger gusts during rain/thunder
+        double angle = (level.getGameTime() / 2400.0) % (Math.PI * 2.0);
+        double windSpeed = level.isThundering() ? 0.65 : (level.isRaining() ? 0.42 : 0.24);
+        int windDx = (int) Math.round(Math.cos(angle));
+        int windDz = (int) Math.round(Math.sin(angle));
+        if (windDx == 0 && windDz == 0) windDx = 1;
+
+        for (GasCell cell : occupied) {
+            BlockPos origin = WorldGasField.representativeBlock(cell);
+            boolean outdoors = level.canSeeSky(origin.above(2));
+            var contents = gas.molecularContentsIn(cell);
+            if (contents.isEmpty()) continue;
+
+            for (GasMolecularAmount entry : contents) {
+                double moles = entry.getMoles();
+                if (moles < 1.0e-5) continue;
+                Molecule mol = entry.getMolecule();
+
+                // 1. Wind advection outdoors (carries the gas cloud downwind!)
+                if (outdoors) {
+                    double advectFrac = Math.min(0.65, windSpeed);
+                    double moved = moles * advectFrac;
+                    GasCell downwind = new GasCell(cell.getX() + windDx, cell.getY(), cell.getZ() + windDz);
+                    BlockPos downwindPos = WorldGasField.representativeBlock(downwind);
+                    gas.field().removeMoles(cell, mol, moved);
+                    // Only deposit downwind if not blocked by solid wall; ~18% disperses into open sky
+                    if (!level.getBlockState(downwindPos).isSolidRender(level, downwindPos)) {
+                        gas.field().addMoles(downwind, mol, moved * 0.82);
+                    }
+                    moles -= moved;
+                }
+
+                // 2. Buoyancy: compare molar mass to dry air (28.97 g/mol)
+                double molarMass = mol.molarMass();
+                int dy = molarMass < 25.0 ? +1 : (molarMass > 36.0 ? -1 : 0);
+                if (dy != 0 && moles > 1.0e-5) {
+                    double buoyFrac = Math.min(0.35, Math.abs(28.97 - molarMass) / 60.0);
+                    double shifted = moles * buoyFrac;
+                    GasCell vertical = new GasCell(cell.getX(), cell.getY() + dy, cell.getZ());
+                    BlockPos vPos = WorldGasField.representativeBlock(vertical);
+                    if (!level.getBlockState(vPos).isSolidRender(level, vPos)) {
+                        gas.field().removeMoles(cell, mol, shifted);
+                        gas.field().addMoles(vertical, mol, shifted);
+                    }
+                }
+            }
         }
     }
 

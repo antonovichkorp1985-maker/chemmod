@@ -560,5 +560,15 @@
   "tooltip.chemmod.luminescence.phosphorescence_lanthanide_or_d10": "Phosphorescence / luminescence (~%s nm)",
   "tooltip.chemmod.luminescence.chemiluminescence": "Chemiluminescence (~%s nm)",
   "tooltip.chemmod.luminescence.radioluminescence": "Radioluminescence (~%s nm)",
-  "tooltip.chemmod.luminescence.thermal_incandescence": "Thermal incandescence (~%s nm)"
+  "tooltip.chemmod.luminescence.thermal_incandescence": "Thermal incandescence (~%s nm)",
+  "substance.chemmod.nitrogen_dioxide": "Nitrogen Dioxide NO₂ (Fox Tail)",
+  "tooltip.chemmod.phase.solid": "Phase: Solid (Tm ~%s °C, %s)",
+  "tooltip.chemmod.phase.liquid": "Phase: Liquid (Tb ~%s °C, %s)",
+  "tooltip.chemmod.phase.gas": "Phase: Gas (Tb ~%s °C, %s)",
+  "tooltip.chemmod.phase.supercritical": "Phase: Supercritical fluid (%s)",
+  "tooltip.chemmod.cohesion.hydrogen_bonding": "hydrogen bonding",
+  "tooltip.chemmod.cohesion.ionic_lattice": "ionic lattice",
+  "tooltip.chemmod.cohesion.metallic_bonding": "metallic bonding",
+  "tooltip.chemmod.cohesion.dipole_dipole": "dipole-dipole",
+  "tooltip.chemmod.cohesion.london_dispersion": "London dispersion"
 }

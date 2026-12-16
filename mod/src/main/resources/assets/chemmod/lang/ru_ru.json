@@ -247,7 +247,7 @@
   "substance.chemmod.hydrogen_bromide": "Бромоводород",
   "substance.chemmod.hydrogen_iodide": "Иодоводород",
   "substance.chemmod.hydrogen_sulfide": "Сероводород",
-  "substance.chemmod.hydrogen_peroxide": "Пероксид_водорода",
+  "substance.chemmod.hydrogen_peroxide": "Пероксид водорода",
   "substance.chemmod.sulfur_dioxide": "Сернистый_газ",
   "substance.chemmod.sulfur_trioxide": "Серный_ангидрид",
   "substance.chemmod.sulfuric_acid": "Серная_кислота",
@@ -560,5 +560,15 @@
   "tooltip.chemmod.luminescence.phosphorescence_lanthanide_or_d10": "Люминесценция / фосфоресценция (~%s нм)",
   "tooltip.chemmod.luminescence.chemiluminescence": "Хемилюминесценция (~%s нм)",
   "tooltip.chemmod.luminescence.radioluminescence": "Радиолюминесценция (~%s нм)",
-  "tooltip.chemmod.luminescence.thermal_incandescence": "Тепловое свечение каления (~%s нм)"
+  "tooltip.chemmod.luminescence.thermal_incandescence": "Тепловое свечение каления (~%s нм)",
+  "substance.chemmod.nitrogen_dioxide": "Диоксид азота NO₂ («лисий хвост»)",
+  "tooltip.chemmod.phase.solid": "Агрегатное состояние: Твёрдое (Tпл ~%s °C, %s)",
+  "tooltip.chemmod.phase.liquid": "Агрегатное состояние: Жидкость (Tкип ~%s °C, %s)",
+  "tooltip.chemmod.phase.gas": "Агрегатное состояние: Газ (Tкип ~%s °C, %s)",
+  "tooltip.chemmod.phase.supercritical": "Агрегатное состояние: Сверхкритический флюид (%s)",
+  "tooltip.chemmod.cohesion.hydrogen_bonding": "водородные связи",
+  "tooltip.chemmod.cohesion.ionic_lattice": "ионная решётка",
+  "tooltip.chemmod.cohesion.metallic_bonding": "металлическая связь",
+  "tooltip.chemmod.cohesion.dipole_dipole": "диполь-дипольное",
+  "tooltip.chemmod.cohesion.london_dispersion": "дисперсионные силы"
 }

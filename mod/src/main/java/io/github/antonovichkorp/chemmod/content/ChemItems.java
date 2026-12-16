@@ -189,32 +189,18 @@ public final class ChemItems {
             .icon(() -> vial("вода"))
             .displayItems((parameters, output) -> {
                 output.accept(new ItemStack(SUBSTANCE_VIAL.get()));
-                output.accept(new ItemStack(STEEL_FLASK.get()));
                 output.accept(new ItemStack(REFERENCE_BOOK.get()));
+                output.accept(new ItemStack(TEST_TUBE_RACK.get()));
+                output.accept(new ItemStack(LABORATORY_TRAY.get()));
+                output.accept(new ItemStack(CERAMIC_CRUCIBLE.get()));
                 // Show only participants in actual applications of authored reaction rules,
-                // plus explicit rule co-reactants and products. The name directory is not the
-                // source of this user-facing list; generic rules are not treated as infinite lists.
+                // plus explicit rule co-reactants and products.
                 ReferenceMoleculeCatalog.INSTANCE.sortedMolecules(ReactionSpeciesCatalog.INSTANCE.all())
                     .forEach(molecule -> output.accept(reactionSample(molecule)));
                 output.accept(mixtureVial("вода", "этанол"));
                 output.accept(new ItemStack(NATIVE_COPPER_ORE.get()));
                 output.accept(copperStorageBlockStack(CopperStorageBlockEntity.defaultBatch()));
-                output.accept(new ItemStack(STONE_MORTAR.get()));
-                output.accept(new ItemStack(ORE_WASHER.get()));
-                output.accept(new ItemStack(ORE_SEPARATOR.get()));
-                output.accept(new ItemStack(REFRACTORY_FURNACE.get()));
-                output.accept(new ItemStack(TEST_TUBE_RACK.get()));
-                output.accept(new ItemStack(LABORATORY_TRAY.get()));
-                output.accept(new ItemStack(INGOT_MOLD.get()));
-                output.accept(new ItemStack(METALWORKING_BENCH.get()));
-                output.accept(new ItemStack(CERAMIC_CRUCIBLE.get()));
-                output.accept(new ItemStack(METALWORKING_HAMMER.get()));
-                output.accept(new ItemStack(METALWORKING_CHISEL.get()));
-                output.accept(new ItemStack(DRAWPLATE.get()));
-                output.accept(new ItemStack(DOSIMETER.get()));
                 output.accept(new ItemStack(THORIUM_232_REFERENCE_SOURCE.get()));
-                output.accept(new ItemStack(GAS_MASK.get()));
-                output.accept(new ItemStack(RESPIRATOR_FILTER.get()));
                 MATERIAL_ITEMS.forEach(registration -> output.accept(new ItemStack(registration.holder().get())));
                 MOLTEN_ITEMS.forEach(registration -> output.accept(defaultMoltenStack(registration)));
             })
@@ -244,18 +230,24 @@ public final class ChemItems {
                         // Skip any element whose monatomic form is not accepted by validator
                     }
                 }
-                // Key inorganic acids, bases, oxides, and salts for immediate live experimentation
+                // Key inorganic acids, bases, oxides, colored gases ("fox tail" NO2), and salts
                 String[] reagents = {
                     "Cl", "F", "O=S(=O)(O)O", "O=N(=O)O", "O=P(O)(O)O", "OO",
+                    "[O-][N+](=O)", // NO2 — reddish-brown "fox tail" gas!
                     "[Na]O", "[K]O", "O[Ca]O", "O=[Ca]", "O=[Cu]",
-                    "[Na]Cl", "[Na]OS(=O)(=O)O[Na]", "O=N(=O)O[K]",
-                    "Cl[Fe]Cl", "Cl[Fe](Cl)Cl", "Cl[Cu]Cl", "Cl[Zn]Cl", "Cl[Al](Cl)Cl", "Cl[Mg]Cl", "Cl[Ca]Cl"
+                    "[Na]Cl", "[K]I", "[Na]OS(=O)(=O)O[Na]", "O=N(=O)O[K]", "[Na]S[Na]",
+                    "Cl[Fe]Cl", "Cl[Fe](Cl)Cl", "Cl[Cu]Cl", "Cl[Zn]Cl", "Cl[Al](Cl)Cl", "Cl[Mg]Cl", "Cl[Ca]Cl",
+                    "[Ag]Cl", "I[Pb]I", "Cl[Ba]Cl"
                 };
                 for (String s : reagents) {
                     try {
                         Molecule mol = Molecule.Companion.fromSMILESlike(s);
                         if (mol.validate().isEmpty()) {
-                            output.accept(reactionSample(mol));
+                            ItemStack sample = reactionSample(mol);
+                            if (mol.formula().equals("NO2")) {
+                                sample.set(DataComponents.CUSTOM_NAME, Component.translatable("substance.chemmod.nitrogen_dioxide"));
+                            }
+                            output.accept(sample);
                         }
                     } catch (IllegalArgumentException ignored) {}
                 }
