@@ -26,6 +26,14 @@ public final class ChemClientEvents {
     private ChemClientEvents() {}
 
     @SubscribeEvent
+    public static void registerParticles(net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent event) {
+        event.registerSpriteSet(io.github.antonovichkorp.chemmod.content.ChemParticles.BURNING_FRAGMENT.get(),
+            BurningFragmentParticle.Provider::new);
+        event.registerSpriteSet(io.github.antonovichkorp.chemmod.content.ChemParticles.SHOCKWAVE_FLASH.get(),
+            ShockwaveFlashParticle.Provider::new);
+    }
+
+    @SubscribeEvent
     public static void registerGuiLayers(net.neoforged.neoforge.client.event.RegisterGuiLayersEvent event) {
         event.registerAboveAll(DosimeterHudOverlay.LAYER_ID, new DosimeterHudOverlay());
     }

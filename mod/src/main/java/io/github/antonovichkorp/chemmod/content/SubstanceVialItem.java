@@ -304,7 +304,11 @@ public final class SubstanceVialItem extends Item {
                     ).withStyle(ChatFormatting.AQUA),
                     true
                 );
-                WorldChemistryEvents.checkAndExplodeCell(serverLevel, gas, pos);
+                // Only ignite vented gas if there is an actual nearby ignition source (fire/lava/torch)!
+                // Venting CH4 / H2 into open air with no flame NEVER self-detonates.
+                if (WorldChemistryEvents.hasIgnitionSourceNearby(serverLevel, pos)) {
+                    WorldChemistryEvents.checkAndExplodeCell(serverLevel, gas, pos);
+                }
                 consumeOrEmptyVial(player, hand, held);
             }
             return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);

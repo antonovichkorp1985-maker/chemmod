@@ -117,23 +117,19 @@ public final class WorldChemistryEvents {
         );
 
         if (outcome.getExplosionPower() > 0.0F) {
-            DustParticleOptions spectralBurst = new DustParticleOptions(rgbVec(spectralRgb), 1.5F);
             level.explode(
                 null, null, null,
                 x, y + 0.2, z,
                 outcome.getExplosionPower(),
                 outcome.getAutoIgnitesGas(),
                 Level.ExplosionInteraction.TNT,
-                spectralBurst,
-                spectralBurst,
+                io.github.antonovichkorp.chemmod.content.ChemParticles.BURNING_FRAGMENT.get(),
+                ParticleTypes.FLASH,
                 Holder.direct(SoundEvents.FIREWORK_ROCKET_BLAST)
             );
         }
-
-        // If auto-igniting (Na/K/Rb/Cs/F2), also check if the newly evolved H2 cloud detonates
-        if (outcome.getAutoIgnitesGas()) {
-            checkAndExplodeCell(level, gas, pos);
-        }
+        // Do NOT fire a separate blue H2 gas detonation on top of alkali-water reaction;
+        // sodium's own blinding golden-yellow molten-fragment reaction already burned the local H2.
     }
 
     /**
@@ -214,20 +210,35 @@ public final class WorldChemistryEvents {
                 cx, cy, cz, power, primaryRgb, secondaryRgb
             )
         );
-        DustParticleOptions shockwaveParticle = new DustParticleOptions(rgbVec(secondaryRgb), 1.6F);
         level.explode(
             null, null, null,
             cx, cy, cz,
             power,
             true,
             Level.ExplosionInteraction.TNT,
-            shockwaveParticle,
+            io.github.antonovichkorp.chemmod.content.ChemParticles.SHOCKWAVE_FLASH.get(),
             ParticleTypes.FLASH,
             Holder.direct(blast.getRegime() == IsoProcessType.ISOCHORIC
                 ? SoundEvents.GENERIC_EXPLODE.value()
                 : SoundEvents.FIREWORK_ROCKET_LARGE_BLAST)
         );
         return true;
+    }
+
+    /** True if an open ignition source (fire, lava, torch, campfire) exists within 2 blocks of [pos]. */
+    public static boolean hasIgnitionSourceNearby(ServerLevel level, BlockPos pos) {
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dy = -1; dy <= 2; dy++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    cursor.set(pos.getX() + dx, pos.getY() + dy, pos.getZ() + dz);
+                    if (isIgnitionBlock(level.getBlockState(cursor))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /**

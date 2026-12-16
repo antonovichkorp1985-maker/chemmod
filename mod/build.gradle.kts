@@ -4,7 +4,7 @@ plugins {
 }
 
 base {
-    archivesName.set("chemmod")
+    archivesName.set("FundamentalScience")
 }
 
 java {

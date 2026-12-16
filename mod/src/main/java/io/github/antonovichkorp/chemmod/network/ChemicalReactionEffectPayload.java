@@ -107,27 +107,27 @@ public record ChemicalReactionEffectPayload(
                 // 1. Blinding central flash (no grey TNT cube!)
                 level.addAlwaysVisibleParticle(ParticleTypes.FLASH, true, p.x(), p.y(), p.z(), 0.0, 0.0, 0.0);
 
-                // 2. Expanding spherical shockwave shell of blue-white plasma
-                int ringPoints = (int) (48 * scale);
-                for (int i = 0; i < ringPoints; i++) {
+                // 2. Real custom fullbright expanding shockwave rings (NO redstone/colored dust smoke!)
+                int waveCount = (int) (18 * scale);
+                for (int i = 0; i < waveCount; i++) {
                     double theta = rng.nextDouble() * Math.PI * 2.0;
                     double phi = Math.acos(2.0 * rng.nextDouble() - 1.0);
                     double dx = Math.sin(phi) * Math.cos(theta);
                     double dy = Math.cos(phi);
                     double dz = Math.sin(phi) * Math.sin(theta);
-                    double speed = (0.35 + rng.nextDouble() * 0.45) * scale;
+                    double speed = (0.28 + rng.nextDouble() * 0.35) * scale;
                     level.addAlwaysVisibleParticle(
-                        spectralFlame, true,
-                        p.x() + dx * 0.25, p.y() + dy * 0.25, p.z() + dz * 0.25,
+                        io.github.antonovichkorp.chemmod.content.ChemParticles.SHOCKWAVE_FLASH.get(), true,
+                        p.x() + dx * 0.2, p.y() + dy * 0.2, p.z() + dz * 0.2,
                         dx * speed, dy * speed, dz * speed
                     );
                 }
 
-                // 3. Rising hot white H2O steam column
-                int steamCount = (int) (26 * scale);
+                // 3. Hot white vapor/steam rising cleanly (NO red smoke!)
+                int steamCount = (int) (22 * scale);
                 for (int i = 0; i < steamCount; i++) {
-                    double ox = (rng.nextDouble() - 0.5) * 1.2 * scale;
-                    double oz = (rng.nextDouble() - 0.5) * 1.2 * scale;
+                    double ox = (rng.nextDouble() - 0.5) * 1.1 * scale;
+                    double oz = (rng.nextDouble() - 0.5) * 1.1 * scale;
                     level.addParticle(
                         ParticleTypes.CLOUD,
                         p.x() + ox, p.y() + rng.nextDouble() * 0.6, p.z() + oz,
@@ -141,26 +141,26 @@ public record ChemicalReactionEffectPayload(
             }
 
             case CONFINED_GAS_DETONATION -> {
-                // Isochoric confined room blast: intense compressed high-overpressure shockwave + dense bouncing sparks
+                // Isochoric confined room blast: intense compressed shockwave rings + flying hot embers
                 level.addAlwaysVisibleParticle(ParticleTypes.FLASH, true, p.x(), p.y(), p.z(), 0.0, 0.0, 0.0);
-                int denseSparks = (int) (80 * scale);
-                for (int i = 0; i < denseSparks; i++) {
+                int waveCount = (int) (28 * scale);
+                for (int i = 0; i < waveCount; i++) {
                     double theta = rng.nextDouble() * Math.PI * 2.0;
                     double phi = Math.acos(2.0 * rng.nextDouble() - 1.0);
                     double dx = Math.sin(phi) * Math.cos(theta);
                     double dy = Math.cos(phi);
                     double dz = Math.sin(phi) * Math.sin(theta);
-                    double speed = (0.55 + rng.nextDouble() * 0.75) * scale;
+                    double speed = (0.45 + rng.nextDouble() * 0.55) * scale;
                     level.addAlwaysVisibleParticle(
-                        spectralFlame, true,
+                        io.github.antonovichkorp.chemmod.content.ChemParticles.SHOCKWAVE_FLASH.get(), true,
                         p.x(), p.y(), p.z(),
                         dx * speed, dy * speed, dz * speed
                     );
-                    if (i % 3 == 0) {
-                        level.addParticle(
-                            ParticleTypes.CRIT,
+                    if (i % 2 == 0) {
+                        level.addAlwaysVisibleParticle(
+                            io.github.antonovichkorp.chemmod.content.ChemParticles.BURNING_FRAGMENT.get(), true,
                             p.x(), p.y(), p.z(),
-                            dx * speed * 1.2, dy * speed * 1.2, dz * speed * 1.2
+                            dx * speed * 0.7, Math.abs(dy) * speed * 0.6 + 0.15, dz * speed * 0.7
                         );
                     }
                 }
@@ -233,32 +233,34 @@ public record ChemicalReactionEffectPayload(
             }
 
             case ALKALI_WATER_SPLASH -> {
-                // 1. Fountain of element-specific spectral flame sparks (Na=yellow, K=lilac, Li=crimson, Cs=blue)
-                int sparks = (int) (40 * scale);
-                for (int i = 0; i < sparks; i++) {
+                // 1. Real ballistic flying burning molten metal chunks (bounce across water with bright golden/spectral trails!)
+                int chunks = (int) (22 * scale);
+                for (int i = 0; i < chunks; i++) {
                     double angle = rng.nextDouble() * Math.PI * 2.0;
-                    double radial = (0.12 + rng.nextDouble() * 0.32) * scale;
-                    double vy = 0.22 + rng.nextDouble() * 0.42 * scale;
+                    double radial = (0.16 + rng.nextDouble() * 0.36) * scale;
+                    double vy = 0.28 + rng.nextDouble() * 0.45 * scale;
                     level.addAlwaysVisibleParticle(
-                        spectralFlame, true,
-                        p.x() + Math.cos(angle) * 0.15,
-                        p.y() + 0.15,
-                        p.z() + Math.sin(angle) * 0.15,
+                        io.github.antonovichkorp.chemmod.content.ChemParticles.BURNING_FRAGMENT.get(), true,
+                        p.x() + Math.cos(angle) * 0.12,
+                        p.y() + 0.18,
+                        p.z() + Math.sin(angle) * 0.12,
                         Math.cos(angle) * radial, vy, Math.sin(angle) * radial
                     );
                 }
+                // Bright yellow-white flash at the water reaction point
+                level.addAlwaysVisibleParticle(ParticleTypes.FLASH, true, p.x(), p.y() + 0.2, p.z(), 0.0, 0.0, 0.0);
 
-                // 2. Low hugging horizontal alkaline mist ring across the water surface
-                int mistRing = 32;
+                // 2. Low hugging white steam/alkali mist over the water surface
+                int mistRing = 24;
                 for (int i = 0; i < mistRing; i++) {
                     double angle = (Math.PI * 2.0 * i) / mistRing;
-                    double r = 0.35 + rng.nextDouble() * 0.85 * scale;
+                    double r = 0.3 + rng.nextDouble() * 0.8 * scale;
                     level.addParticle(
-                        ParticleTypes.CAMPFIRE_COSY_SMOKE,
+                        ParticleTypes.CLOUD,
                         p.x() + Math.cos(angle) * r,
-                        p.y() + 0.08,
+                        p.y() + 0.12,
                         p.z() + Math.sin(angle) * r,
-                        Math.cos(angle) * 0.04, 0.05 + rng.nextDouble() * 0.05, Math.sin(angle) * 0.04
+                        Math.cos(angle) * 0.04, 0.06 + rng.nextDouble() * 0.06, Math.sin(angle) * 0.04
                     );
                 }
 

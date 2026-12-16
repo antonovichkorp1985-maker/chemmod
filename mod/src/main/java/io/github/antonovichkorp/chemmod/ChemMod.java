@@ -4,6 +4,7 @@ import io.github.antonovichkorp.chemmod.content.ChemBlockEntities;
 import io.github.antonovichkorp.chemmod.content.ChemBlocks;
 import io.github.antonovichkorp.chemmod.content.ChemComponents;
 import io.github.antonovichkorp.chemmod.content.ChemItems;
+import io.github.antonovichkorp.chemmod.content.ChemParticles;
 import io.github.antonovichkorp.chemmod.content.GasMaskItem;
 import io.github.antonovichkorp.chemmod.content.ChemMenus;
 import io.github.antonovichkorp.chemmod.gas.ChemAttachments;
@@ -29,6 +30,7 @@ public final class ChemMod {
         ChemBlocks.register(modEventBus);
         ChemBlockEntities.register(modEventBus);
         ChemItems.register(modEventBus);
+        ChemParticles.register(modEventBus);
         GasMaskItem.registerMaterials(modEventBus);
         ChemMenus.register(modEventBus);
         modEventBus.addListener(ChemMod::registerPayloads);

@@ -215,19 +215,6 @@ public final class ChemItems {
                 output.accept(new ItemStack(THORIUM_232_REFERENCE_SOURCE.get()));
                 output.accept(new ItemStack(GAS_MASK.get()));
                 output.accept(new ItemStack(RESPIRATOR_FILTER.get()));
-                output.accept(new ItemStack(CABLE_TERMINAL_BARE.get()));
-                output.accept(new ItemStack(CABLE_TERMINAL_INSULATED.get()));
-                output.accept(new ItemStack(GALVANIC_BATTERY.get()));
-                output.accept(new ItemStack(DYNAMO_GENERATOR.get()));
-                output.accept(new ItemStack(ELECTRIC_HEATER.get()));
-                output.accept(new ItemStack(GAS_SENSOR.get()));
-                output.accept(new ItemStack(THERMO_SENSOR.get()));
-                output.accept(new ItemStack(FE_POWER_GATEWAY.get()));
-                output.accept(new ItemStack(RELAY_CONTACTOR.get()));
-                output.accept(new ItemStack(ELECTRIC_VALVE.get()));
-                output.accept(new ItemStack(SHIELDED_CABLE_TERMINAL.get()));
-                output.accept(new ItemStack(TELEMETRY_CHANNEL.get()));
-                output.accept(new ItemStack(PLC_CONTROLLER.get()));
                 MATERIAL_ITEMS.forEach(registration -> output.accept(new ItemStack(registration.holder().get())));
                 MOLTEN_ITEMS.forEach(registration -> output.accept(defaultMoltenStack(registration)));
             })
