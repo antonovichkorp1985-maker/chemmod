@@ -446,16 +446,24 @@ class FirstPrinciplesChemistryAndNuclearTest {
             .stepPhosphorCharge(charged.storedEnergyFraction, lightIntensity = 0.0, dtSeconds = 10.0)
         assertTrue(glowingInDark.afterglowBrightness > 0.60 && glowingInDark.storedEnergyFraction < charged.storedEnergyFraction)
 
-        // Solution supersaturation (cooling hot saturated NaCl precipitates excess) & supersaturated vapor condensation
+        // Solution supersaturation: undisturbed stays METASTABLE; seed crystal triggers crystallization!
         val hotUnsat = SolutionConcentrationAndSaturationEngine.evaluateSolution(nacl, 6.0, 1.0, temperatureK = 360.0)
-        val coldSuper = SolutionConcentrationAndSaturationEngine.evaluateSolution(nacl, 6.0, 1.0, temperatureK = 275.0)
+        val coldMetastable = SolutionConcentrationAndSaturationEngine.evaluateSolution(nacl, 6.0, 1.0, temperatureK = 275.0, trigger = NucleationTrigger.NONE)
+        val coldSeeded = SolutionConcentrationAndSaturationEngine.evaluateSolution(nacl, 6.0, 1.0, temperatureK = 275.0, trigger = NucleationTrigger.SEED_CRYSTAL)
         assertEquals(SolutionSaturationState.UNSATURATED, hotUnsat.state)
-        assertEquals(SolutionSaturationState.SUPERSATURATED, coldSuper.state)
-        assertTrue(coldSuper.excessMolesToCrystallize > 0.5)
+        assertEquals(SolutionSaturationState.SUPERSATURATED, coldMetastable.state)
+        assertTrue(coldMetastable.isMetastable && !coldMetastable.crystallizesNow, "Undisturbed supersaturated solution must stay metastable!")
+        assertTrue(coldSeeded.crystallizesNow && coldSeeded.excessMolesToCrystallize > 0.5)
 
-        val supersatSteam = SolutionConcentrationAndSaturationEngine.evaluateVaporSaturation(h2o, partialPressurePa = 50_000.0, temperatureK = 293.15)
-        assertEquals(VaporSaturationState.SUPERSATURATED_VAPOR, supersatSteam.state)
-        assertTrue(supersatSteam.condensesToLiquid)
+        val pVap293 = io.github.antonovichkorp.chemmod.core.physics.PhaseDiagramEngine.evaluatePhase(h2o, 293.15, 101_325.0).vaporPressurePa
+        val supersatSteamCalm = SolutionConcentrationAndSaturationEngine.evaluateVaporSaturation(
+            h2o, partialPressurePa = pVap293 * 1.5, temperatureK = 293.15, trigger = NucleationTrigger.NONE
+        )
+        val supersatSteamDust = SolutionConcentrationAndSaturationEngine.evaluateVaporSaturation(
+            h2o, partialPressurePa = pVap293 * 1.5, temperatureK = 293.15, trigger = NucleationTrigger.DUST_NUCLEATION_SITE
+        )
+        assertTrue(supersatSteamCalm.isMetastable && !supersatSteamCalm.condensesToLiquid)
+        assertTrue(supersatSteamDust.condensesToLiquid)
 
         // Electromagnetism: Fe ferromagnetic below Curie T_C=1043 K, paramagnetic above T_C; Si semiconductor rises with T; Cu metal drops with T
         val feCold = io.github.antonovichkorp.chemmod.core.physics.ElectromagnetismMaterialEngine.evaluate(fe, 293.15)
@@ -472,5 +480,34 @@ class FirstPrinciplesChemistryAndNuclearTest {
         val cuHot = io.github.antonovichkorp.chemmod.core.physics.ElectromagnetismMaterialEngine.evaluate(cu, 800.0)
         assertEquals(io.github.antonovichkorp.chemmod.core.physics.MagneticClass.DIAMAGNETIC, cuCold.magneticClass)
         assertTrue(cuCold.conductivitySiemensPerMeter > cuHot.conductivitySiemensPerMeter)
+
+        // Solar irradiance: sunny noon >> overcast >> night
+        val sunnyNoon = io.github.antonovichkorp.chemmod.core.physics.SolarIrradianceEngine.evaluate(0.0, cloudCoverFraction = 0.0)
+        val cloudyNoon = io.github.antonovichkorp.chemmod.core.physics.SolarIrradianceEngine.evaluate(0.0, cloudCoverFraction = 0.9)
+        val night = io.github.antonovichkorp.chemmod.core.physics.SolarIrradianceEngine.evaluate(0.5, cloudCoverFraction = 0.0)
+        assertTrue(sunnyNoon.irradianceWattsPerM2 > 900.0)
+        assertTrue(cloudyNoon.irradianceWattsPerM2 < sunnyNoon.irradianceWattsPerM2 * 0.45)
+        assertEquals(0.0, night.irradianceWattsPerM2)
+
+        // Electrical laws: Ohm, Kirchhoff, Faraday electrolysis & induction
+        val wire = io.github.antonovichkorp.chemmod.core.physics.ElectricalLawsEngine.evaluateConductor(cu, 1.0, 1.0e-6, 1.0)
+        assertTrue(wire.resistanceOhms in 0.01..0.03 && wire.currentAmps > 30.0 && wire.jouleHeatJoules > 30.0)
+        assertEquals(15.0, io.github.antonovichkorp.chemmod.core.physics.ElectricalLawsEngine.seriesResistanceOhms(listOf(5.0, 10.0)))
+        assertTrue(kotlin.math.abs(io.github.antonovichkorp.chemmod.core.physics.ElectricalLawsEngine.parallelResistanceOhms(listOf(10.0, 10.0)) - 5.0) < 1.0e-9)
+        val cuPlatedGrams = io.github.antonovichkorp.chemmod.core.physics.ElectricalLawsEngine.faradayElectrolysisMassGrams(63.546, 2.0, 3600.0, 2)
+        assertTrue(cuPlatedGrams in 2.3..2.45, "Expected ~2.37 g Cu plated at 2 A for 1 h, got $cuPlatedGrams")
+
+        // Mass-scaled blast: 1 g Cs (~0.0075 mol) vs 1 kg Cs (~7.5 mol)
+        val cs = Molecule.fromSMILESlike("[Cs]")
+        val oneGramCs = PeriodicInorganicEngine.reactWithWater(cs, 0.0075)!!
+        val oneKgCs = PeriodicInorganicEngine.reactWithWater(cs, 7.5)!!
+        assertTrue(oneKgCs.explosionPower > oneGramCs.explosionPower * 4.0F, "1 kg Cs (${oneKgCs.explosionPower}) must dwarf 1 g Cs (${oneGramCs.explosionPower})")
+
+        // Regioselectivity: 1,3-butadiene kinetic 1,2-addition (cold) vs thermodynamic 1,4-addition (warm)
+        val butadiene = Molecule.fromSMILESlike("C=CC=C")
+        val coldAdd = OrganicMechanismEngine.evaluateConjugatedDieneAddition(butadiene, 240.0)!!
+        val hotAdd = OrganicMechanismEngine.evaluateConjugatedDieneAddition(butadiene, 340.0)!!
+        assertEquals("KINETIC_1_2", coldAdd.dominantControl)
+        assertEquals("THERMODYNAMIC_1_4", hotAdd.dominantControl)
     }
 }

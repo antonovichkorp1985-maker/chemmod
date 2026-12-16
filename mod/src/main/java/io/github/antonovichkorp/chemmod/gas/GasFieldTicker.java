@@ -84,11 +84,12 @@ public final class GasFieldTicker {
             var contents = gas.molecularContentsIn(cell);
             if (contents.isEmpty()) continue;
 
-            // Live UV sunlight photochemistry (e.g. CH4 + Cl2 --(hν)--> CH3Cl + HCl only in daylight!)
-            if (outdoors && level.isDay() && !level.isRaining() && contents.size() >= 2) {
+            // Live UV sunlight photochemistry driven by real solar elevation & cloud/weather transmission!
+            double uv = io.github.antonovichkorp.chemmod.integration.SolarIrradianceAdapter.uvTransmissionFraction(level, origin.above(2));
+            if (uv > 0.05 && contents.size() >= 2) {
                 var mols = contents.stream().map(GasMolecularAmount::getMolecule).toList();
                 var photo = io.github.antonovichkorp.chemmod.core.physics.PhotochemistryAndPhosphorEngine
-                    .evaluatePhotochemicalReaction(mols, 0.85);
+                    .evaluatePhotochemicalReaction(mols, uv);
                 if (photo != null && photo.getProceeds()) {
                     Molecule ch4 = Molecule.Companion.fromSMILESlike("C");
                     Molecule cl2 = Molecule.Companion.fromSMILESlike("ClCl");

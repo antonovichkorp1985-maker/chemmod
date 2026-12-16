@@ -297,6 +297,55 @@ object OrganicMechanismEngine {
         return ester to water
     }
 
+    /**
+     * Evaluates kinetic (1,2-addition, low T) vs thermodynamic (1,4-addition, high T) regioselectivity
+     * for electrophilic addition to a conjugated diene (`C=C-C=C`), derived directly from graph topology & T.
+     */
+    @JvmStatic
+    fun evaluateConjugatedDieneAddition(diene: Molecule, temperatureK: Double): DieneAdditionSelectivity? {
+        if (!hasConjugatedDiene(diene)) return null
+        // Kinetic 1,2-product dominates at low T (< 273 K); thermodynamic 1,4-product dominates at elevated T (> 313 K)
+        val frac14 = (1.0 / (1.0 + kotlin.math.exp(-(temperatureK - 293.15) / 18.0))).coerceIn(0.05, 0.95)
+        val frac12 = 1.0 - frac14
+        val control = if (frac14 >= 0.5) "THERMODYNAMIC_1_4" else "KINETIC_1_2"
+        return DieneAdditionSelectivity(
+            fraction12Adduct = frac12,
+            fraction14Adduct = frac14,
+            dominantControl = control,
+        )
+    }
+
+    /** True if the molecule contains a conjugated `C=C-C=C` diene motif. */
+    @JvmStatic
+    fun hasConjugatedDiene(molecule: Molecule): Boolean {
+        val g = molecule.graph
+        val doubleC = g.bonds.filter {
+            it.order == BondOrder.DOUBLE &&
+                g.atom(it.first).element.atomicNumber == 6 &&
+                g.atom(it.second).element.atomicNumber == 6
+        }
+        if (doubleC.size < 2) return false
+        for (i in doubleC.indices) {
+            for (j in i + 1 until doubleC.size) {
+                val aSet = setOf(doubleC[i].first, doubleC[i].second)
+                val bSet = setOf(doubleC[j].first, doubleC[j].second)
+                if (aSet.intersect(bSet).isNotEmpty()) continue
+                val linkedBySingle = g.bonds.any { b ->
+                    b.order == BondOrder.SINGLE &&
+                        ((b.first in aSet && b.second in bSet) || (b.second in aSet && b.first in bSet))
+                }
+                if (linkedBySingle) return true
+            }
+        }
+        return false
+    }
+
+    data class DieneAdditionSelectivity(
+        val fraction12Adduct: Double,
+        val fraction14Adduct: Double,
+        val dominantControl: String,
+    )
+
     private fun isHydroxideDonor(molecule: Molecule): Boolean {
         val g = molecule.graph
         for (o in g.atoms) {

@@ -7,6 +7,17 @@ import io.github.antonovichkorp.chemmod.core.physics.AggregateState
 import io.github.antonovichkorp.chemmod.core.physics.PhaseDiagramEngine
 import kotlin.math.exp
 
+enum class NucleationTrigger {
+    /** Undisturbed clean vessel/air: supersaturated solutions & vapors stay METASTABLE! */
+    NONE,
+    /** Dropping a seed crystal breaks metastability immediately. */
+    SEED_CRYSTAL,
+    /** Mechanical shock / shaking / stirring triggers nucleation. */
+    MECHANICAL_SHOCK,
+    /** Dust / rough surface condensation nuclei trigger vapor condensation. */
+    DUST_NUCLEATION_SITE,
+}
+
 enum class SolutionSaturationState {
     UNSATURATED,
     SATURATED,
@@ -21,7 +32,11 @@ data class SolutionConcentrationAssessment(
     /** Ratio C / S(T) (> 1.0 => supersaturated!). */
     val saturationRatio: Double,
     val state: SolutionSaturationState,
-    /** Moles of solute that will crystallize/precipitate out on nucleation or cooling (0 if unsaturated). */
+    /** True when supersaturated yet undisturbed (no external trigger & below spinodal limit). */
+    val isMetastable: Boolean,
+    /** True only when an external trigger (seed crystal / shock) or extreme supersaturation forces crystallization NOW. */
+    val crystallizesNow: Boolean,
+    /** Moles of solute that crystallize once triggered (0 if unsaturated or still metastable). */
     val excessMolesToCrystallize: Double,
 )
 
@@ -34,9 +49,12 @@ enum class VaporSaturationState {
 data class VaporSaturationAssessment(
     val partialPressurePa: Double,
     val equilibriumVaporPressurePa: Double,
-    /** Relative saturation P_partial / P_vap(T) (> 1.0 => supersaturated vapor -> condenses!). */
+    /** Relative saturation P_partial / P_vap(T) (> 1.0 => supersaturated vapor!). */
     val relativeSaturation: Double,
     val state: VaporSaturationState,
+    /** True when supersaturated vapor has no condensation nuclei and stays metastable. */
+    val isMetastable: Boolean,
+    /** True only when dust/nucleation sites or extreme supersaturation (spinodal > 3.0) trigger condensation. */
     val condensesToLiquid: Boolean,
 )
 
@@ -59,6 +77,7 @@ object SolutionConcentrationAndSaturationEngine {
         soluteMoles: Double,
         solventVolumeLiters: Double,
         temperatureK: Double = 293.15,
+        trigger: NucleationTrigger = NucleationTrigger.NONE,
     ): SolutionConcentrationAssessment {
         require(soluteMoles >= 0.0 && solventVolumeLiters > 0.0 && temperatureK > 0.0)
         val molarity = soluteMoles / solventVolumeLiters
@@ -93,13 +112,19 @@ object SolutionConcentrationAndSaturationEngine {
             ratio >= 0.96 -> SolutionSaturationState.SATURATED
             else -> SolutionSaturationState.UNSATURATED
         }
-        val excess = if (ratio > 1.0) (molarity - sAtT) * solventVolumeLiters else 0.0
+        // Supersaturated solution stays METASTABLE unless externally triggered or past spinodal limit (ratio >= 3.0)!
+        val triggered = trigger != NucleationTrigger.NONE || ratio >= 3.0
+        val crystallizesNow = state == SolutionSaturationState.SUPERSATURATED && triggered
+        val isMetastable = state == SolutionSaturationState.SUPERSATURATED && !triggered
+        val excess = if (crystallizesNow) (molarity - sAtT) * solventVolumeLiters else 0.0
 
         return SolutionConcentrationAssessment(
             molarityMolPerL = molarity,
             solubilityLimitMolPerL = sAtT,
             saturationRatio = ratio,
             state = state,
+            isMetastable = isMetastable,
+            crystallizesNow = crystallizesNow,
             excessMolesToCrystallize = excess,
         )
     }
@@ -111,6 +136,7 @@ object SolutionConcentrationAndSaturationEngine {
         partialPressurePa: Double,
         temperatureK: Double = 293.15,
         totalPressurePa: Double = 101_325.0,
+        trigger: NucleationTrigger = NucleationTrigger.NONE,
     ): VaporSaturationAssessment {
         require(partialPressurePa >= 0.0 && temperatureK > 0.0)
         val pVap = PhaseDiagramEngine.evaluatePhase(molecule, temperatureK, totalPressurePa).vaporPressurePa.coerceAtLeast(1.0e-6)
@@ -120,12 +146,16 @@ object SolutionConcentrationAndSaturationEngine {
             rel >= 0.96 -> VaporSaturationState.SATURATED_VAPOR
             else -> VaporSaturationState.UNSATURATED_VAPOR
         }
+        val triggered = trigger != NucleationTrigger.NONE || rel >= 3.5
+        val condenses = state == VaporSaturationState.SUPERSATURATED_VAPOR && triggered
+        val metastable = state == VaporSaturationState.SUPERSATURATED_VAPOR && !triggered
         return VaporSaturationAssessment(
             partialPressurePa = partialPressurePa,
             equilibriumVaporPressurePa = pVap,
             relativeSaturation = rel,
             state = state,
-            condensesToLiquid = rel > 1.02,
+            isMetastable = metastable,
+            condensesToLiquid = condenses,
         )
     }
 }

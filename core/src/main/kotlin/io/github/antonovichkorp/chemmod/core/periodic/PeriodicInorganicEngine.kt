@@ -51,13 +51,15 @@ object PeriodicInorganicEngine {
             val p = PeriodicLaw.period(el)
             val h2 = Molecule.fromSMILESlike("[H][H]")
 
-            // Group 1 Alkali metals: 2 M + 2 H2O -> 2 MOH + H2↑ + heat (violence scales down the group!)
+            // Group 1 Alkali metals: 2 M + 2 H2O -> 2 MOH + H2↑ + heat (energy scales with moles; blast ~ E^(1/3)!)
             if (fam == ElementFamily.ALKALI_METAL) {
                 val hydroxide = runCatching { Molecule.fromSMILESlike("[${el.symbol}]O") }.getOrNull()
                 val products = listOfNotNull(hydroxide, h2)
                 val heatKj = 180.0 + 35.0 * (p - 2) // Li ~180, Na ~215, K ~250, Rb ~285, Cs ~320 kJ/mol
-                // Li (p=2): vigorous fizz (0.0 blast); Na (p=3): fiery pop (1.6); K (p=4): 2.6; Rb: 3.6; Cs: 4.5
-                val blast = if (p <= 2) 0.0f else (0.8f + 0.9f * (p - 2)).coerceAtMost(5.0f)
+                val totalEnergyKj = heatKj * moles
+                // Hopkinson-Cranz / Taylor-Sedov cube-root blast scaling: 1 g Cs (~2.4 kJ) -> tiny pop (~0.6), 1 kg Cs (~2400 kJ) -> massive blast (~8.5)!
+                val baseFactor = if (p <= 2) 0.0 else (0.55 + 0.45 * (p - 2))
+                val blast = if (p <= 2) 0.0f else (baseFactor * kotlin.math.cbrt(totalEnergyKj / 120.0)).toFloat().coerceIn(0.4f, 9.0f)
                 return LiveInorganicReaction(
                     reactionClass = "alkali_metal_water",
                     equation = "2 ${el.symbol} + 2 H2O -> 2 ${el.symbol}OH + H2",
