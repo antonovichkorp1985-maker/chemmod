@@ -113,8 +113,13 @@ object ProceduralMineralogyEngine {
         return h xor (h ushr 31)
     }
 
-    private fun sampleForElement(element: Element, zone: GeochemicalZone, variant: Int): ProceduralMineralSample {
-        val (smiles, family) = buildMineralFormulaSmiles(element, zone, variant)
+    private fun sampleForElement(
+        element: Element,
+        zone: GeochemicalZone,
+        variant: Int,
+        coCation: Element? = null,
+    ): ProceduralMineralSample {
+        val (smiles, family) = buildMineralFormulaSmiles(element, zone, variant, coCation)
         val mol = runCatching { Molecule.fromSMILESlike(smiles) }
             .getOrNull()
             ?.takeIf { it.validate().isEmpty() }
@@ -203,10 +208,10 @@ object ProceduralMineralogyEngine {
         }.ifEmpty { candidates }
         val sporadicEl = sporadicPool[Math.floorMod(h3, sporadicPool.size.toLong()).toInt()]
 
-        val primary = sampleForElement(primaryEl, zone, Math.floorMod(h0 ushr 16, 4L).toInt())
-        val secondary = sampleForElement(secondaryEl, zone, Math.floorMod(h1 ushr 16, 4L).toInt())
-        val between = sampleForElement(gangueEl, zone, Math.floorMod(h2 ushr 16, 4L).toInt())
-        val sporadic = sampleForElement(sporadicEl, zone, Math.floorMod(h3 ushr 16, 4L).toInt())
+        val primary = sampleForElement(primaryEl, zone, Math.floorMod(h0 ushr 16, 10L).toInt(), secondaryEl)
+        val secondary = sampleForElement(secondaryEl, zone, Math.floorMod(h1 ushr 16, 10L).toInt(), primaryEl)
+        val between = sampleForElement(gangueEl, zone, Math.floorMod(h2 ushr 16, 10L).toInt(), null)
+        val sporadic = sampleForElement(sporadicEl, zone, Math.floorMod(h3 ushr 16, 10L).toInt(), primaryEl)
 
         return GeologicalVeinProvince(px, py, pz, zone, primary, secondary, between, sporadic)
     }
@@ -251,47 +256,94 @@ object ProceduralMineralogyEngine {
         }
     }
 
-    /** Builds a charge-balanced mineral SMILES graph strictly from [element]'s oxidation state and [zone]. */
+    /**
+     * Builds a charge-balanced Strunz-class mineral SMILES graph strictly from [element]'s oxidation state,
+     * [zone], and optional co-occurring [coCation] (double sulfides, silicates, phosphates, borates,
+     * tungstates/chromates/molybdates/titanates, double carbonates, spinels, halides, sulfates, oxides, native).
+     */
     @JvmStatic
-    fun buildMineralFormulaSmiles(element: Element, zone: GeochemicalZone, variant: Int): Pair<String, String> {
+    @JvmOverloads
+    fun buildMineralFormulaSmiles(
+        element: Element,
+        zone: GeochemicalZone,
+        variant: Int,
+        coCation: Element? = null,
+    ): Pair<String, String> {
         val sym = element.symbol
         val fam = PeriodicLaw.family(element)
-        // Non-metals / metalloids: elemental or oxide (e.g. C graphite, S sulfur, SiO2 quartz)
+        // Non-metals / metalloids: quartz, borates, phosphates, native sulfur/graphite/selenium/arsenic
         if (!PeriodicLaw.isMetal(element)) {
-            if (sym == "Si") return "O=[Si]=O" to "silicate_oxide"
-            if (sym == "S" || sym == "C" || sym == "Se" || sym == "Te") return "[$sym]" to "native"
-            return "[$sym]" to "native"
+            return when (sym) {
+                "Si" -> if (variant % 2 == 0) "O=[Si]=O" to "silicate_quartz" else "[Ca+2].[O-][Si](=O)[O-]" to "silicate_wollastonite"
+                "B" -> "[Na+].[Na+].[Na+].[O-]B([O-])[O-]" to "borate"
+                "P" -> "[Ca+2].[Ca+2].[Ca+2].[O-]P(=O)([O-])[O-].[O-]P(=O)([O-])[O-]" to "phosphate_apatite"
+                "As" -> if (zone == GeochemicalZone.HYDROTHERMAL_SULFIDE) "S=[As]S[As]=S" to "sulfide_orpiment" else "[$sym]" to "native"
+                "S", "C", "Se", "Te" -> "[$sym]" to "native"
+                else -> "[$sym]" to "native"
+            }
         }
 
         val ox = PeriodicLaw.primaryOxidationState(element).coerceIn(1, 4)
-        // Noble siderophiles (Au, Pt, Pd, Ir, Os, Ru, Rh, Ag) frequently occur as native metals at depth
         val e0 = PeriodicLaw.estimatedReductionPotentialVolts(element) ?: -1.0
-        if (zone == GeochemicalZone.DEEP_PEGMATITE_REDUCING && e0 > 0.5 && variant % 2 == 0) {
+        if (zone == GeochemicalZone.DEEP_PEGMATITE_REDUCING && e0 > 0.5 && variant % 3 == 0) {
             return "[$sym]" to "native"
         }
 
+        val coMetal = coCation?.takeIf { PeriodicLaw.isMetal(it) && it.symbol != sym }
+        val coOx = coMetal?.let { PeriodicLaw.primaryOxidationState(it).coerceIn(1, 4) }
+
         return when (zone) {
             GeochemicalZone.SHALLOW_OXIDIZING_EVAPORITE -> when {
-                ox == 1 && variant == 0 -> "[$sym+].[Cl-]" to "halide"
-                ox == 1 && variant == 1 -> "[$sym+].[F-]" to "fluoride"
-                ox == 1 && variant == 2 -> "[$sym+].[$sym+].[O-]C(=O)[O-]" to "carbonate"
+                // Double carbonate (e.g. dolomite CaMg(CO3)2) when two divalent lithophiles co-occur
+                ox == 2 && coMetal != null && coOx == 2 && variant == 5 ->
+                    "[$sym+2].[${coMetal.symbol}+2].[O-]C(=O)[O-].[O-]C(=O)[O-]" to "double_carbonate"
+                // Silicates (nesosilicates M2SiO4 / metasilicates MSiO3)
+                ox == 2 && variant == 6 -> "[$sym+2].[O-][Si](=O)[O-]" to "inosilicate"
+                ox == 2 && variant == 7 -> "[$sym+2].[$sym+2].[O-][Si]([O-])([O-])[O-]" to "nesosilicate"
+                // Borates & Phosphates
+                ox == 1 && variant == 6 -> "[$sym+].[$sym+].[$sym+].[O-]B([O-])[O-]" to "borate"
+                ox == 1 && variant == 7 -> "[$sym+].[$sym+].[$sym+].[O-]P(=O)([O-])[O-]" to "phosphate"
+                ox == 3 && variant == 6 -> "[$sym+3].[O-]P(=O)([O-])[O-]" to "phosphate"
+                ox == 3 && variant == 7 -> "[$sym+3].[O-]B([O-])[O-]" to "borate"
+                // Nitrates (saltpeter evaporites)
+                ox == 1 && variant == 8 -> "[$sym+].[O-][N+](=O)[O-]" to "nitrate"
+                // Basic hydroxy-carbonate (malachite/hydrozincite class)
+                ox == 2 && variant == 8 -> "[$sym+2].[$sym+2].[OH-].[OH-].[O-]C(=O)[O-]" to "hydroxy_carbonate"
+                // Classic evaporite halides, fluorides, carbonates, sulfates, oxides
+                ox == 1 && variant % 4 == 0 -> "[$sym+].[Cl-]" to "halide"
+                ox == 1 && variant % 4 == 1 -> "[$sym+].[F-]" to "fluoride"
+                ox == 1 && variant % 4 == 2 -> "[$sym+].[$sym+].[O-]C(=O)[O-]" to "carbonate"
                 ox == 1 -> "[$sym+].[$sym+].[O-]S(=O)(=O)[O-]" to "sulfate"
-                ox == 2 && variant == 0 -> "[$sym+2].[O-]C(=O)[O-]" to "carbonate"
-                ox == 2 && variant == 1 -> "[$sym+2].[O-]S(=O)(=O)[O-]" to "sulfate"
-                ox == 2 && variant == 2 -> "[$sym+2].[F-].[F-]" to "fluoride"
+                ox == 2 && variant % 4 == 0 -> "[$sym+2].[O-]C(=O)[O-]" to "carbonate"
+                ox == 2 && variant % 4 == 1 -> "[$sym+2].[O-]S(=O)(=O)[O-]" to "sulfate"
+                ox == 2 && variant % 4 == 2 -> "[$sym+2].[F-].[F-]" to "fluoride"
                 ox == 2 -> "O=[$sym]" to "oxide"
                 ox == 3 -> "O=[$sym]O[$sym]=O" to "oxide"
                 else -> "O=[$sym]=O" to "oxide"
             }
             GeochemicalZone.HYDROTHERMAL_SULFIDE -> when {
+                // Double sulfide (chalcopyrite CuFeS2 / pentlandite / stannite class)
+                ox == 2 && coMetal != null && coOx == 2 && variant in 5..6 ->
+                    "[$sym+2].[${coMetal.symbol}+2].[S-2].[S-2]" to "double_sulfide"
+                // Selenide & Arsenate hydrothermal minerals
+                ox == 2 && variant == 7 -> "[$sym+2].[Se-2]" to "selenide"
+                ox == 2 && variant == 8 -> "[$sym+2].[O-][W](=O)(=O)[O-]" to "tungstate"
+                ox == 2 && variant == 9 -> "[$sym+2].[O-][Mo](=O)(=O)[O-]" to "molybdate"
+                ox == 1 && variant == 7 -> "[$sym+].[$sym+].[Se-2]" to "selenide"
                 ox == 1 -> "[$sym+].[$sym+].[S-2]" to "sulfide"
-                ox == 2 && variant != 3 -> "[$sym+2].[S-2]" to "sulfide"
+                ox == 2 && variant % 4 != 3 -> "[$sym+2].[S-2]" to "sulfide"
                 ox == 2 -> "O=[$sym]" to "oxide"
                 ox == 3 && variant % 2 == 0 -> "S=[$sym]S[$sym]=S" to "sulfide"
                 ox == 3 -> "O=[$sym]O[$sym]=O" to "oxide"
                 else -> "S=[$sym]=S" to "sulfide"
             }
             GeochemicalZone.DEEP_PEGMATITE_REDUCING -> when {
+                // Spinel / Chromite / Titanate / Ilmenite / Zircon-silicate deep pegmatite & magmatic minerals
+                ox == 2 && variant == 5 -> "[$sym+2].[O-][Ti](=O)[O-]" to "titanate"
+                ox == 2 && variant == 6 -> "[$sym+2].[O-][Cr](=O)(=O)[O-]" to "chromate"
+                ox == 2 && variant == 7 -> "[$sym+2].[$sym+2].[O-][Si]([O-])([O-])[O-]" to "olivine_silicate"
+                ox == 4 && variant == 5 -> "[$sym+4].[O-][Si]([O-])([O-])[O-]" to "zircon_silicate"
+                ox == 3 && variant == 5 -> "[$sym+3].[O-]P(=O)([O-])[O-]" to "monazite_phosphate"
                 fam == ElementFamily.ACTINIDE || ox == 4 -> "O=[$sym]=O" to "oxide"
                 ox == 3 -> "O=[$sym]O[$sym]=O" to "oxide"
                 ox == 2 && variant % 2 == 0 -> "[$sym+2].[S-2]" to "sulfide"

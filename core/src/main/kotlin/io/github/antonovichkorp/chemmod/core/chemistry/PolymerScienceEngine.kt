@@ -118,4 +118,63 @@ object PolymerScienceEngine {
             crosslinkDensity = xLink,
         )
     }
+
+    data class VesselPolymerizationResult(
+        val occurred: Boolean,
+        val monomerFormula: String,
+        val polymerMassGrams: Double,
+        val remainingGasMoles: Double,
+        val gasPressureDropFraction: Double,
+        val polymerProperties: PolymerProperties?,
+    )
+
+    /**
+     * Evaluates spontaneous free-radical addition polymerization of a pressurized unsaturated monomer
+     * inside a sealed metal cylinder (the 1938 Roy Plunkett / Teflon effect: gas pressure drops to ~0
+     * while total cylinder mass stays 100% conserved because the gas turned into solid polymer powder!).
+     *
+     * Derived strictly from molecular graph (C=C double bond + fluorination/strain activation + pressure).
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateSpontaneousVesselPolymerization(
+        monomer: Molecule,
+        molesInVessel: Double,
+        pressurePascals: Double,
+        temperatureKelvin: Double = 298.15,
+        ironWallCatalyst: Boolean = true,
+    ): VesselPolymerizationResult {
+        if (molesInVessel <= 0.0) {
+            return VesselPolymerizationResult(false, monomer.formula(), 0.0, 0.0, 0.0, null)
+        }
+        val g = monomer.graph
+        val hasAlkene = g.bonds.any { b ->
+            b.order == BondOrder.DOUBLE &&
+                g.atom(b.first).element.symbol == "C" &&
+                g.atom(b.second).element.symbol == "C"
+        }
+        if (!hasAlkene) {
+            return VesselPolymerizationResult(false, monomer.formula(), 0.0, molesInVessel, 0.0, null)
+        }
+        val fCount = g.atoms.count { it.element.symbol == "F" }
+        // Tetrafluoroethylene & fluorinated alkenes have very low activation energy on Fe/oxide cylinder walls
+        val thresholdPa = when {
+            fCount >= 2 && ironWallCatalyst -> 150_000.0
+            ironWallCatalyst -> 300_000.0
+            else -> 600_000.0
+        }
+        if (pressurePascals < thresholdPa && temperatureKelvin < 340.0) {
+            return VesselPolymerizationResult(false, monomer.formula(), 0.0, molesInVessel, 0.0, null)
+        }
+        val massGrams = molesInVessel * monomer.molarMass()
+        val props = synthesizePolymer(monomer, degreeOfPolymerizationN = 5_000, crosslinkDensity = 0.0)
+        return VesselPolymerizationResult(
+            occurred = true,
+            monomerFormula = monomer.formula(),
+            polymerMassGrams = massGrams,
+            remainingGasMoles = 0.0,
+            gasPressureDropFraction = 1.0,
+            polymerProperties = props,
+        )
+    }
 }

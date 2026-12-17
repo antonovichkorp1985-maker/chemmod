@@ -892,5 +892,34 @@ class FirstPrinciplesChemistryAndNuclearTest {
             10.0, -0.5, 0.0, 0.0, 1.0, 0.0, 0.04, 1.0,
         )
         assertTrue(glassGrazing.fresnelReflectance > glassNormal.fresnelReflectance * 10.0)
+
+        // 12. Full Strunz mineral classes (silicates, phosphates, borates, tungstates, double sulfides, etc.)
+        val strunzFamilies = mutableSetOf<String>()
+        val strunzFormulas = mutableSetOf<String>()
+        for (px in 0 until 80) {
+            for (y in listOf(-32, 8, 40)) {
+                val p = io.github.antonovichkorp.chemmod.core.periodic.ProceduralMineralogyEngine.veinProvinceAt(px * 48, y, px * 96, 1337L)
+                listOf(p.primary, p.secondary, p.between, p.sporadic).forEach { s ->
+                    assertTrue(s.molecule.validate().isEmpty(), "Strunz mineral ${s.molecule.formula()} must validate")
+                    strunzFamilies += s.mineralFamily
+                    strunzFormulas += s.molecule.formula()
+                }
+            }
+        }
+        assertTrue(strunzFamilies.size >= 10, "Expected >= 10 Strunz mineral families, got $strunzFamilies")
+        assertTrue(strunzFormulas.size >= 70, "Expected >= 70 distinct Strunz mineral formulas, got ${strunzFormulas.size}")
+
+        // 13. Roy Plunkett 1938 Teflon effect: pressurized C2F4 monomer in steel cylinder polymerizes into solid PTFE (gas vanishes, mass conserved!)
+        val tfe = Molecule.fromSMILESlike("FC(F)=C(F)F")
+        val n2 = Molecule.fromSMILESlike("N#N")
+        val ptfeTank = io.github.antonovichkorp.chemmod.core.chemistry.PolymerScienceEngine.evaluateSpontaneousVesselPolymerization(
+            tfe, molesInVessel = 5.0, pressurePascals = 250_000.0, temperatureKelvin = 298.15, ironWallCatalyst = true,
+        )
+        val n2Tank = io.github.antonovichkorp.chemmod.core.chemistry.PolymerScienceEngine.evaluateSpontaneousVesselPolymerization(
+            n2, molesInVessel = 5.0, pressurePascals = 250_000.0, temperatureKelvin = 298.15, ironWallCatalyst = true,
+        )
+        assertTrue(ptfeTank.occurred && ptfeTank.remainingGasMoles == 0.0 && ptfeTank.gasPressureDropFraction == 1.0)
+        assertTrue(ptfeTank.polymerMassGrams > 495.0 && ptfeTank.polymerProperties?.polymerClass == io.github.antonovichkorp.chemmod.core.chemistry.PolymerClass.FLUOROPOLYMER)
+        assertFalse(n2Tank.occurred)
     }
 }
