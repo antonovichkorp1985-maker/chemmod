@@ -859,5 +859,38 @@ class FirstPrinciplesChemistryAndNuclearTest {
         )
         assertEquals(0.0, healthyNeuro.handTremorDegrees)
         assertTrue(tetanusSpasm.activeSpasm && tetanusSpasm.handTremorDegrees > 1.0 && tetanusSpasm.spinalArchDegrees > 10.0)
+
+        // 11. Thermoregulation (bare skin = 0 clo -> hypothermia & frostbite), thermal/chemical burns, clothing acid corrosion, 3D specular reflection
+        val nakedCold = io.github.antonovichkorp.chemmod.core.physics.ThermoregulationAndBurnsEngine.stepThermoregulation(
+            36.6, -20.0, 0.0, isWet = true, windSpeedMps = 6.0, metabolicWatts = 100.0, dtSeconds = 60.0,
+        )
+        val clothedCold = io.github.antonovichkorp.chemmod.core.physics.ThermoregulationAndBurnsEngine.stepThermoregulation(
+            36.6, -20.0, 2.5, isWet = false, windSpeedMps = 6.0, metabolicWatts = 100.0, dtSeconds = 60.0,
+        )
+        assertTrue(nakedCold.isBareSkin && !clothedCold.isBareSkin)
+        assertTrue(nakedCold.nextCoreTempC < clothedCold.nextCoreTempC)
+        assertTrue(nakedCold.frostbiteDegree.level >= 2)
+
+        val lavaBurn = io.github.antonovichkorp.chemmod.core.physics.ThermoregulationAndBurnsEngine.evaluateThermalBurn(1000.0, 1.0, 0.0)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.BurnDegree.THIRD_DEGREE, lavaBurn)
+
+        val h2so4 = Molecule.fromSMILESlike("O=S(=O)(O)O")
+        val jacketCorrosion = io.github.antonovichkorp.chemmod.core.physics.ThermoregulationAndBurnsEngine.evaluateChemicalBurnAndCorrosion(
+            h2so4, 1.5, io.github.antonovichkorp.chemmod.core.physics.ClothingMaterialKind.CLOTH_OR_WOOL, 50,
+        )
+        assertTrue(jacketCorrosion.clothingDamagePoints > 0 && jacketCorrosion.penetratedClothing && jacketCorrosion.skinBurnDegree.level >= 2)
+
+        // 3D specular reflection: ray at 45° onto Y-normal mirror reflects cleanly with r = (0.707, +0.707, 0)
+        val mirrorHit = io.github.antonovichkorp.chemmod.core.physics.WaveOpticsAndLaserEngine.evaluateSpecularReflection(
+            1.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.95, 1.0,
+        )
+        assertTrue(mirrorHit.reflectedY > 0.65 && mirrorHit.incidenceAngleDeg in 44.0..46.0 && mirrorHit.fresnelReflectance > 0.94)
+        val glassNormal = io.github.antonovichkorp.chemmod.core.physics.WaveOpticsAndLaserEngine.evaluateSpecularReflection(
+            0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.04, 1.0,
+        )
+        val glassGrazing = io.github.antonovichkorp.chemmod.core.physics.WaveOpticsAndLaserEngine.evaluateSpecularReflection(
+            10.0, -0.5, 0.0, 0.0, 1.0, 0.0, 0.04, 1.0,
+        )
+        assertTrue(glassGrazing.fresnelReflectance > glassNormal.fresnelReflectance * 10.0)
     }
 }

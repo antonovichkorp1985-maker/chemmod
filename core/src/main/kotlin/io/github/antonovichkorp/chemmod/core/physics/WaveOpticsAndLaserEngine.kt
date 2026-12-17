@@ -77,4 +77,50 @@ object WaveOpticsAndLaserEngine {
         val divMrad = ((wavelengthNm * 1.0e-9) / (PI * (beamWaistMm * 1.0e-3).coerceAtLeast(1.0e-6))) * 1000.0
         return LaserCavityResult(wavelengthNm, gTh, lasing, pOut, divMrad)
     }
+
+    data class SpecularReflectionResult(
+        val reflectedX: Double,
+        val reflectedY: Double,
+        val reflectedZ: Double,
+        val incidenceAngleDeg: Double,
+        val fresnelReflectance: Double,
+        val reflectedIntensity: Double,
+        val absorbedIntensity: Double,
+    )
+
+    /**
+     * Exact 3D Law of Reflection (r = d - 2(d·n)n) with Schlick-Fresnel angular reflectance
+     * R(θ) = R0 + (1 - R0)(1 - cos θ)^5 for any reflective surface (polished metal, glass, water).
+     */
+    @JvmStatic
+    fun evaluateSpecularReflection(
+        dx: Double,
+        dy: Double,
+        dz: Double,
+        nx: Double,
+        ny: Double,
+        nz: Double,
+        baseReflectanceR0: Double,
+        incomingIntensity: Double = 1.0,
+    ): SpecularReflectionResult {
+        val dLen = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(1.0e-9)
+        val nLen = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1.0e-9)
+        val ux = dx / dLen; val uy = dy / dLen; val uz = dz / dLen
+        val unx = nx / nLen; val uny = ny / nLen; val unz = nz / nLen
+
+        val dot = ux * unx + uy * uny + uz * unz
+        val rx = ux - 2.0 * dot * unx
+        val ry = uy - 2.0 * dot * uny
+        val rz = uz - 2.0 * dot * unz
+
+        val cosTheta = kotlin.math.abs(dot).coerceIn(0.0, 1.0)
+        val angleDeg = kotlin.math.acos(cosTheta) * (180.0 / PI)
+        val r0 = baseReflectanceR0.coerceIn(0.0, 0.999)
+        val oneMinusCos = 1.0 - cosTheta
+        val fresnelR = (r0 + (1.0 - r0) * oneMinusCos * oneMinusCos * oneMinusCos * oneMinusCos * oneMinusCos).coerceIn(0.0, 0.999)
+
+        val reflI = incomingIntensity.coerceAtLeast(0.0) * fresnelR
+        val absI = incomingIntensity.coerceAtLeast(0.0) - reflI
+        return SpecularReflectionResult(rx, ry, rz, angleDeg, fresnelR, reflI, absI)
+    }
 }

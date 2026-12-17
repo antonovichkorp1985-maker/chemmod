@@ -118,20 +118,49 @@ public final class FundamentalScienceLogger {
                             ? bio.pathogenLoad() : 0.0;
                         var neuro = io.github.antonovichkorp.chemmod.core.physics.TraumaAndBiomechanicsEngine
                             .evaluateNeuromuscularState(tetLoad, bio.spineGrade(), bio.armGrade(), player.tickCount * 0.05);
+                        double clo = PlayerBiologyEvents.computeClothingClo(player);
+                        double ambC = PlayerBiologyEvents.estimateAmbientTempC(player);
                         ctx.getSource().sendSuccess(() -> Component.literal(String.format(java.util.Locale.ROOT,
-                            "[Health] T тела: %.1f °C | Инфекция: %s (%.0f%%) | Иммунитет: %.0f%%\n"
-                                + "  Питание: Вит.C=%.0f%% | Вит.D=%.0f%% | Fe=%.0f%%\n"
+                            "[Health] T тела: %.1f °C (воздух %.1f °C) | Одежда: %s\n"
+                                + "  Ожоги: Терм=%d ст. | Хим=%d ст. | Обморожение=%d ст.\n"
+                                + "  Инфекция: %s (%.0f%%) | Иммунитет: %.0f%% | Вит.C=%.0f%% Вит.D=%.0f%% Fe=%.0f%%\n"
                                 + "  ОДА: Ноги=%s | Руки=%s | Позвоночник=%s | Тремор=%.2f° | Изгиб=%.1f°",
-                            bio.bodyTemperatureC(),
+                            bio.bodyTemperatureC(), ambC,
+                            clo < 0.05 ? "ГОЛЫЙ (0.0 clo)" : String.format(java.util.Locale.ROOT, "%.2f clo", clo),
+                            bio.thermalBurn().getLevel(), bio.chemicalBurn().getLevel(), bio.frostbiteBurn().getLevel(),
                             pathogen != null ? pathogen.name() : "нет",
-                            bio.pathogenLoad() * 100.0,
-                            bio.immunityLevel() * 100.0,
+                            bio.pathogenLoad() * 100.0, bio.immunityLevel() * 100.0,
                             bio.vitaminC() * 100.0, bio.vitaminD() * 100.0, bio.iron() * 100.0,
                             bio.legGrade().name(), bio.armGrade().name(), bio.spineGrade().name(),
                             neuro.getHandTremorDegrees(), neuro.getSpinalArchDegrees()
                         )).withStyle(ChatFormatting.GREEN), false);
                         return 1;
                     }))
+                .then(Commands.literal("optics")
+                    .then(Commands.literal("trace")
+                        .executes(ctx -> {
+                            var player = ctx.getSource().getPlayerOrException();
+                            var bounces = WorldOpticsEngine.traceOpticalBeam(
+                                player.serverLevel(), player.getEyePosition(), player.getLookAngle(), 6, 32.0
+                            );
+                            if (bounces.isEmpty()) {
+                                ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "[Optics] Луч поглощён диффузной поверхностью или ушёл в небо (нет отражения)."
+                                ).withStyle(ChatFormatting.GRAY), false);
+                                return 1;
+                            }
+                            StringBuilder sb = new StringBuilder("[Optics] Отражений: ").append(bounces.size());
+                            for (int i = 0; i < bounces.size(); i++) {
+                                var b = bounces.get(i);
+                                sb.append(String.format(java.util.Locale.ROOT,
+                                    "\n  #%d %s @ (%d,%d,%d) | θ=%.1f° | R=%.1f%% | I=%.1f%%",
+                                    i + 1, b.blockName(), b.blockPos().getX(), b.blockPos().getY(), b.blockPos().getZ(),
+                                    b.incidenceAngleDeg(), b.reflectancePercent(), b.remainingIntensity() * 100.0
+                                ));
+                            }
+                            ctx.getSource().sendSuccess(() -> Component.literal(sb.toString()).withStyle(ChatFormatting.AQUA), false);
+                            return bounces.size();
+                        })))
                 .then(Commands.literal("infect")
                     .requires(src -> src.hasPermission(2))
                     .then(Commands.literal("tetanus").executes(ctx -> {

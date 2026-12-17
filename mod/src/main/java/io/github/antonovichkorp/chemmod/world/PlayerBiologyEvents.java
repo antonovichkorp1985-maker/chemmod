@@ -4,7 +4,12 @@ import io.github.antonovichkorp.chemmod.ChemMod;
 import io.github.antonovichkorp.chemmod.content.ChemComponents;
 import io.github.antonovichkorp.chemmod.content.ChemItems;
 import io.github.antonovichkorp.chemmod.content.SubstanceContents;
+import io.github.antonovichkorp.chemmod.core.Molecule;
+import io.github.antonovichkorp.chemmod.core.gas.GasMolecularAmount;
+import io.github.antonovichkorp.chemmod.core.periodic.ProceduralMineralogyEngine;
 import io.github.antonovichkorp.chemmod.core.physics.BiologyAndVirologyEngine;
+import io.github.antonovichkorp.chemmod.core.physics.BurnDegree;
+import io.github.antonovichkorp.chemmod.core.physics.ClothingMaterialKind;
 import io.github.antonovichkorp.chemmod.core.physics.FoodNutritionProfile;
 import io.github.antonovichkorp.chemmod.core.physics.InfectionState;
 import io.github.antonovichkorp.chemmod.core.physics.LimbInjuryGrade;
@@ -12,8 +17,10 @@ import io.github.antonovichkorp.chemmod.core.physics.NeuromuscularSpasmState;
 import io.github.antonovichkorp.chemmod.core.physics.NutritionAndGeneticsEngine;
 import io.github.antonovichkorp.chemmod.core.physics.PathogenClass;
 import io.github.antonovichkorp.chemmod.core.physics.SterilizationResult;
+import io.github.antonovichkorp.chemmod.core.physics.ThermoregulationAndBurnsEngine;
 import io.github.antonovichkorp.chemmod.core.physics.TraumaAndBiomechanicsEngine;
 import io.github.antonovichkorp.chemmod.gas.ChemAttachments;
+import io.github.antonovichkorp.chemmod.gas.WorldGasField;
 import io.github.antonovichkorp.chemmod.network.PlayerBiologyStatePayload;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -22,8 +29,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -57,6 +66,90 @@ public final class PlayerBiologyEvents {
         ResourceLocation.fromNamespaceAndPath(ChemMod.MOD_ID, "arm_injury_attack_speed");
 
     private PlayerBiologyEvents() {}
+
+    /** Computes total physical thermal insulation (clo) from equipped clothing/armor. Empty slots = 0.0 clo (bare skin)! */
+    public static double computeClothingClo(ServerPlayer player) {
+        double clo = 0.0;
+        for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            ItemStack item = player.getItemBySlot(slot);
+            if (item.isEmpty()) continue;
+            ClothingMaterialKind kind = classifyArmorMaterial(item);
+            double weight = (slot == EquipmentSlot.CHEST) ? 1.4 : (slot == EquipmentSlot.LEGS ? 1.1 : 0.6);
+            double pieceClo = switch (kind) {
+                case CLOTH_OR_WOOL -> 0.55;
+                case LEATHER -> 0.42;
+                case SYNTHETIC_PPE -> 0.35;
+                case METAL_ARMOR -> 0.10; // Metal conducts cold/heat!
+                case BARE_SKIN -> 0.0;
+            };
+            clo += pieceClo * weight;
+        }
+        return clo;
+    }
+
+    public static ClothingMaterialKind classifyArmorMaterial(ItemStack item) {
+        if (item == null || item.isEmpty()) return ClothingMaterialKind.BARE_SKIN;
+        String id = BuiltInRegistries.ITEM.getKey(item.getItem()).getPath().toLowerCase(Locale.ROOT);
+        if (id.contains("hazmat") || id.contains("rubber") || id.contains("polymer") || id.contains("chem") || id.contains("gas_mask")) {
+            return ClothingMaterialKind.SYNTHETIC_PPE;
+        }
+        if (id.contains("wool") || id.contains("cloth") || id.contains("silk") || id.contains("fur") || id.contains("coat") || id.contains("parka") || id.contains("sweater") || id.contains("fabric")) {
+            return ClothingMaterialKind.CLOTH_OR_WOOL;
+        }
+        if (id.contains("leather") || id.contains("hide") || id.contains("suede") || id.contains("pelt")) {
+            return ClothingMaterialKind.LEATHER;
+        }
+        return ClothingMaterialKind.METAL_ARMOR;
+    }
+
+    public static double estimateAmbientTempC(ServerPlayer player) {
+        var pos = player.blockPosition();
+        float biomeTemp = player.level().getBiome(pos).value().getBaseTemperature();
+        // MC biome temperature ~0.0 = freezing (~0 °C), 0.8 = temperate (~20 °C), 2.0 = hot desert (~42 °C)
+        double surfaceC = (biomeTemp - 0.15) * 24.0;
+        if (!player.level().isDay()) surfaceC -= 6.0;
+        if (player.level().isRainingAt(pos)) surfaceC -= 3.0;
+        // Altitude lapse rate (-0.065 °C per block above sea level) or underground geothermal warming
+        if (pos.getY() > 63) {
+            surfaceC -= (pos.getY() - 63) * 0.065;
+        } else if (pos.getY() < 48) {
+            var geo = ProceduralMineralogyEngine.geothermalAt(pos.getY(), surfaceC + 273.15);
+            return geo.getRockTemperatureK() - 273.15;
+        }
+        return surfaceC;
+    }
+
+    /** Applies a corrosive chemical splash/vapor exposure to clothing first, then bare/penetrated skin. */
+    public static void applyChemicalExposure(ServerPlayer player, Molecule molecule, double molarExposure) {
+        if (player.isCreative() || player.isSpectator()) return;
+        ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
+        ClothingMaterialKind kind = classifyArmorMaterial(chest);
+        int durRemaining = chest.isEmpty() ? 0 : Math.max(1, chest.getMaxDamage() - chest.getDamageValue());
+
+        var res = ThermoregulationAndBurnsEngine.evaluateChemicalBurnAndCorrosion(molecule, molarExposure, kind, durRemaining);
+        if (res.getClothingDamagePoints() > 0 && !chest.isEmpty()) {
+            chest.hurtAndBreak(res.getClothingDamagePoints(), player, EquipmentSlot.CHEST);
+            if (player.tickCount % 40 == 0) {
+                player.displayClientMessage(Component.literal(String.format(Locale.ROOT,
+                    "[Коррозия] %s прожигает вашу одежду/броню (-%d прочности)!",
+                    molecule.formula(), res.getClothingDamagePoints()
+                )).withStyle(ChatFormatting.YELLOW), true);
+            }
+        }
+        if (res.getPenetratedClothing() && res.getSkinBurnDegree() != BurnDegree.NONE) {
+            PlayerBiologyAttachment bio = player.getData(ChemAttachments.PLAYER_BIOLOGY.get());
+            bio.inflictChemicalBurn(res.getSkinBurnDegree());
+            player.hurt(player.damageSources().magic(), res.getSkinBurnDegree().getLevel() * 1.2F);
+            if (res.getSkinBurnDegree() == BurnDegree.THIRD_DEGREE && bio.activePathogen() == null) {
+                bio.setInfection(PathogenClass.VEGETATIVE_BACTERIA, 0.15);
+            }
+            player.displayClientMessage(Component.literal(String.format(Locale.ROOT,
+                "[Хим. ожог %d ст.] %s поражает %s!",
+                res.getSkinBurnDegree().getLevel(), molecule.formula(),
+                kind == ClothingMaterialKind.BARE_SKIN ? "голую кожу" : "кожу сквозь прожжённую одежду"
+            )).withStyle(ChatFormatting.RED), true);
+        }
+    }
 
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
@@ -95,7 +188,45 @@ public final class PlayerBiologyEvents {
             }
         }
 
-        // 4. Neuromuscular hand tremor & opisthotonus spinal arching (tetanus / arm / spine trauma)
+        // 4. Live thermoregulation (bare skin = 0 clo!), hypothermia & frostbite + corrosive vapor exposure
+        double shiverTremor = 0.0;
+        if (survival) {
+            double clo = computeClothingClo(player);
+            double ambientC = estimateAmbientTempC(player);
+            double metWatts = player.isSprinting() ? 450.0 : (resting ? 90.0 : 220.0);
+            var thermo = ThermoregulationAndBurnsEngine.stepThermoregulation(
+                bio.coreTempC(), ambientC, clo, player.isInWaterOrRain(), 1.5, metWatts, 1.0
+            );
+            bio.setCoreTempC(thermo.getNextCoreTempC());
+            if (thermo.getHypothermiaStage() >= 1) {
+                shiverTremor = thermo.getHypothermiaStage() * 0.45;
+                if (thermo.getHypothermiaStage() >= 2) {
+                    player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, thermo.getHypothermiaStage() - 2, true, false));
+                }
+            }
+            if (thermo.getFrostbiteDegree() != BurnDegree.NONE) {
+                bio.inflictFrostbite(thermo.getFrostbiteDegree());
+                if (thermo.getFrostbiteDegree().getLevel() >= 2) {
+                    player.hurt(player.damageSources().freeze(), 0.75F * thermo.getFrostbiteDegree().getLevel());
+                    if (player.tickCount % 80 == 0) {
+                        player.displayClientMessage(Component.literal(String.format(Locale.ROOT,
+                            "[Обморожение %d ст.] T_возд=%.1f °C, T_тела=%.1f °C (%s)!",
+                            thermo.getFrostbiteDegree().getLevel(), ambientC, thermo.getNextCoreTempC(),
+                            thermo.isBareSkin() ? "голая кожа!" : String.format(Locale.ROOT, "%.2f clo", clo)
+                        )).withStyle(ChatFormatting.AQUA), true);
+                    }
+                }
+            }
+            // Check corrosive vapors in WorldGasField at player's position
+            WorldGasField gas = player.serverLevel().getData(ChemAttachments.GAS_FIELD.get());
+            for (GasMolecularAmount amt : gas.molecularContentsIn(gas.cellOf(player.blockPosition()))) {
+                if (amt.getMoles() >= 0.05) {
+                    applyChemicalExposure(player, amt.getMolecule(), Math.min(2.0, amt.getMoles() * 0.5));
+                }
+            }
+        }
+
+        // 5. Neuromuscular hand tremor & opisthotonus spinal arching (tetanus / arm / spine / cold shivering)
         double tetanusLoad = (bio.activePathogen() == PathogenClass.BACTERIAL_SPORE) ? bio.pathogenLoad() : 0.0;
         NeuromuscularSpasmState neuro = TraumaAndBiomechanicsEngine.evaluateNeuromuscularState(
             tetanusLoad, bio.spineGrade(), bio.armGrade(), player.tickCount * 0.05
@@ -103,12 +234,12 @@ public final class PlayerBiologyEvents {
 
         // Sync tremor & spinal arching to client camera even in Creative so owner can inspect/test
         PacketDistributor.sendToPlayer(player, new PlayerBiologyStatePayload(
-            (float) neuro.getHandTremorDegrees(),
+            (float) Math.max(neuro.getHandTremorDegrees(), shiverTremor),
             (float) neuro.getSpinalArchDegrees(),
             neuro.getActiveSpasm()
         ));
 
-        // 5. Apply physical limb & rigidity movement/mining penalties (survival only)
+        // 6. Apply physical limb & rigidity movement/mining penalties (survival only)
         if (survival) {
             applyLimbModifiers(player, bio, neuro);
             if (neuro.getActiveSpasm() && player.tickCount % 60 == 0) {
@@ -231,9 +362,21 @@ public final class PlayerBiologyEvents {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         if (player.isCreative() || player.isSpectator()) return;
         float dmg = event.getNewDamage();
-        if (dmg < 4.0F) return;
-
         PlayerBiologyAttachment bio = player.getData(ChemAttachments.PLAYER_BIOLOGY.get());
+        // Thermal burns (I-III degree) from fire/lava/hot-surface damage
+        if (event.getSource().is(DamageTypeTags.IS_FIRE)) {
+            double sourceTempC = player.isInLava() ? 1100.0 : 650.0;
+            BurnDegree burn = ThermoregulationAndBurnsEngine.evaluateThermalBurn(sourceTempC, Math.max(0.5, dmg * 0.35), computeClothingClo(player));
+            if (burn != BurnDegree.NONE) {
+                bio.inflictThermalBurn(burn);
+                player.displayClientMessage(Component.literal(String.format(Locale.ROOT,
+                    "[Термический ожог %d ст.] Повреждение тканей от высокой температуры!",
+                    burn.getLevel()
+                )).withStyle(ChatFormatting.RED), true);
+            }
+            return;
+        }
+        if (dmg < 4.0F) return;
         LimbInjuryGrade armHit = TraumaAndBiomechanicsEngine.evaluateArmImpact(dmg, bio.vitaminD());
         if (armHit != LimbInjuryGrade.HEALTHY && player.getRandom().nextFloat() < 0.35F) {
             bio.inflictArmInjury(armHit);
