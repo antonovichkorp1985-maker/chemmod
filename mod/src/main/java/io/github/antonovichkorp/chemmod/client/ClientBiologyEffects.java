@@ -1,12 +1,18 @@
 package io.github.antonovichkorp.chemmod.client;
 
 import io.github.antonovichkorp.chemmod.ChemMod;
+import io.github.antonovichkorp.chemmod.content.ChemComponents;
 import io.github.antonovichkorp.chemmod.network.ClientBiologyState;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ViewportEvent;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
+
+import java.util.Locale;
 
 /**
  * Renders live physiological neuromuscular symptoms on the client camera:
@@ -48,5 +54,16 @@ public final class ClientBiologyEffects {
         event.setPitch(Math.max(-90.0F, Math.min(90.0F, event.getPitch() + pitchOffset)));
         event.setYaw(event.getYaw() + yawOffset);
         event.setRoll(event.getRoll() + rollOffset);
+    }
+
+    @SubscribeEvent
+    public static void onItemTooltip(ItemTooltipEvent event) {
+        var breach = event.getItemStack().get(ChemComponents.GARMENT_BREACH.get());
+        if (breach == null || breach.breachFraction() <= 0.001F) return;
+        event.getToolTip().add(Component.literal(String.format(Locale.ROOT,
+            "Прожжённые дыры: %d (разрушено %.0f%% ткани, %s) — теплоизоляция и химзащита снижены",
+            breach.holeCount(), breach.breachFraction() * 100.0F,
+            breach.lastAgent().isEmpty() ? "повреждение" : breach.lastAgent()
+        )).withStyle(ChatFormatting.RED));
     }
 }

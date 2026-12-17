@@ -82,7 +82,10 @@ public final class PlayerBiologyEvents {
                 case METAL_ARMOR -> 0.10; // Metal conducts cold/heat!
                 case BARE_SKIN -> 0.0;
             };
-            clo += pieceClo * weight;
+            // Real physical holes in the garment let cold air straight through!
+            var breach = item.get(ChemComponents.GARMENT_BREACH.get());
+            double intact = (breach != null) ? breach.intactFraction() : 1.0;
+            clo += pieceClo * weight * intact;
         }
         return clo;
     }
@@ -119,24 +122,32 @@ public final class PlayerBiologyEvents {
         return surfaceC;
     }
 
-    /** Applies a corrosive chemical splash/vapor exposure to clothing first, then bare/penetrated skin. */
+    /** Applies a corrosive chemical splash/vapor exposure to clothing first (burning real holes!), then bare/exposed skin. */
     public static void applyChemicalExposure(ServerPlayer player, Molecule molecule, double molarExposure) {
         if (player.isCreative() || player.isSpectator()) return;
         ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
         ClothingMaterialKind kind = classifyArmorMaterial(chest);
-        int durRemaining = chest.isEmpty() ? 0 : Math.max(1, chest.getMaxDamage() - chest.getDamageValue());
+        var existingBreach = chest.isEmpty() ? null : chest.get(ChemComponents.GARMENT_BREACH.get());
+        int effectiveBarrier = chest.isEmpty() ? 0 : (int) Math.round(((existingBreach != null) ? existingBreach.intactFraction() : 1.0F) * 100.0F);
 
-        var res = ThermoregulationAndBurnsEngine.evaluateChemicalBurnAndCorrosion(molecule, molarExposure, kind, durRemaining);
+        var res = ThermoregulationAndBurnsEngine.evaluateChemicalBurnAndCorrosion(molecule, molarExposure, kind, effectiveBarrier);
+        boolean alreadyHoled = existingBreach != null && existingBreach.breachFraction() >= 0.15F;
+
         if (res.getClothingDamagePoints() > 0 && !chest.isEmpty()) {
-            chest.hurtAndBreak(res.getClothingDamagePoints(), player, EquipmentSlot.CHEST);
+            // Burn a REAL physical hole in the garment (NO vanilla durability bar depletion!)
+            float holeDelta = Math.min(0.45F, Math.max(0.05F, res.getClothingDamagePoints() / 65.0F));
+            var updated = (existingBreach != null)
+                ? existingBreach.withAddedBreach(holeDelta, molecule.formula())
+                : new io.github.antonovichkorp.chemmod.content.GarmentIntegrityData(holeDelta, 1, molecule.formula());
+            chest.set(ChemComponents.GARMENT_BREACH.get(), updated);
             if (player.tickCount % 40 == 0) {
                 player.displayClientMessage(Component.literal(String.format(Locale.ROOT,
-                    "[Коррозия] %s прожигает вашу одежду/броню (-%d прочности)!",
-                    molecule.formula(), res.getClothingDamagePoints()
+                    "[Прожог одежды] %s прожгла дырку в одежде (дыр: %d, потеряно %.0f%% ткани/защиты)!",
+                    molecule.formula(), updated.holeCount(), updated.breachFraction() * 100.0F
                 )).withStyle(ChatFormatting.YELLOW), true);
             }
         }
-        if (res.getPenetratedClothing() && res.getSkinBurnDegree() != BurnDegree.NONE) {
+        if ((res.getPenetratedClothing() || alreadyHoled) && res.getSkinBurnDegree() != BurnDegree.NONE) {
             PlayerBiologyAttachment bio = player.getData(ChemAttachments.PLAYER_BIOLOGY.get());
             bio.inflictChemicalBurn(res.getSkinBurnDegree());
             player.hurt(player.damageSources().magic(), res.getSkinBurnDegree().getLevel() * 1.2F);
@@ -146,7 +157,7 @@ public final class PlayerBiologyEvents {
             player.displayClientMessage(Component.literal(String.format(Locale.ROOT,
                 "[Хим. ожог %d ст.] %s поражает %s!",
                 res.getSkinBurnDegree().getLevel(), molecule.formula(),
-                kind == ClothingMaterialKind.BARE_SKIN ? "голую кожу" : "кожу сквозь прожжённую одежду"
+                kind == ClothingMaterialKind.BARE_SKIN ? "голую кожу" : "кожу через прожжённую дырку в одежде"
             )).withStyle(ChatFormatting.RED), true);
         }
     }

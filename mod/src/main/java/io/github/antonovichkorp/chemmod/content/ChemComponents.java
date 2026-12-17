@@ -76,6 +76,12 @@ public final class ChemComponents {
             .networkSynchronized(FoodCompositionContents.STREAM_CODEC)
             .build());
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<GarmentIntegrityData>> GARMENT_BREACH =
+        COMPONENTS.register("garment_breach", () -> DataComponentType.<GarmentIntegrityData>builder()
+            .persistent(GarmentIntegrityData.CODEC)
+            .networkSynchronized(GarmentIntegrityData.STREAM_CODEC)
+            .build());
+
     private ChemComponents() {}
 
     public static void register(IEventBus eventBus) {
