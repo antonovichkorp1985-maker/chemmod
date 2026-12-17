@@ -21,6 +21,15 @@
         "state": {
           "Name": "chemmod:oil_shale_deposit"
         }
+      },
+      {
+        "target": {
+          "predicate_type": "minecraft:tag_match",
+          "tag": "c:stones"
+        },
+        "state": {
+          "Name": "chemmod:oil_shale_deposit"
+        }
       }
     ]
   }

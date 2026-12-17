@@ -814,5 +814,16 @@ class FirstPrinciplesChemistryAndNuclearTest {
         val glassCap = io.github.antonovichkorp.chemmod.core.physics.SurfaceAndTribologyEngine.evaluateCapillarity(0.0728, 0.0, 998.0, 0.0005)
         val ptfeCap = io.github.antonovichkorp.chemmod.core.physics.SurfaceAndTribologyEngine.evaluateCapillarity(0.0728, 2.0, 998.0, 0.0005)
         assertTrue(glassCap.wetsSurface && glassCap.capillaryRiseMeters > 0.02 && !ptfeCap.wetsSurface && ptfeCap.capillaryRiseMeters < 0.0)
+
+        // 9. Procedural Goldschmidt Mineralogy: generates dozens of distinct valid mineral species across all 3 zones (ZERO table!)
+        val distinctMinerals = mutableSetOf<String>()
+        for (x in 0 until 40) {
+            for (y in listOf(-32, 10, 40)) {
+                val sample = io.github.antonovichkorp.chemmod.core.periodic.ProceduralMineralogyEngine.synthesizeAt(x * 12, y, x * 24, 42L)
+                assertTrue(sample.molecule.validate().isEmpty(), "Procedural mineral ${sample.molecule.formula()} must validate")
+                distinctMinerals += sample.molecule.formula()
+            }
+        }
+        assertTrue(distinctMinerals.size >= 35, "Expected >= 35 distinct procedural minerals, got ${distinctMinerals.size}: $distinctMinerals")
     }
 }

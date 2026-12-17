@@ -21,6 +21,15 @@
         "state": {
           "Name": "chemmod:natural_gas_pocket"
         }
+      },
+      {
+        "target": {
+          "predicate_type": "minecraft:tag_match",
+          "tag": "c:stones"
+        },
+        "state": {
+          "Name": "chemmod:natural_gas_pocket"
+        }
       }
     ]
   }

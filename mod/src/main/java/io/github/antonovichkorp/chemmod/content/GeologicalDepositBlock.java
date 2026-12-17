@@ -68,7 +68,7 @@ public final class GeologicalDepositBlock extends Block {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
         if (level instanceof ServerLevel serverLevel) {
-            ItemStack sampled = sampleForPosition(pos);
+            ItemStack sampled = sampleForPosition(serverLevel, pos);
             if (stack.getCount() == 1 && !player.getAbilities().instabuild) {
                 player.setItemInHand(hand, sampled);
             } else {
@@ -110,7 +110,7 @@ public final class GeologicalDepositBlock extends Block {
         return super.playerWillDestroy(level, pos, state, player);
     }
 
-    private ItemStack sampleForPosition(BlockPos pos) {
+    private ItemStack sampleForPosition(ServerLevel level, BlockPos pos) {
         return switch (kind) {
             case CRUDE_OIL -> {
                 // Realistic crude oil hydrocarbon fraction selected by stratum depth
@@ -125,47 +125,10 @@ public final class GeologicalDepositBlock extends Block {
             }
             case NATURAL_GAS -> ChemItems.vialFromStructure("C", 1_000_000L, 920_000); // Methane-rich natural gas
             case MINERAL_EVAPORITE -> {
-                // Depth-stratified GregTech-grade realistic mineralogy:
-                // Shallow (Y >= 24): evaporites, carbonates & bauxite (NaCl, KCl, CaCO3, BaSO4, SiO2, Al2O3)
-                // Mid-depth (0 <= Y < 24): hydrothermal sulfides & oxides (S, Fe2O3, MnO2, ZnS, CuO, PbI2/galena)
-                // Deep (Y < 0): pegmatites, refractory, nuclear & precious veins (U, Th, W, Mo, Co, Li, Pt, Au, Ag, C)
-                int hash = Math.floorMod(pos.getX() * 19 + pos.getY() * 7 + pos.getZ() * 23, 8);
-                String smiles;
-                if (pos.getY() >= 24) {
-                    smiles = switch (hash) {
-                        case 0 -> "[Na+].[Cl-]";                  // Halite
-                        case 1 -> "[K+].[Cl-]";                   // Sylvite
-                        case 2 -> "[Ca+2].[O-]C(=O)[O-]";         // Calcite / limestone
-                        case 3 -> "[Ba+2].[O-]S(=O)(=O)[O-]";     // Barite
-                        case 4 -> "O=[Si]=O";                     // Quartz
-                        case 5 -> "O=[Al]O[Al]=O";                // Bauxite / alumina
-                        case 6 -> "O=[Mg]";                       // Magnesia / dolomite
-                        default -> "[Na+].[F-]";                  // Fluorite / fluoride salt
-                    };
-                } else if (pos.getY() >= 0) {
-                    smiles = switch (hash) {
-                        case 0 -> "[S]";                          // Native sulfur
-                        case 1 -> "O=[Fe]O[Fe]=O";                // Hematite
-                        case 2 -> "O=[Mn]=O";                     // Pyrolusite
-                        case 3 -> "[Zn+2].[S-2]";                 // Sphalerite
-                        case 4 -> "O=[Cu]";                       // Cuprite / tenorite
-                        case 5 -> "[Hg]";                         // Cinnabar / mercury
-                        case 6 -> "[Sn]";                         // Cassiterite / tin
-                        default -> "[Ti]";                        // Rutile / ilmenite
-                    };
-                } else {
-                    smiles = switch (hash) {
-                        case 0 -> "[U]";                          // Uraninite
-                        case 1 -> "[W]";                          // Wolframite / scheelite
-                        case 2 -> "[Mo]";                         // Molybdenite
-                        case 3 -> "[Co]";                         // Cobaltite
-                        case 4 -> "[Li]";                         // Spodumene
-                        case 5 -> "[Pt]";                         // Cooperite / PGM
-                        case 6 -> "[Au]";                         // Native gold
-                        default -> "[C]";                         // Graphite
-                    };
-                }
-                yield ChemItems.vialFromStructure(smiles, 1_000_000L, 980_000);
+                // First-principles Goldschmidt procedural mineralogy (ZERO hardcoded mineral switch!)
+                var sample = io.github.antonovichkorp.chemmod.core.periodic.ProceduralMineralogyEngine
+                    .synthesizeAt(pos.getX(), pos.getY(), pos.getZ(), level.getSeed());
+                yield ChemItems.vialFromStructure(sample.getMolecule().structuralWitness(), 1_000_000L, 980_000);
             }
         };
     }
