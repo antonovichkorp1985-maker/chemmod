@@ -703,5 +703,15 @@ class FirstPrinciplesChemistryAndNuclearTest {
         val sea = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.isaAtmosphereAtAltitude(0.0)
         val cruise = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.isaAtmosphereAtAltitude(10_000.0)
         assertTrue(cruise.pressurePa < sea.pressurePa * 0.35 && cruise.temperatureKelvin < sea.temperatureKelvin - 50.0)
+
+        // 4. Photolithography: Rayleigh CD = k1 * lambda / NA (visible/g-line -> ArFi -> EUV 13.5 nm)
+        val gLine = io.github.antonovichkorp.chemmod.core.physics.PhotolithographyEngine.evaluateExposure(436.0, 0.45, 0.40, 1)
+        val arfiSaqp = io.github.antonovichkorp.chemmod.core.physics.PhotolithographyEngine.evaluateExposure(193.0, 1.35, 0.32, 4)
+        val euvHighNa = io.github.antonovichkorp.chemmod.core.physics.PhotolithographyEngine.evaluateExposure(13.5, 0.55, 0.30, 2)
+        assertFalse(gLine.requiresVacuumReflectiveOptics)
+        assertFalse(io.github.antonovichkorp.chemmod.core.physics.PhotolithographyEngine.canFabricateScale(gLine, io.github.antonovichkorp.chemmod.core.physics.ConductorScale.NODE_7NM))
+        assertTrue(io.github.antonovichkorp.chemmod.core.physics.PhotolithographyEngine.canFabricateScale(arfiSaqp, io.github.antonovichkorp.chemmod.core.physics.ConductorScale.NODE_14NM))
+        assertTrue(euvHighNa.requiresVacuumReflectiveOptics)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.ConductorScale.NODE_3NM, euvHighNa.achievableScale)
     }
 }

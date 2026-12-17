@@ -56,7 +56,7 @@ public final class WireTraceBlock extends Block implements EntityBlock {
             : 293.15;
 
         if (player.isShiftKeyDown()) {
-            ConductorScale next = be.cycleScale();
+            ConductorScale next = be.cycleManualScale();
             NanoscaleWireAssessment a = be.evaluate(tempK);
             player.displayClientMessage(
                 Component.translatable(

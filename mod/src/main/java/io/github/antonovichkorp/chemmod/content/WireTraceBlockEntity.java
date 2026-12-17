@@ -75,10 +75,19 @@ public final class WireTraceBlockEntity extends BlockEntity {
         return scale;
     }
 
-    public ConductorScale cycleScale() {
-        this.scale = this.scale.next();
+    /** Cycles ONLY physical hand-crafted scales (62.5 mm pixel <-> 1 mm wire); um/nm require photolithography! */
+    public ConductorScale cycleManualScale() {
+        this.scale = (this.scale == ConductorScale.VOXEL_PIXEL)
+            ? ConductorScale.MILLIMETER
+            : ConductorScale.VOXEL_PIXEL;
         setChanged();
         return this.scale;
+    }
+
+    /** Sets a fabricated scale produced by a real photolithography / etching process. */
+    public void setFabricatedScale(ConductorScale fabricated) {
+        this.scale = fabricated;
+        setChanged();
     }
 
     public NanoscaleWireAssessment evaluate(double temperatureKelvin) {
