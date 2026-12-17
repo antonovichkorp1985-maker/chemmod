@@ -219,7 +219,7 @@ public final class GasFieldTicker {
         }
     }
 
-    private static void draw(ServerLevel level, WorldGasField gas) {
+    public static void draw(ServerLevel level, WorldGasField gas) {
         if (level.players().isEmpty()) return;
         for (ServerPlayer player : level.players()) {
             java.util.List<io.github.antonovichkorp.chemmod.network.GasCloudSyncPayload.GasCloudEntry> visible = new java.util.ArrayList<>();
@@ -235,15 +235,19 @@ public final class GasFieldTicker {
                 double centreX = corner.getX() + WorldGasField.CELL_SIZE_METRES / 2.0;
                 double centreY = corner.getY() + WorldGasField.CELL_SIZE_METRES / 2.0;
                 double centreZ = corner.getZ() + WorldGasField.CELL_SIZE_METRES / 2.0;
-                if (player.distanceToSqr(centreX, centreY, centreZ) > (DRAW_RADIUS + 16.0) * (DRAW_RADIUS + 16.0)) {
+                if (player.distanceToSqr(centreX, centreY, centreZ) > (DRAW_RADIUS + 12.0) * (DRAW_RADIUS + 12.0)) {
                     continue;
                 }
                 int alpha = (tint >>> 24) & 0xFF;
-                float opacity = Math.max(0.15F, alpha / 255.0F);
+                float opacity = Math.max(0.18F, alpha / 255.0F);
                 visible.add(new io.github.antonovichkorp.chemmod.network.GasCloudSyncPayload.GasCloudEntry(
-                    (float) centreX, (float) centreY, (float) centreZ, tint, 1.8F + 1.4F * opacity
+                    (float) centreX, (float) centreY, (float) centreZ, tint, 1.45F + 1.05F * opacity
                 ));
-                if (visible.size() >= 192) break;
+            }
+            // Keep the 56 nearest visible cells for zero GPU overdraw lag
+            if (visible.size() > 56) {
+                visible.sort(java.util.Comparator.comparingDouble(e -> player.distanceToSqr(e.x(), e.y(), e.z())));
+                visible = new java.util.ArrayList<>(visible.subList(0, 56));
             }
             net.minecraft.world.phys.Vec3 wind = io.github.antonovichkorp.chemmod.integration.PmWeatherWindAdapter
                 .queryWind(level, player.blockPosition());

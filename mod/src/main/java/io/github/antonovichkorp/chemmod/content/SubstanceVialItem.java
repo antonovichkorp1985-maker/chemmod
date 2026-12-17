@@ -294,6 +294,7 @@ public final class SubstanceVialItem extends Item {
                 WorldGasField gas = serverLevel.getData(ChemAttachments.GAS_FIELD.get());
                 BlockPos pos = player.blockPosition();
                 gas.releaseMolecules(pos, java.util.Map.of(molecule, moles));
+                io.github.antonovichkorp.chemmod.gas.GasFieldTicker.draw(serverLevel, gas);
                 io.github.antonovichkorp.chemmod.world.FundamentalScienceLogger.log("GAS_VENT",
                     String.format(Locale.ROOT, "%s (%.2f mol) vented at (%d,%d,%d)",
                         molecule.formula(), moles, pos.getX(), pos.getY(), pos.getZ()));
