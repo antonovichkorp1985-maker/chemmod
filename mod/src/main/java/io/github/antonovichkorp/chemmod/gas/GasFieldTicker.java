@@ -100,6 +100,9 @@ public final class GasFieldTicker {
             }
             boolean outdoors = level.canSeeSky(origin.above(2));
 
+            // Hygroscopic P4O10 dehydration in moist air / near water (P4O10 + 6 H2O -> 4 H3PO4 + hiss!)
+            dehydrateWithP4O10(level, gas, cell, origin);
+
             // Generalized first-principles World Gas <-> Solid Block chemistry (glass, metals incl. Al/Fe/Cu, carbonates, organics)
             io.github.antonovichkorp.chemmod.world.WorldGasBlockChemistry.tickCellBlockChemistry(level, gas, cell, origin);
 
@@ -224,6 +227,9 @@ public final class GasFieldTicker {
                 Map<Molecule, Double> contentsMap = gas.molecularContentsIn(cell).stream()
                     .collect(Collectors.toMap(GasMolecularAmount::getMolecule, GasMolecularAmount::getMoles));
                 Integer tint = GasAppearance.INSTANCE.tintArgb(contentsMap);
+                if (tint == null) {
+                    tint = volumetricMistTint(contentsMap);
+                }
                 if (tint == null) continue;
                 BlockPos corner = WorldGasField.representativeBlock(cell);
                 double centreX = corner.getX() + WorldGasField.CELL_SIZE_METRES / 2.0;
@@ -267,6 +273,83 @@ public final class GasFieldTicker {
             if (m.validate().isEmpty()) return m;
         } catch (Throwable ignored) {}
         return fallback;
+    }
+
+    /** Volumetric mist/aerosol tint for fuming oxides/acids/ammonia (P4O10 dense white smoke, HCl/HF/SO3 mist, etc.). */
+    private static Integer volumetricMistTint(Map<Molecule, Double> contents) {
+        double p4o10 = 0.0;
+        double acidMist = 0.0;
+        double faintHaze = 0.0;
+        for (Map.Entry<Molecule, Double> e : contents.entrySet()) {
+            String f = e.getKey().formula();
+            double m = e.getValue();
+            if (f.equals("O10P4") || f.equals("P4O10")) p4o10 += m;
+            else if (f.equals("ClH") || f.equals("HCl") || f.equals("FH") || f.equals("HF")
+                || f.equals("BrH") || f.equals("HBr") || f.equals("O3S") || f.equals("SO3")
+                || f.equals("F4Si") || f.equals("SiF4")) acidMist += m;
+            else if (f.equals("H3N") || f.equals("NH3") || f.equals("H2S") || f.equals("O2S") || f.equals("SO2")) faintHaze += m;
+        }
+        if (p4o10 >= 0.02) {
+            int a = Math.min(235, Math.max(95, (int) (p4o10 * 240.0)));
+            return (a << 24) | 0xF8FAFC; // Blinding dense white P4O10 smoke screen!
+        }
+        if (acidMist >= 0.04) {
+            int a = Math.min(165, Math.max(55, (int) (acidMist * 160.0)));
+            return (a << 24) | 0xE2E8F0; // Fuming acid mist in humid air
+        }
+        if (faintHaze >= 0.08) {
+            int a = Math.min(120, Math.max(40, (int) (faintHaze * 110.0)));
+            return (a << 24) | 0xF1F5F9; // Soft vapor haze
+        }
+        return null;
+    }
+
+    /** Hygroscopic P4O10 violently strips water/snow/ice from the surroundings (P4O10 + 6 H2O -> 4 H3PO4). */
+    private static void dehydrateWithP4O10(ServerLevel level, WorldGasField gas, GasCell cell, BlockPos origin) {
+        Molecule p4o10 = null;
+        double moles = 0.0;
+        for (GasMolecularAmount amt : gas.molecularContentsIn(cell)) {
+            String f = amt.getMolecule().formula();
+            if ((f.equals("O10P4") || f.equals("P4O10")) && amt.getMoles() >= 0.05) {
+                p4o10 = amt.getMolecule();
+                moles = amt.getMoles();
+                break;
+            }
+        }
+        if (p4o10 == null) return;
+
+        int dried = 0;
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        for (int dx = -1; dx <= 4 && dried < 2 && moles >= 0.05; dx++) {
+            for (int dy = -1; dy <= 4 && dried < 2 && moles >= 0.05; dy++) {
+                for (int dz = -1; dz <= 4 && dried < 2 && moles >= 0.05; dz++) {
+                    cursor.set(origin.getX() + dx, origin.getY() + dy, origin.getZ() + dz);
+                    if (!level.isLoaded(cursor)) continue;
+                    var state = level.getBlockState(cursor);
+                    if (state.is(net.minecraft.world.level.block.Blocks.WATER)
+                        || state.is(net.minecraft.world.level.block.Blocks.SNOW)
+                        || state.is(net.minecraft.world.level.block.Blocks.SNOW_BLOCK)
+                        || state.is(net.minecraft.world.level.block.Blocks.ICE)) {
+                        double used = Math.min(moles, 0.25);
+                        gas.field().removeMoles(cell, p4o10, used);
+                        moles -= used;
+                        level.setBlockAndUpdate(cursor, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+                        level.playSound(null, cursor, net.minecraft.sounds.SoundEvents.LAVA_EXTINGUISH,
+                            net.minecraft.sounds.SoundSource.BLOCKS, 0.9F, 1.5F);
+                        io.github.antonovichkorp.chemmod.world.FundamentalScienceLogger.log("P4O10_DEHYDRATE",
+                            String.format(java.util.Locale.ROOT, "P4O10 + 6 H2O -> 4 H3PO4 (dried water/ice at %d,%d,%d)",
+                                cursor.getX(), cursor.getY(), cursor.getZ()));
+                        dried++;
+                    }
+                }
+            }
+        }
+        // In rain, P4O10 rapidly hydrates with rainwater
+        if (moles >= 0.05 && level.isRainingAt(origin.above(2))) {
+            gas.field().removeMoles(cell, p4o10, moles * 0.35);
+            level.playSound(null, origin, net.minecraft.sounds.SoundEvents.FIRE_EXTINGUISH,
+                net.minecraft.sounds.SoundSource.BLOCKS, 0.6F, 1.4F);
+        }
     }
 
     private GasFieldTicker() {

@@ -59,7 +59,6 @@ public final class WorldChemistryEvents {
         if (!(event.getEntity() instanceof ItemEntity itemEntity)) return;
         if (!(itemEntity.level() instanceof ServerLevel level)) return;
         if (itemEntity.tickCount % 2 != 0) return;
-        if (!itemEntity.isInWater()) return;
 
         ItemStack stack = itemEntity.getItem();
         if (!stack.is(ChemItems.SUBSTANCE_VIAL.get())) return;
@@ -67,6 +66,28 @@ public final class WorldChemistryEvents {
         if (contents == null) return;
 
         double moles = (contents.micromoles() / 1_000_000.0) * stack.getCount();
+        String formula = contents.molecule().formula();
+
+        // Pyrophoric white phosphorus (P / P4) auto-ignites on air contact (safe underwater!):
+        //   4 P + 5 O2 -> P4O10↑ (dense blinding white volumetric smoke + flame)
+        if (!itemEntity.isInWater() && (formula.equals("P") || formula.equals("P4")) && itemEntity.tickCount >= 10) {
+            BlockPos pos = itemEntity.blockPosition();
+            WorldGasField gas = level.getData(ChemAttachments.GAS_FIELD.get());
+            Molecule p4o10 = Molecule.Companion.fromSMILESlike("O=P12OP3(=O)OP(=O)(O1)OP(=O)(O2)O3");
+            gas.releaseMolecules(pos, Map.of(p4o10, Math.max(0.5, moles * 0.75)));
+            if (level.getBlockState(pos).isAir()) {
+                level.setBlockAndUpdate(pos, Blocks.FIRE.defaultBlockState());
+            }
+            level.playSound(null, pos, SoundEvents.BLAZE_SHOOT, SoundSource.BLOCKS, 1.0F, 1.3F);
+            level.sendParticles(ParticleTypes.FLASH, itemEntity.getX(), itemEntity.getY() + 0.2, itemEntity.getZ(), 1, 0, 0, 0, 0);
+            FundamentalScienceLogger.log("PYROPHORIC", String.format(java.util.Locale.ROOT,
+                "4 P + 5 O2 -> P4O10↑ (%.2f mol dense white smoke) at (%d,%d,%d)",
+                moles, pos.getX(), pos.getY(), pos.getZ()));
+            itemEntity.discard();
+            return;
+        }
+
+        if (!itemEntity.isInWater()) return;
         LiveInorganicReaction outcome = PeriodicInorganicEngine.reactWithWater(contents.molecule(), moles, 298.15);
         if (outcome == null) return;
 

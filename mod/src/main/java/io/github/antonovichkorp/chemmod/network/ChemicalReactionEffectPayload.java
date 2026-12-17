@@ -170,19 +170,7 @@ public record ChemicalReactionEffectPayload(
             }
 
             case COLORED_GAS_PLUME -> {
-                // Thick billowing colored gas cloud (e.g. NO2 "fox tail" reddish-brown, Cl2 yellow-green, I2 violet)
-                DustParticleOptions thickGas = new DustParticleOptions(rgbVec(p.primaryRgb()), 2.4F * Math.min(1.6F, scale));
-                int puffs = (int) (36 * scale);
-                for (int i = 0; i < puffs; i++) {
-                    double ox = (rng.nextDouble() - 0.5) * 0.7 * scale;
-                    double oy = rng.nextDouble() * 0.5 * scale;
-                    double oz = (rng.nextDouble() - 0.5) * 0.7 * scale;
-                    level.addAlwaysVisibleParticle(
-                        thickGas, true,
-                        p.x() + ox, p.y() + oy, p.z() + oz,
-                        ox * 0.08, 0.05 + rng.nextDouble() * 0.11, oz * 0.08
-                    );
-                }
+                // Volumetric gas clouds are rendered smoothly by ClientVolumetricGasRenderer (ZERO square dust pixels!)
                 level.playLocalSound(p.x(), p.y(), p.z(), SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.7F, 1.35F, false);
             }
 
