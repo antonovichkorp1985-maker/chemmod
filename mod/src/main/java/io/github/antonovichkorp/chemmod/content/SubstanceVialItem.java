@@ -85,6 +85,14 @@ public final class SubstanceVialItem extends Item {
         if (level.isClientSide || !(level instanceof ServerLevel serverLevel)) return;
         if (entity.tickCount % 40 != 0) return; // Check every 2 seconds
         if (!(entity instanceof Player player)) return;
+
+        // 0. Live chemical reactions inside MIXTURE vials (e.g. Cl2 + C4H10 in sunlight, F2 + alkane, Acid + Base)!
+        MixtureContents mix = stack.get(ChemComponents.MIXTURE.get());
+        if (mix != null) {
+            tryReactMixtureInVial(serverLevel, player, stack, mix);
+            return;
+        }
+
         SubstanceContents contents = stack.get(ChemComponents.SUBSTANCE.get());
         if (contents == null) return;
         Molecule molecule = contents.molecule();
@@ -791,5 +799,123 @@ public final class SubstanceVialItem extends Item {
             }
         }
         return maxWatts;
+    }
+
+    /**
+     * Evaluates live in-vial chemistry for MIXTURE vials (from first principles — ZERO lookup tables):
+     *  1) Radical halogenation: ANY alkane + Cl2/Br2 (under UV sunlight or heat) or F2 (spontaneous);
+     *  2) Acid-base neutralization: ANY Acid + Base via AcidBaseEngine -> H2O + heat;
+     *  3) Active metal + water via PeriodicInorganicEngine -> H2↑ + heat.
+     */
+    private static void tryReactMixtureInVial(ServerLevel level, Player player, ItemStack stack, MixtureContents mix) {
+        var parts = mix.parts();
+        if (parts.size() < 2) return;
+
+        // 1. Radical halogenation of any alkane (e.g. C4H10 + Cl2 -(hν)-> C4H9Cl + HCl)
+        MixtureContents.MixturePart halogen = null;
+        MixtureContents.MixturePart alkane = null;
+        MixtureContents.MixturePart acid = null;
+        MixtureContents.MixturePart base = null;
+        MixtureContents.MixturePart water = null;
+        MixtureContents.MixturePart reactiveMetal = null;
+
+        for (var part : parts) {
+            Molecule m = part.molecule();
+            String f = m.formula();
+            if (f.equals("F2") || f.equals("Cl2") || f.equals("Br2")) halogen = part;
+            else if (isAlkane(m)) alkane = part;
+            if (f.equals("H2O")) water = part;
+            else if (PeriodicInorganicEngine.reactWithWater(m, 1.0, 298.15) != null) reactiveMetal = part;
+
+            AcidBaseProfile ab = AcidBaseEngine.classify(m);
+            if (ab.getCharacter() == AcidBaseCharacter.STRONG_ACID || ab.getCharacter() == AcidBaseCharacter.WEAK_ACID) {
+                acid = part;
+            } else if (ab.getCharacter() == AcidBaseCharacter.STRONG_BASE || ab.getCharacter() == AcidBaseCharacter.WEAK_BASE) {
+                base = part;
+            }
+        }
+
+        double tempK = vialTempK(stack);
+        double uv = io.github.antonovichkorp.chemmod.integration.SolarIrradianceAdapter.uvTransmissionFraction(level, player.blockPosition().above());
+
+        if (halogen != null && alkane != null && (halogen.molecule().formula().equals("F2") || uv > 0.05 || tempK > 450.0)) {
+            long reactedU = Math.min(halogen.micromoles(), alkane.micromoles());
+            if (reactedU > 0L) {
+                String halSym = halogen.molecule().getGraph().getAtoms().get(0).getElement().getSymbol();
+                Molecule haloAlkane;
+                try {
+                    haloAlkane = Molecule.Companion.fromSMILESlike(alkane.molecule().structuralWitness() + halSym);
+                    if (!haloAlkane.validate().isEmpty()) return;
+                } catch (Throwable t) {
+                    return;
+                }
+                Molecule hx = Molecule.Companion.fromSMILESlike(halSym);
+                java.util.List<io.github.antonovichkorp.chemmod.core.reaction.MolecularPortion> out = new java.util.ArrayList<>();
+                for (var p : parts) {
+                    long rem = p.micromoles();
+                    if (p == halogen || p == alkane) rem -= reactedU;
+                    if (rem > 0L) out.add(new io.github.antonovichkorp.chemmod.core.reaction.MolecularPortion(p.molecule(), rem));
+                }
+                out.add(new io.github.antonovichkorp.chemmod.core.reaction.MolecularPortion(haloAlkane, reactedU));
+                out.add(new io.github.antonovichkorp.chemmod.core.reaction.MolecularPortion(hx, reactedU));
+                VialContentsState.fromMolecularMixture(new io.github.antonovichkorp.chemmod.core.mixture.MolecularMixture(out)).applyTo(stack);
+                setVialTempK(stack, tempK + (halogen.molecule().formula().equals("F2") ? 140.0 : 45.0));
+                level.playSound(null, player.blockPosition(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.8F, 1.3F);
+                player.displayClientMessage(Component.literal(String.format(Locale.ROOT,
+                    "[Реакция в колбе] %s + %s %s %s + %s",
+                    alkane.molecule().formula(), halogen.molecule().formula(),
+                    halogen.molecule().formula().equals("F2") ? "->" : "—(hν)->",
+                    haloAlkane.formula(), hx.formula()
+                )).withStyle(ChatFormatting.AQUA), true);
+                return;
+            }
+        }
+
+        // 2. Acid + Base neutralization in vial -> H2O + exotherm
+        if (acid != null && base != null) {
+            long reactedU = Math.min(acid.micromoles(), base.micromoles());
+            if (reactedU > 0L) {
+                Molecule h2o = Molecule.Companion.fromSMILESlike("O");
+                java.util.List<io.github.antonovichkorp.chemmod.core.reaction.MolecularPortion> out = new java.util.ArrayList<>();
+                for (var p : parts) {
+                    long rem = p.micromoles();
+                    if (p == acid || p == base) rem -= reactedU;
+                    if (rem > 0L) out.add(new io.github.antonovichkorp.chemmod.core.reaction.MolecularPortion(p.molecule(), rem));
+                }
+                out.add(new io.github.antonovichkorp.chemmod.core.reaction.MolecularPortion(h2o, reactedU));
+                VialContentsState.fromMolecularMixture(new io.github.antonovichkorp.chemmod.core.mixture.MolecularMixture(out)).applyTo(stack);
+                setVialTempK(stack, tempK + 38.0);
+                level.playSound(null, player.blockPosition(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.7F, 1.2F);
+                player.displayClientMessage(Component.literal(String.format(Locale.ROOT,
+                    "[Нейтрализация] %s + %s -> H2O + соль (ΔT=+38 K)",
+                    acid.molecule().formula(), base.molecule().formula()
+                )).withStyle(ChatFormatting.GREEN), true);
+                return;
+            }
+        }
+
+        // 3. Active metal + Water in vial -> live Periodic Law reaction!
+        if (reactiveMetal != null && water != null) {
+            double moles = Math.min(reactiveMetal.micromoles(), water.micromoles()) / 1_000_000.0;
+            LiveInorganicReaction outcome = PeriodicInorganicEngine.reactWithWater(reactiveMetal.molecule(), moles, tempK);
+            if (outcome != null) {
+                WorldChemistryEvents.executeLiveWaterReaction(level, player.blockPosition(),
+                    player.getX(), player.getEyeY() - 0.2, player.getZ(), outcome);
+                stack.remove(ChemComponents.MIXTURE.get());
+                stack.remove(ChemComponents.SUBSTANCE.get());
+            }
+        }
+    }
+
+    private static boolean isAlkane(Molecule mol) {
+        var atoms = mol.getGraph().getAtoms();
+        if (atoms.isEmpty()) return false;
+        boolean hasC = false;
+        for (var a : atoms) {
+            String s = a.getElement().getSymbol();
+            if (s.equals("C")) hasC = true;
+            else if (!s.equals("H")) return false;
+        }
+        return hasC && mol.getGraph().getBonds().stream().allMatch(b -> b.getOrder() == io.github.antonovichkorp.chemmod.core.model.BondOrder.SINGLE);
     }
 }

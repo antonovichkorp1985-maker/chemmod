@@ -100,31 +100,42 @@ public final class GasFieldTicker {
             }
             boolean outdoors = level.canSeeSky(origin.above(2));
 
-            // Live UV sunlight photochemistry driven by real solar elevation & cloud/weather transmission!
+            // Live F2 / HF glass etching in the world! (SiO2 + 2 F2 -> SiF4↑ + O2↑; SiO2 + 4 HF -> SiF4↑ + 2 H2O)
+            etchAdjacentGlassBlocks(level, gas, cell, origin);
+
+            // Live UV sunlight photochemistry (generalized: ANY alkane + Cl2/Br2/F2!)
             double uv = io.github.antonovichkorp.chemmod.integration.SolarIrradianceAdapter.uvTransmissionFraction(level, origin.above(2));
-            if (uv > 0.05 && contents.size() >= 2) {
-                var mols = contents.stream().map(GasMolecularAmount::getMolecule).toList();
-                var photo = io.github.antonovichkorp.chemmod.core.physics.PhotochemistryAndPhosphorEngine
-                    .evaluatePhotochemicalReaction(mols, uv);
-                if (photo != null && photo.getProceeds()) {
-                    Molecule ch4 = Molecule.Companion.fromSMILESlike("C");
-                    Molecule cl2 = Molecule.Companion.fromSMILESlike("ClCl");
-                    double nCh4 = gas.field().molesOf(cell, ch4);
-                    double nCl2 = gas.field().molesOf(cell, cl2);
-                    double reacted = Math.min(nCh4, nCl2) * 0.25;
+            if (contents.size() >= 2) {
+                Molecule halogen = null;
+                Molecule alkane = null;
+                for (GasMolecularAmount amt : contents) {
+                    String f = amt.getMolecule().formula();
+                    if (f.equals("F2") || f.equals("Cl2") || f.equals("Br2")) halogen = amt.getMolecule();
+                    else if (isAlkaneMolecule(amt.getMolecule())) alkane = amt.getMolecule();
+                }
+                if (halogen != null && alkane != null && (halogen.formula().equals("F2") || uv > 0.05)) {
+                    double nHal = gas.field().molesOf(cell, halogen);
+                    double nAlk = gas.field().molesOf(cell, alkane);
+                    double reacted = Math.min(nHal, nAlk) * (halogen.formula().equals("F2") ? 0.65 : 0.30);
                     if (reacted > 1.0e-4) {
-                        gas.field().removeMoles(cell, ch4, reacted);
-                        gas.field().removeMoles(cell, cl2, reacted);
-                        gas.field().addMoles(cell, Molecule.Companion.fromSMILESlike("CCl"), reacted);
-                        gas.field().addMoles(cell, Molecule.Companion.fromSMILESlike("Cl"), reacted);
+                        String halSym = halogen.getGraph().getAtoms().get(0).getElement().getSymbol();
+                        String haloAlkaneSmiles = alkane.structuralWitness() + halSym;
+                        Molecule haloAlkane = runCatchingMolecule(haloAlkaneSmiles, alkane);
+                        Molecule hx = Molecule.Companion.fromSMILESlike(halSym);
+                        gas.field().removeMoles(cell, alkane, reacted);
+                        gas.field().removeMoles(cell, halogen, reacted);
+                        gas.field().addMoles(cell, haloAlkane, reacted);
+                        gas.field().addMoles(cell, hx, reacted);
                         io.github.antonovichkorp.chemmod.world.FundamentalScienceLogger.log("PHOTOCHEM",
-                            String.format(java.util.Locale.ROOT, "CH4 + Cl2 -> CH3Cl + HCl (%.3f mol, UV=%.0f%%) at (%d,%d,%d)",
+                            String.format(java.util.Locale.ROOT, "%s + %s -> %s + %s (%.3f mol, UV=%.0f%%) at (%d,%d,%d)",
+                                alkane.formula(), halogen.formula(), haloAlkane.formula(), hx.formula(),
                                 reacted, uv * 100.0, origin.getX(), origin.getY(), origin.getZ()));
                     }
                 }
             }
 
-            // Query real PMWeather wind vector at this cell when PMWeather is loaded
+            // Query real PMWeather wind vector at this cell when PMWeather is loaded;
+            // on calm days match Minecraft/shader cloud drift direction (-X westward)!
             net.minecraft.world.phys.Vec3 pmWind = outdoors
                 ? io.github.antonovichkorp.chemmod.integration.PmWeatherWindAdapter.queryWind(level, origin)
                 : null;
@@ -137,11 +148,11 @@ public final class GasFieldTicker {
                 windDz = (int) Math.round(pmWind.z / mag);
                 windSpeed = Math.min(0.75, Math.max(0.15, mag / 18.0));
             } else {
-                windDx = (int) Math.round(Math.cos(angle));
-                windDz = (int) Math.round(Math.sin(angle));
+                windDx = -1; // Vanilla & shader clouds drift westward (-X)
+                windDz = 0;
                 windSpeed = fallbackSpeed;
             }
-            if (windDx == 0 && windDz == 0) windDx = 1;
+            if (windDx == 0 && windDz == 0) windDx = -1;
 
             for (GasMolecularAmount entry : contents) {
                 double moles = entry.getMoles();
@@ -234,6 +245,77 @@ public final class GasFieldTicker {
                 WorldGasField.CELL_SIZE_METRES / 2.0,
                 WorldGasField.CELL_SIZE_METRES / 2.0,
                 0.0);
+        }
+    }
+
+    private static boolean isAlkaneMolecule(Molecule mol) {
+        var atoms = mol.getGraph().getAtoms();
+        if (atoms.isEmpty()) return false;
+        boolean hasC = false;
+        for (var a : atoms) {
+            String s = a.getElement().getSymbol();
+            if (s.equals("C")) hasC = true;
+            else if (!s.equals("H")) return false;
+        }
+        return hasC && mol.getGraph().getBonds().stream().allMatch(b -> b.getOrder() == io.github.antonovichkorp.chemmod.core.model.BondOrder.SINGLE);
+    }
+
+    private static Molecule runCatchingMolecule(String smiles, Molecule fallback) {
+        try {
+            Molecule m = Molecule.Companion.fromSMILESlike(smiles);
+            if (m.validate().isEmpty()) return m;
+        } catch (Throwable ignored) {}
+        return fallback;
+    }
+
+    /** Physically etches & dissolves glass blocks touched by F2 or HF gas in the world! */
+    private static void etchAdjacentGlassBlocks(ServerLevel level, WorldGasField gas, GasCell cell, BlockPos origin) {
+        Molecule f2 = Molecule.Companion.fromSMILESlike("FF");
+        Molecule hf = Molecule.Companion.fromSMILESlike("F");
+        double nF2 = gas.field().molesOf(cell, f2);
+        double nHf = gas.field().molesOf(cell, hf);
+        if (nF2 < 0.08 && nHf < 0.08) return;
+
+        int etched = 0;
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        for (int dx = -1; dx <= 4 && etched < 2; dx++) {
+            for (int dy = -1; dy <= 4 && etched < 2; dy++) {
+                for (int dz = -1; dz <= 4 && etched < 2; dz++) {
+                    cursor.set(origin.getX() + dx, origin.getY() + dy, origin.getZ() + dz);
+                    if (!level.isLoaded(cursor)) continue;
+                    var state = level.getBlockState(cursor);
+                    if (state.isAir()) continue;
+                    String path = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
+                    if (!path.contains("glass")) continue;
+
+                    boolean useF2 = nF2 >= 0.08;
+                    double consumed = useF2 ? Math.min(nF2, 0.25) : Math.min(nHf, 0.35);
+                    if (useF2) {
+                        gas.field().removeMoles(cell, f2, consumed);
+                        nF2 -= consumed;
+                    } else {
+                        gas.field().removeMoles(cell, hf, consumed);
+                        nHf -= consumed;
+                    }
+                    // Release SiF4 gas from etched SiO2 glass!
+                    gas.field().addMoles(cell, Molecule.Companion.fromSMILESlike("F[Si](F)(F)F"), consumed * 0.25);
+                    level.destroyBlock(cursor, false);
+                    level.playSound(null, cursor, net.minecraft.sounds.SoundEvents.FIRE_EXTINGUISH,
+                        net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.3F);
+                    net.neoforged.neoforge.network.PacketDistributor.sendToPlayersNear(
+                        level, null, cursor.getX() + 0.5, cursor.getY() + 0.5, cursor.getZ() + 0.5, 32.0,
+                        new io.github.antonovichkorp.chemmod.network.ChemicalReactionEffectPayload(
+                            io.github.antonovichkorp.chemmod.network.ChemicalReactionEffectPayload.EffectKind.VESSEL_CORROSION,
+                            cursor.getX() + 0.5, cursor.getY() + 0.5, cursor.getZ() + 0.5,
+                            1.2F, 0xD9F99D, 0xE0F2FE
+                        )
+                    );
+                    io.github.antonovichkorp.chemmod.world.FundamentalScienceLogger.log("GLASS_ETCH",
+                        String.format(java.util.Locale.ROOT, "%s etched %s at (%d,%d,%d) -> SiF4↑",
+                            useF2 ? "F2" : "HF", path, cursor.getX(), cursor.getY(), cursor.getZ()));
+                    etched++;
+                }
+            }
         }
     }
 
