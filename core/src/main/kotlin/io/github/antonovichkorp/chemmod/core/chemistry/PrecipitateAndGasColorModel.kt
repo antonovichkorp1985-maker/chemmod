@@ -41,7 +41,13 @@ object PrecipitateAndGasColorModel {
             }
         }
 
-        // 3. Fuming acid / silicon tetrafluoride white mist (HF, HCl, SiF4)
+        // 3. Ozone (O3 pale sky-blue) & Chlorine dioxide (ClO2 yellow-orange)
+        if (symbols == setOf("O") && atoms.size == 3) return 0x93C5FD
+        if (symbols == setOf("Cl", "O") && atoms.count { it.element.symbol == "Cl" } == 1 && atoms.count { it.element.symbol == "O" } == 2) {
+            return 0xF59E0B
+        }
+
+        // 4. Fuming acid / silicon tetrafluoride white mist (HF, HCl, SiF4)
         if (symbols.contains("Si") && symbols.contains("F")) return 0xE2E8F0
         if ((symbols - "H") == setOf("F") || (symbols - "H") == setOf("Cl")) return 0xF8FAFC
 

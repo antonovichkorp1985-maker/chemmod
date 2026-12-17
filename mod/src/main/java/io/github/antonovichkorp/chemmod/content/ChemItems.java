@@ -202,7 +202,6 @@ public final class ChemItems {
             .icon(() -> vial("вода"))
             .displayItems((parameters, output) -> {
                 output.accept(new ItemStack(SUBSTANCE_VIAL.get()));
-                output.accept(new ItemStack(GLASS_BLOWPIPE.get()));
                 output.accept(new ItemStack(REFERENCE_BOOK.get()));
                 output.accept(new ItemStack(TEST_TUBE_RACK.get()));
                 output.accept(new ItemStack(LABORATORY_TRAY.get()));

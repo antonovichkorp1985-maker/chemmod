@@ -68,9 +68,13 @@ public final class WorldChemistryEvents {
         double moles = (contents.micromoles() / 1_000_000.0) * stack.getCount();
         String formula = contents.molecule().formula();
 
-        // Pyrophoric white phosphorus (P / P4) auto-ignites on air contact (safe underwater!):
-        //   4 P + 5 O2 -> P4O10↑ (dense blinding white volumetric smoke + flame)
-        if (!itemEntity.isInWater() && (formula.equals("P") || formula.equals("P4")) && itemEntity.tickCount >= 10) {
+        // Phosphorus allotrope physics (strictly from molecular graph ring strain!):
+        //  - White phosphorus (strained P4 tetrahedron, 4 P atoms & 6 P-P bonds, or elemental P sample): pyrophoric in air -> P4O10↑!
+        //  - Red/black polymeric phosphorus (chain/unstrained, no 3-membered ring strain): air-stable unless ignited near fire/lava!
+        boolean isWhiteP = formula.equals("P4") && contents.molecule().getGraph().getBonds().size() >= 6;
+        boolean isElementalP = formula.equals("P");
+        boolean nearHeat = hasIgnitionSourceNearby(level, itemEntity.blockPosition());
+        if (!itemEntity.isInWater() && (isWhiteP || isElementalP || (formula.startsWith("P") && nearHeat)) && itemEntity.tickCount >= 10) {
             BlockPos pos = itemEntity.blockPosition();
             WorldGasField gas = level.getData(ChemAttachments.GAS_FIELD.get());
             Molecule p4o10 = Molecule.Companion.fromSMILESlike("O=P12OP3(=O)OP(=O)(O1)OP(=O)(O2)O3");

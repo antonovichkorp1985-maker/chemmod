@@ -275,30 +275,39 @@ public final class GasFieldTicker {
         return fallback;
     }
 
-    /** Volumetric mist/aerosol tint for fuming oxides/acids/ammonia (P4O10 dense white smoke, HCl/HF/SO3 mist, etc.). */
+    /** Volumetric cloud/mist tint for ALL colored & fuming gases via PrecipitateAndGasColorModel (NO2, F2, Cl2, Br2, I2, O3, P4O10, etc.). */
     private static Integer volumetricMistTint(Map<Molecule, Double> contents) {
+        double bestMoles = 0.0;
+        Integer bestRgb = null;
         double p4o10 = 0.0;
-        double acidMist = 0.0;
         double faintHaze = 0.0;
         for (Map.Entry<Molecule, Double> e : contents.entrySet()) {
-            String f = e.getKey().formula();
+            Molecule mol = e.getKey();
             double m = e.getValue();
-            if (f.equals("O10P4") || f.equals("P4O10")) p4o10 += m;
-            else if (f.equals("ClH") || f.equals("HCl") || f.equals("FH") || f.equals("HF")
-                || f.equals("BrH") || f.equals("HBr") || f.equals("O3S") || f.equals("SO3")
-                || f.equals("F4Si") || f.equals("SiF4")) acidMist += m;
-            else if (f.equals("H3N") || f.equals("NH3") || f.equals("H2S") || f.equals("O2S") || f.equals("SO2")) faintHaze += m;
+            if (m < 0.005) continue;
+            String f = mol.formula();
+            if (f.equals("O10P4") || f.equals("P4O10")) {
+                p4o10 += m;
+                continue;
+            }
+            Integer rgb = io.github.antonovichkorp.chemmod.core.chemistry.PrecipitateAndGasColorModel.gasPlumeRgb(mol);
+            if (rgb != null && m > bestMoles) {
+                bestMoles = m;
+                bestRgb = rgb;
+            } else if (f.equals("H3N") || f.equals("NH3") || f.equals("H2S") || f.equals("O2S") || f.equals("SO2") || f.equals("O3S") || f.equals("SO3")) {
+                faintHaze += m;
+            }
         }
-        if (p4o10 >= 0.02) {
-            int a = Math.min(235, Math.max(95, (int) (p4o10 * 240.0)));
+        if (bestRgb != null) {
+            int a = Math.min(230, Math.max(85, (int) (bestMoles * 220.0)));
+            return (a << 24) | (bestRgb & 0xFFFFFF);
+        }
+        if (p4o10 >= 0.01) {
+            int a = Math.min(235, Math.max(100, (int) (p4o10 * 240.0)));
             return (a << 24) | 0xF8FAFC; // Blinding dense white P4O10 smoke screen!
         }
-        if (acidMist >= 0.04) {
-            int a = Math.min(165, Math.max(55, (int) (acidMist * 160.0)));
-            return (a << 24) | 0xE2E8F0; // Fuming acid mist in humid air
-        }
-        if (faintHaze >= 0.08) {
-            int a = Math.min(120, Math.max(40, (int) (faintHaze * 110.0)));
+        if (faintHaze >= 0.04) {
+            int a = Math.min(145, Math.max(50, (int) (faintHaze * 130.0)));
             return (a << 24) | 0xF1F5F9; // Soft vapor haze
         }
         return null;
