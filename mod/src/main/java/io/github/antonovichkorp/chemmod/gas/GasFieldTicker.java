@@ -101,6 +101,9 @@ public final class GasFieldTicker {
                         gas.field().removeMoles(cell, cl2, reacted);
                         gas.field().addMoles(cell, Molecule.Companion.fromSMILESlike("CCl"), reacted);
                         gas.field().addMoles(cell, Molecule.Companion.fromSMILESlike("Cl"), reacted);
+                        io.github.antonovichkorp.chemmod.world.FundamentalScienceLogger.log("PHOTOCHEM",
+                            String.format(java.util.Locale.ROOT, "CH4 + Cl2 -> CH3Cl + HCl (%.3f mol, UV=%.0f%%) at (%d,%d,%d)",
+                                reacted, uv * 100.0, origin.getX(), origin.getY(), origin.getZ()));
                     }
                 }
             }

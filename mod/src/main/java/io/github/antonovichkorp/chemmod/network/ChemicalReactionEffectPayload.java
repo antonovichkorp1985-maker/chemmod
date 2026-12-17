@@ -238,15 +238,15 @@ public record ChemicalReactionEffectPayload(
                 var engine = net.minecraft.client.Minecraft.getInstance().particleEngine;
                 int chunks = (int) (38 * scale);
                 for (int i = 0; i < chunks; i++) {
-                    // Distribute evenly across 360° with jitter so chunks spray out in every direction, NOT one bunch!
-                    double angle = (Math.PI * 2.0 * i) / chunks + (rng.nextDouble() - 0.5) * 0.35;
-                    double radial = (0.28 + rng.nextDouble() * 0.52) * Math.min(1.8, scale);
-                    double vy = 0.32 + rng.nextDouble() * 0.52 * Math.min(1.7, scale);
+                    // Uniform 360° azimuth ring launched above the water rim so bank blocks never block one side!
+                    double angle = (Math.PI * 2.0 * i) / chunks + (rng.nextDouble() - 0.5) * 0.25;
+                    double radial = (0.28 + rng.nextDouble() * 0.48) * Math.min(1.8, scale);
+                    double vy = 0.42 + rng.nextDouble() * 0.48 * Math.min(1.6, scale);
                     var pt = engine.createParticle(
                         io.github.antonovichkorp.chemmod.content.ChemParticles.BURNING_FRAGMENT.get(),
-                        p.x() + Math.cos(angle) * 0.18,
-                        p.y() + 0.18,
-                        p.z() + Math.sin(angle) * 0.18,
+                        p.x() + Math.cos(angle) * 0.16,
+                        p.y() + 0.52,
+                        p.z() + Math.sin(angle) * 0.16,
                         Math.cos(angle) * radial, vy, Math.sin(angle) * radial
                     );
                     if (pt != null) {

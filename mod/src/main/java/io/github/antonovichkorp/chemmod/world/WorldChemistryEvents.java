@@ -100,6 +100,10 @@ public final class WorldChemistryEvents {
         if (!outcome.getReleasedGases().isEmpty()) {
             gas.releaseMolecules(pos, outcome.getReleasedGases());
         }
+        FundamentalScienceLogger.log("WATER_RXN", String.format(java.util.Locale.ROOT,
+            "%s | ΔH=-%.0f kJ/mol | blast=%.2f | pos=(%d,%d,%d)",
+            outcome.getEquation(), outcome.getHeatKilojoulesPerMole(), outcome.getExplosionPower(),
+            pos.getX(), pos.getY(), pos.getZ()));
 
         int spectralRgb = PeriodicLaw.flameEmissionRgb(outcome.getPrimaryElementZ());
         ChemicalReactionEffectPayload.EffectKind effectKind = switch (outcome.getReactionClass()) {
@@ -219,6 +223,11 @@ public final class WorldChemistryEvents {
             Math.max(1.8F, plan.getExplosionPower()), confinement
         );
         float power = blast.getEffectiveBlastPower();
+        FundamentalScienceLogger.log("DETONATION", String.format(java.util.Locale.ROOT,
+            "fuel=%s (%.2f mol) + O2 (%.2f mol) | confinement=%.2f (%s) | ΔP=%.0f kPa | power=%.2f | pos=(%d,%d,%d)",
+            plan.getFuelMolecule().formula(), plan.getFuelMolesBurned(), plan.getOxygenMolesConsumed(),
+            confinement, blast.getRegime().name(), blast.getPeakOverpressureKpa(), power,
+            pos.getX(), pos.getY(), pos.getZ()));
         boolean isHydrogen = plan.getFuelMolecule().formula().equals("H2");
         int primaryRgb = isHydrogen ? 0xE0F7FF : 0xFDBA74;
         int secondaryRgb = isHydrogen ? 0x38BDF8 : 0xEA580C;

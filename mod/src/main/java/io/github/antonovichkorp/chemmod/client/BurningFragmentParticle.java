@@ -53,9 +53,13 @@ public final class BurningFragmentParticle extends TextureSheetParticle {
             return;
         }
 
-        // Gravity & air drag
-        this.yd -= 0.045;
-        this.move(this.xd, this.yd, this.zd);
+        // Gravity & air drag; first 4 ticks clear any water bank/rim cleanly so fragments always spray 360°
+        this.yd -= 0.042;
+        if (this.age <= 4) {
+            this.setPos(this.x + this.xd, this.y + this.yd, this.z + this.zd);
+        } else {
+            this.move(this.xd, this.yd, this.zd);
+        }
         this.xd *= this.friction;
         this.zd *= this.friction;
 

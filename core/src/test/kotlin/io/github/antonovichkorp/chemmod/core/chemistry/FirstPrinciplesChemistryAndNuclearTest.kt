@@ -509,5 +509,27 @@ class FirstPrinciplesChemistryAndNuclearTest {
         val hotAdd = OrganicMechanismEngine.evaluateConjugatedDieneAddition(butadiene, 340.0)!!
         assertEquals("KINETIC_1_2", coldAdd.dominantControl)
         assertEquals("THERMODYNAMIC_1_4", hotAdd.dominantControl)
+
+        // Magnetic field laws: right-hand screw rule, solenoid with Fe core (Curie T_C), Lorentz & Ampère, generator EMF
+        val vI = io.github.antonovichkorp.chemmod.core.physics.Vec3d(0.0, 1.0, 0.0)
+        val vR = io.github.antonovichkorp.chemmod.core.physics.Vec3d(1.0, 0.0, 0.0)
+        val bWire = io.github.antonovichkorp.chemmod.core.physics.MagneticFieldLawsEngine.straightWireMagneticFieldTesla(10.0, vI, vR)
+        // Right-hand screw rule: +Y × +X = -Z
+        assertTrue(bWire.z < 0.0 && kotlin.math.abs(bWire.z + 2.0e-6) < 1.0e-9)
+
+        val bAir = io.github.antonovichkorp.chemmod.core.physics.MagneticFieldLawsEngine.solenoidMagneticFieldTesla(500, 2.0, 0.5)
+        val bIronCold = io.github.antonovichkorp.chemmod.core.physics.MagneticFieldLawsEngine.solenoidMagneticFieldTesla(500, 2.0, 0.5, fe, 293.15)
+        val bIronHot = io.github.antonovichkorp.chemmod.core.physics.MagneticFieldLawsEngine.solenoidMagneticFieldTesla(500, 2.0, 0.5, fe, 1200.0)
+        assertTrue(bIronCold > bAir * 500.0, "Cold Fe core must massively amplify solenoid B")
+        assertTrue(bIronHot < bAir * 1.1, "Above Curie Tc, Fe core loses ferromagnetism")
+
+        // Lorentz force F = q(v × B) & Ampère force F = I(L × B) & Motional EMF ε = (v × B)·L
+        val vVel = io.github.antonovichkorp.chemmod.core.physics.Vec3d(10.0, 0.0, 0.0)
+        val vB = io.github.antonovichkorp.chemmod.core.physics.Vec3d(0.0, 0.0, 2.0)
+        val vL = io.github.antonovichkorp.chemmod.core.physics.Vec3d(0.0, -0.5, 0.0)
+        val emfGen = io.github.antonovichkorp.chemmod.core.physics.MagneticFieldLawsEngine.motionalEmfVolts(vVel, vB, vL)
+        assertTrue(kotlin.math.abs(emfGen - 10.0) < 1.0e-9, "Expected 10 V motional EMF, got $emfGen")
+        assertTrue(io.github.antonovichkorp.chemmod.core.physics.MagneticFieldLawsEngine.parallelWiresForcePerMeter(5.0, 5.0, 0.1) > 0.0)
+        assertTrue(io.github.antonovichkorp.chemmod.core.physics.MagneticFieldLawsEngine.parallelWiresForcePerMeter(5.0, -5.0, 0.1) < 0.0)
     }
 }
