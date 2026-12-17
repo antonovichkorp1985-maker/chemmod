@@ -100,8 +100,8 @@ public final class GasFieldTicker {
             }
             boolean outdoors = level.canSeeSky(origin.above(2));
 
-            // Live F2 / HF glass etching in the world! (SiO2 + 2 F2 -> SiF4↑ + O2↑; SiO2 + 4 HF -> SiF4↑ + 2 H2O)
-            etchAdjacentGlassBlocks(level, gas, cell, origin);
+            // Generalized first-principles World Gas <-> Solid Block chemistry (glass, metals incl. Al/Fe/Cu, carbonates, organics)
+            io.github.antonovichkorp.chemmod.world.WorldGasBlockChemistry.tickCellBlockChemistry(level, gas, cell, origin);
 
             // Live UV sunlight photochemistry (generalized: ANY alkane + Cl2/Br2/F2!)
             double uv = io.github.antonovichkorp.chemmod.integration.SolarIrradianceAdapter.uvTransmissionFraction(level, origin.above(2));
@@ -266,57 +266,6 @@ public final class GasFieldTicker {
             if (m.validate().isEmpty()) return m;
         } catch (Throwable ignored) {}
         return fallback;
-    }
-
-    /** Physically etches & dissolves glass blocks touched by F2 or HF gas in the world! */
-    private static void etchAdjacentGlassBlocks(ServerLevel level, WorldGasField gas, GasCell cell, BlockPos origin) {
-        Molecule f2 = Molecule.Companion.fromSMILESlike("FF");
-        Molecule hf = Molecule.Companion.fromSMILESlike("F");
-        double nF2 = gas.field().molesOf(cell, f2);
-        double nHf = gas.field().molesOf(cell, hf);
-        if (nF2 < 0.08 && nHf < 0.08) return;
-
-        int etched = 0;
-        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (int dx = -1; dx <= 4 && etched < 2; dx++) {
-            for (int dy = -1; dy <= 4 && etched < 2; dy++) {
-                for (int dz = -1; dz <= 4 && etched < 2; dz++) {
-                    cursor.set(origin.getX() + dx, origin.getY() + dy, origin.getZ() + dz);
-                    if (!level.isLoaded(cursor)) continue;
-                    var state = level.getBlockState(cursor);
-                    if (state.isAir()) continue;
-                    String path = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
-                    if (!path.contains("glass")) continue;
-
-                    boolean useF2 = nF2 >= 0.08;
-                    double consumed = useF2 ? Math.min(nF2, 0.25) : Math.min(nHf, 0.35);
-                    if (useF2) {
-                        gas.field().removeMoles(cell, f2, consumed);
-                        nF2 -= consumed;
-                    } else {
-                        gas.field().removeMoles(cell, hf, consumed);
-                        nHf -= consumed;
-                    }
-                    // Release SiF4 gas from etched SiO2 glass!
-                    gas.field().addMoles(cell, Molecule.Companion.fromSMILESlike("F[Si](F)(F)F"), consumed * 0.25);
-                    level.destroyBlock(cursor, false);
-                    level.playSound(null, cursor, net.minecraft.sounds.SoundEvents.FIRE_EXTINGUISH,
-                        net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.3F);
-                    net.neoforged.neoforge.network.PacketDistributor.sendToPlayersNear(
-                        level, null, cursor.getX() + 0.5, cursor.getY() + 0.5, cursor.getZ() + 0.5, 32.0,
-                        new io.github.antonovichkorp.chemmod.network.ChemicalReactionEffectPayload(
-                            io.github.antonovichkorp.chemmod.network.ChemicalReactionEffectPayload.EffectKind.VESSEL_CORROSION,
-                            cursor.getX() + 0.5, cursor.getY() + 0.5, cursor.getZ() + 0.5,
-                            1.2F, 0xD9F99D, 0xE0F2FE
-                        )
-                    );
-                    io.github.antonovichkorp.chemmod.world.FundamentalScienceLogger.log("GLASS_ETCH",
-                        String.format(java.util.Locale.ROOT, "%s etched %s at (%d,%d,%d) -> SiF4↑",
-                            useF2 ? "F2" : "HF", path, cursor.getX(), cursor.getY(), cursor.getZ()));
-                    etched++;
-                }
-            }
-        }
     }
 
     private GasFieldTicker() {
