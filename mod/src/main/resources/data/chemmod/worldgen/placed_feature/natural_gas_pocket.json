@@ -1,14 +1,14 @@
 {
   "feature": "chemmod:natural_gas_pocket",
   "placement": [
-    { "type": "minecraft:count", "count": 2 },
+    { "type": "minecraft:rarity_filter", "chance": 14 },
     { "type": "minecraft:in_square" },
     {
       "type": "minecraft:height_range",
       "height": {
         "type": "minecraft:uniform",
         "min_inclusive": { "absolute": -56 },
-        "max_inclusive": { "absolute": 8 }
+        "max_inclusive": { "absolute": 4 }
       }
     },
     { "type": "minecraft:biome" }

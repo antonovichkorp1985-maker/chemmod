@@ -815,15 +815,28 @@ class FirstPrinciplesChemistryAndNuclearTest {
         val ptfeCap = io.github.antonovichkorp.chemmod.core.physics.SurfaceAndTribologyEngine.evaluateCapillarity(0.0728, 2.0, 998.0, 0.0005)
         assertTrue(glassCap.wetsSurface && glassCap.capillaryRiseMeters > 0.02 && !ptfeCap.wetsSurface && ptfeCap.capillaryRiseMeters < 0.0)
 
-        // 9. Procedural Goldschmidt Mineralogy: generates dozens of distinct valid mineral species across all 3 zones (ZERO table!)
+        // 9. Procedural Goldschmidt Mineralogy: GregTech-style 3x3-chunk paragenetic provinces + geothermal gradient (ZERO table!)
         val distinctMinerals = mutableSetOf<String>()
-        for (x in 0 until 40) {
+        for (x in 0 until 45) {
             for (y in listOf(-32, 10, 40)) {
-                val sample = io.github.antonovichkorp.chemmod.core.periodic.ProceduralMineralogyEngine.synthesizeAt(x * 12, y, x * 24, 42L)
+                val sample = io.github.antonovichkorp.chemmod.core.periodic.ProceduralMineralogyEngine.synthesizeAt(x * 48, y, x * 96, 42L)
                 assertTrue(sample.molecule.validate().isEmpty(), "Procedural mineral ${sample.molecule.formula()} must validate")
                 distinctMinerals += sample.molecule.formula()
             }
         }
         assertTrue(distinctMinerals.size >= 35, "Expected >= 35 distinct procedural minerals, got ${distinctMinerals.size}: $distinctMinerals")
+
+        val provA = io.github.antonovichkorp.chemmod.core.periodic.ProceduralMineralogyEngine.veinProvinceAt(10, -20, 12, 42L)
+        val provB = io.github.antonovichkorp.chemmod.core.periodic.ProceduralMineralogyEngine.veinProvinceAt(35, -18, 40, 42L)
+        assertEquals(provA.primary.molecule.canonicalKey(), provB.primary.molecule.canonicalKey(), "Same 3x3-chunk province must share primary ore")
+        assertEquals(provA.secondary.molecule.canonicalKey(), provB.secondary.molecule.canonicalKey(), "Same 3x3-chunk province must share secondary ore")
+        assertEquals(provA.between.molecule.canonicalKey(), provB.between.molecule.canonicalKey(), "Same 3x3-chunk province must share gangue")
+        assertEquals(provA.sporadic.molecule.canonicalKey(), provB.sporadic.molecule.canonicalKey(), "Same 3x3-chunk province must share sporadic trace")
+        assertTrue(provA.primary.primaryElement.atomicNumber != provA.secondary.primaryElement.atomicNumber)
+
+        val geoShallow = io.github.antonovichkorp.chemmod.core.periodic.ProceduralMineralogyEngine.geothermalAt(40)
+        val geoDeep = io.github.antonovichkorp.chemmod.core.periodic.ProceduralMineralogyEngine.geothermalAt(-48)
+        assertTrue(geoDeep.rockTemperatureK > geoShallow.rockTemperatureK + 20.0)
+        assertTrue(geoDeep.lithostaticPressureMPa > geoShallow.lithostaticPressureMPa * 3.0)
     }
 }

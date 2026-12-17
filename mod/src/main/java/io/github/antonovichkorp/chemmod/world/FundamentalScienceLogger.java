@@ -86,6 +86,29 @@ public final class FundamentalScienceLogger {
                         )).withStyle(a.isOverloaded() ? ChatFormatting.YELLOW : ChatFormatting.GREEN), false);
                         return 1;
                     }))
+                .then(Commands.literal("geology")
+                    .executes(ctx -> {
+                        var player = ctx.getSource().getPlayerOrException();
+                        var pos = player.blockPosition();
+                        var seed = player.serverLevel().getSeed();
+                        var p = io.github.antonovichkorp.chemmod.core.periodic.ProceduralMineralogyEngine
+                            .veinProvinceAt(pos.getX(), pos.getY(), pos.getZ(), seed);
+                        var geo = io.github.antonovichkorp.chemmod.core.periodic.ProceduralMineralogyEngine
+                            .geothermalAt(pos.getY(), 288.15);
+                        ctx.getSource().sendSuccess(() -> Component.literal(String.format(java.util.Locale.ROOT,
+                            "[Geology] Провинция (%d,%d,%d) | Зона: %s\n"
+                                + "  Осн: %s (%s) | Втор: %s | Порода: %s | Примесь: %s\n"
+                                + "  Геотермия (y=%d): T=%.1f °C | P_лит=%.1f МПа | P_пор=%.1f МПа",
+                            p.getProvinceX(), p.getProvinceY(), p.getProvinceZ(), p.getZone().name(),
+                            p.getPrimary().getMolecule().formula(), p.getPrimary().getMineralFamily(),
+                            p.getSecondary().getMolecule().formula(),
+                            p.getBetween().getMolecule().formula(),
+                            p.getSporadic().getMolecule().formula(),
+                            pos.getY(), geo.getRockTemperatureK() - 273.15,
+                            geo.getLithostaticPressureMPa(), geo.getHydrostaticPressureMPa()
+                        )).withStyle(ChatFormatting.AQUA), false);
+                        return 1;
+                    }))
         );
     }
 
