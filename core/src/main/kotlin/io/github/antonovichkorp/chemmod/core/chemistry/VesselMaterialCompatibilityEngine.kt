@@ -62,13 +62,22 @@ object VesselMaterialCompatibilityEngine {
         when (vessel) {
             VesselMaterial.BOROSILICATE_GLASS, VesselMaterial.QUARTZ -> {
                 if (isHydrofluoric || isFluorineGas || isFluoroSuperacid) {
+                    val eq = when {
+                        isFluorineGas -> "SiO2 + 2 F2 -> SiF4↑ + O2↑"
+                        isHydrofluoric -> "SiO2 + 4 HF -> SiF4↑ + 2 H2O"
+                        else -> "SiO2 + 4 HF(superacid) -> SiF4↑ + 2 H2O"
+                    }
+                    val reason = when {
+                        isFluorineGas -> "Elemental fluorine gas (F2) oxidizes silicate glass, displacing O2 and forming volatile SiF4!"
+                        else -> "Hydrofluoric acid / fluoride attacks the Si-O silicate network of glass, forming volatile SiF4 and breaching the vessel!"
+                    }
                     return VesselCompatibilityResult(
                         vessel = vessel,
                         severity = CompatibilitySeverity.SEVERE_CORROSION,
                         breachSeconds = if (isFluorineGas) 3.0 else 6.0,
                         evolvedGasSmiles = "F[Si](F)(F)F", // SiF4↑
-                        reactionEquation = "SiO2 + 4 HF -> SiF4↑ + 2 H2O",
-                        reason = "Fluoride/HF attacks the Si-O silicate network of glass, forming volatile SiF4 and breaching the vessel!",
+                        reactionEquation = eq,
+                        reason = reason,
                     )
                 }
                 if (ab.character == AcidBaseCharacter.STRONG_BASE && temperatureKelvin >= 340.0) {

@@ -85,7 +85,7 @@ object StructureNotationWriter {
     }
 
     private fun atomToken(atom: Atom): String {
-        if (atom.explicitHydrogens == 0 && atom.formalCharge == 0) return atom.element.symbol
+        if (!atom.explicitHydrogenCount && atom.explicitHydrogens == 0 && atom.formalCharge == 0) return atom.element.symbol
         val hydrogens = when (atom.explicitHydrogens) {
             0 -> ""
             1 -> "H"

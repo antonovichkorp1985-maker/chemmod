@@ -65,7 +65,7 @@ public final class BurningFragmentParticle extends TextureSheetParticle {
 
         // Water-surface skittering & ricochet (molten Na/K bounces off water on a cushion of H2 steam!)
         BlockPos pos = BlockPos.containing(this.x, this.y, this.z);
-        if (!this.level.getFluidState(pos).isEmpty() && this.yd < 0.0) {
+        if (this.age > 5 && !this.level.getFluidState(pos).isEmpty() && this.yd < 0.0) {
             this.yd = Math.max(0.18, -this.yd * 0.65);
             this.xd += (this.random.nextDouble() - 0.5) * 0.16;
             this.zd += (this.random.nextDouble() - 0.5) * 0.16;

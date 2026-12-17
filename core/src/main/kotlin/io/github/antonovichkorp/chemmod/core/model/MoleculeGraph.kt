@@ -5,6 +5,7 @@ data class Atom(
     val element: Element,
     val formalCharge: Int = 0,
     val explicitHydrogens: Int = 0,
+    val explicitHydrogenCount: Boolean = false,
 )
 
 enum class BondOrder(val value: Int, val symbol: String) {
@@ -61,9 +62,9 @@ class MoleculeGraph(
 
     fun implicitHydrogens(atomId: Int): Int {
         val atom = atom(atomId)
-        // A charged bracket atom is an explicit ion/valence state: its hydrogens, if any,
-        // must be written explicitly. In particular, [Cl-] is chloride, not implicit HCl.
-        if (atom.element.symbol == "H" || atom.formalCharge != 0) return 0
+        // A bracket atom ([Na], [P], [C], [Cl-], [NH4+]) declares its exact hydrogen count explicitly
+        // (standard SMILES rule): never pad pure elements or ions with implicit hydrogens.
+        if (atom.element.symbol == "H" || atom.formalCharge != 0 || atom.explicitHydrogenCount) return 0
         val occupied = bondOrderSum(atomId) + atom.explicitHydrogens
         val valences = atom.element.valences.filter { it >= occupied }
         return ((valences.minOrNull() ?: occupied) - occupied).coerceAtLeast(0)

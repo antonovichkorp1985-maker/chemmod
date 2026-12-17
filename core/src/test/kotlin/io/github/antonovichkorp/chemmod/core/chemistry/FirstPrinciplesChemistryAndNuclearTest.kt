@@ -532,4 +532,54 @@ class FirstPrinciplesChemistryAndNuclearTest {
         assertTrue(io.github.antonovichkorp.chemmod.core.physics.MagneticFieldLawsEngine.parallelWiresForcePerMeter(5.0, 5.0, 0.1) > 0.0)
         assertTrue(io.github.antonovichkorp.chemmod.core.physics.MagneticFieldLawsEngine.parallelWiresForcePerMeter(5.0, -5.0, 0.1) < 0.0)
     }
+
+    @Test
+    fun `bracketed periodic elements stay pure, P4O10 dehydrates water, alkalis resolve, and F2 vs HF glass equations differ`() {
+        // Pure bracketed elements must NEVER receive implicit hydrogens (P != H3P, S != H2S, C != CH4, Na != HNa)
+        for ((smiles, expectedFormula) in listOf(
+            "[P]" to "P",
+            "[S]" to "S",
+            "[C]" to "C",
+            "[Si]" to "Si",
+            "[Na]" to "Na",
+            "[Fe]" to "Fe",
+            "[B]" to "B",
+        )) {
+            val m = Molecule.fromSMILESlike(smiles)
+            assertTrue(m.validate().isEmpty(), "$smiles should validate cleanly")
+            assertEquals(expectedFormula, m.formula(), "$smiles must be pure $expectedFormula, not a hydride")
+            val roundTrip = Molecule.fromSMILESlike(m.structuralWitness())
+            assertEquals(expectedFormula, roundTrip.formula(), "$smiles structural witness must round-trip cleanly")
+        }
+
+        // Dehydrating oxide P4O10 validates, resolves via CommonSubstances, and reacts exothermically with water
+        val p4o10 = Molecule.fromSMILESlike("O=P12OP3(=O)OP(=O)(O1)OP(=O)(O2)O3")
+        assertTrue(p4o10.validate().isEmpty(), "P4O10 must validate cleanly")
+        assertEquals("O10P4", p4o10.formula())
+        assertEquals("phosphorus_pentoxide", io.github.antonovichkorp.chemmod.core.CommonSubstances.findByCanonicalKey(p4o10.canonicalKey())?.canonicalName)
+        val p4o10Water = PeriodicInorganicEngine.reactWithWater(p4o10, 1.0)
+        assertNotNull(p4o10Water)
+        assertTrue(p4o10Water!!.equation.contains("H3PO4") && p4o10Water.heatKilojoulesPerMole > 200.0)
+
+        // Alkalis NaOH & KOH validate, resolve trivial names, and classify as STRONG_BASE
+        for ((smiles, expectedName) in listOf(
+            "[Na+].[OH-]" to "sodium_hydroxide",
+            "[K+].[OH-]" to "potassium_hydroxide",
+            "[Li+].[OH-]" to "lithium_hydroxide",
+        )) {
+            val base = Molecule.fromSMILESlike(smiles)
+            assertTrue(base.validate().isEmpty(), "$smiles must validate")
+            assertEquals(AcidBaseCharacter.STRONG_BASE, AcidBaseEngine.classify(base).character)
+            assertEquals(expectedName, io.github.antonovichkorp.chemmod.core.CommonSubstances.findByCanonicalKey(base.canonicalKey())?.canonicalName)
+        }
+
+        // F2 and HF must show distinct glass-etching equations (SiO2 + 2 F2 -> SiF4 + O2 vs SiO2 + 4 HF -> SiF4 + 2 H2O)
+        val f2Glass = VesselMaterialCompatibilityEngine.evaluate(VesselMaterial.BOROSILICATE_GLASS, Molecule.fromSMILESlike("F-F"))
+        val hfGlass = VesselMaterialCompatibilityEngine.evaluate(VesselMaterial.BOROSILICATE_GLASS, Molecule.fromSMILESlike("F"))
+        assertEquals(CompatibilitySeverity.SEVERE_CORROSION, f2Glass.severity)
+        assertEquals(CompatibilitySeverity.SEVERE_CORROSION, hfGlass.severity)
+        assertTrue(f2Glass.reactionEquation!!.contains("2 F2") && f2Glass.reactionEquation!!.contains("O2"))
+        assertTrue(hfGlass.reactionEquation!!.contains("4 HF") && hfGlass.reactionEquation!!.contains("2 H2O"))
+        assertTrue(f2Glass.reactionEquation != hfGlass.reactionEquation)
+    }
 }

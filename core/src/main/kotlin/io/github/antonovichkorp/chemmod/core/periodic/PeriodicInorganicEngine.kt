@@ -107,14 +107,14 @@ object PeriodicInorganicEngine {
             }
         }
 
-        // 2. Binary metal oxide (M + O) slaking with water: CaO + H2O -> Ca(OH)2, Na2O + H2O -> 2 NaOH
+        // 2. Binary oxides (M + O or high-valent nonmetal + O) reacting with water
         if (elements.size == 2 && elements.any { it.symbol == "O" }) {
             val metal = elements.firstOrNull { PeriodicLaw.isMetal(it) }
             if (metal != null) {
                 val fam = PeriodicLaw.family(metal)
                 if (fam == ElementFamily.ALKALI_METAL || (fam == ElementFamily.ALKALINE_EARTH_METAL && PeriodicLaw.period(metal) >= 4)) {
                     val ox = PeriodicLaw.primaryOxidationState(metal)
-                    val hydroxideSmiles = if (ox == 1) "[${metal.symbol}]O" else "O[${metal.symbol}]O"
+                    val hydroxideSmiles = if (ox == 1) "[${metal.symbol}+].[OH-]" else "[${metal.symbol}+2].[OH-].[OH-]"
                     val hydroxide = runCatching { Molecule.fromSMILESlike(hydroxideSmiles) }.getOrNull()
                     return LiveInorganicReaction(
                         reactionClass = "basic_oxide_slaking",
@@ -125,6 +125,36 @@ object PeriodicInorganicEngine {
                         explosionPower = 0.0f,
                         autoIgnitesGas = false,
                         primaryElementZ = metal.atomicNumber,
+                    )
+                }
+            }
+            // Dehydrating high-oxidation-state nonmetal oxides (acid anhydrides, e.g. P4O10 + 6 H2O -> 4 H3PO4, SO3 + H2O -> H2SO4)
+            val nonMetal = elements.firstOrNull { !PeriodicLaw.isMetal(it) && it.symbol != "O" }
+            if (nonMetal != null && (nonMetal.electronegativity ?: 0.0) >= 2.1) {
+                val maxBondOrder = atoms.filter { it.element.symbol == nonMetal.symbol }
+                    .maxOfOrNull { molecule.graph.bondOrderSum(it.id) } ?: 0
+                if (maxBondOrder >= 5) {
+                    val acidSmiles = when (nonMetal.symbol) {
+                        "P" -> "O=P(O)(O)O"
+                        "S" -> "O=S(=O)(O)O"
+                        "N" -> "O=N(=O)O"
+                        else -> null
+                    }
+                    val acid = acidSmiles?.let { runCatching { Molecule.fromSMILESlike(it) }.getOrNull() }
+                    val eq = when (nonMetal.symbol) {
+                        "P" -> "P4O10 + 6 H2O -> 4 H3PO4"
+                        "S" -> "SO3 + H2O -> H2SO4"
+                        else -> "${molecule.formula()} + H2O -> ${acid?.formula() ?: "oxoacid"}"
+                    }
+                    return LiveInorganicReaction(
+                        reactionClass = "basic_oxide_slaking",
+                        equation = eq,
+                        products = listOfNotNull(acid),
+                        releasedGases = emptyMap(),
+                        heatKilojoulesPerMole = if (nonMetal.symbol == "P") 370.0 else 130.0,
+                        explosionPower = 0.0f,
+                        autoIgnitesGas = false,
+                        primaryElementZ = nonMetal.atomicNumber,
                     )
                 }
             }

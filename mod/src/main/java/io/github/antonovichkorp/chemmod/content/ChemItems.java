@@ -230,24 +230,35 @@ public final class ChemItems {
                         // Skip any element whose monatomic form is not accepted by validator
                     }
                 }
-                // Key inorganic acids, bases, oxides, colored gases ("fox tail" NO2), and salts
+                // Key inorganic acids, alkalis/bases, oxides (including dehydrating P4O10), colored gases ("fox tail" NO2), and salts
                 String[] reagents = {
-                    "Cl", "F", "O=S(=O)(O)O", "O=N(=O)O", "O=P(O)(O)O", "OO",
-                    "[O-][N+](=O)", // NO2 — reddish-brown "fox tail" gas!
-                    "[Na]O", "[K]O", "O[Ca]O", "O=[Ca]", "O=[Cu]",
-                    "[Na]Cl", "[K]I", "[Na]OS(=O)(=O)O[Na]", "O=N(=O)O[K]", "[Na]S[Na]",
-                    "Cl[Fe]Cl", "Cl[Fe](Cl)Cl", "Cl[Cu]Cl", "Cl[Zn]Cl", "Cl[Al](Cl)Cl", "Cl[Mg]Cl", "Cl[Ca]Cl",
-                    "[Ag]Cl", "I[Pb]I", "Cl[Ba]Cl"
+                    // Acids & peroxides
+                    "F", "Cl", "Br", "I", "O=S(=O)(O)O", "O=N(=O)O", "O=P(O)(O)O", "OO",
+                    // Alkalis & bases (canonical ionic forms so trivial names & AcidBaseEngine match cleanly!)
+                    "[Na+].[OH-]", "[K+].[OH-]", "[Li+].[OH-]",
+                    "[Ca+2].[OH-].[OH-]", "[Ba+2].[OH-].[OH-]", "[Mg+2].[OH-].[OH-]", "N",
+                    // Acidic, amphoteric, basic & dehydrating oxides (including P4O10!)
+                    "O=P12OP3(=O)OP(=O)(O1)OP(=O)(O2)O3", // P4O10 — dehydrating phosphorus(V) oxide!
+                    "O=S=O", "O=S(=O)=O", "O=C=O", "[C-]#[O+]",
+                    "[O-][N+](=O)", "[N]=O", "[N-]=[N+]=O", // NO2 ("fox tail"), NO, N2O
+                    "O=[Si]=O", "O=[Ca]", "O=[Mg]", "O=[Cu]", "O=[Zn]",
+                    "O=[Fe]O[Fe]=O", "O=[Al]O[Al]=O", "O=[Mn]=O", "[Na]O[Na]",
+                    // Salts
+                    "[Na+].[Cl-]", "[Na+].[F-]", "[K+].[Cl-]", "[K+].[I-]",
+                    "[K+].[O-][N+](=O)[O-]", "[Na+].[Na+].[O-]S(=O)(=O)[O-]",
+                    "[Na+].[Na+].[O-]C(=O)[O-]", "[Ca+2].[O-]C(=O)[O-]",
+                    "[Cu+2].[O-]S(=O)(=O)[O-]", "[Ag+].[O-][N+](=O)[O-]",
+                    "[Na+].[Na+].[S-2]",
+                    "[Fe+2].[Cl-].[Cl-]", "Cl[Fe](Cl)Cl",
+                    "[Cu+2].[Cl-].[Cl-]", "[Zn+2].[Cl-].[Cl-]",
+                    "Cl[Al](Cl)Cl", "[Mg+2].[Cl-].[Cl-]", "[Ca+2].[Cl-].[Cl-]",
+                    "[Ag+].[Cl-]", "[Pb+2].[I-].[I-]", "[Ba+2].[Cl-].[Cl-]"
                 };
                 for (String s : reagents) {
                     try {
                         Molecule mol = Molecule.Companion.fromSMILESlike(s);
                         if (mol.validate().isEmpty()) {
-                            ItemStack sample = reactionSample(mol);
-                            if (mol.formula().equals("NO2")) {
-                                sample.set(DataComponents.CUSTOM_NAME, Component.translatable("substance.chemmod.nitrogen_dioxide"));
-                            }
-                            output.accept(sample);
+                            output.accept(reactionSample(mol));
                         }
                     } catch (IllegalArgumentException ignored) {}
                 }

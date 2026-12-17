@@ -58,7 +58,7 @@ public final class WorldChemistryEvents {
     public static void onItemEntityTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof ItemEntity itemEntity)) return;
         if (!(itemEntity.level() instanceof ServerLevel level)) return;
-        if (itemEntity.tickCount % 5 != 0) return;
+        if (itemEntity.tickCount % 2 != 0) return;
         if (!itemEntity.isInWater()) return;
 
         ItemStack stack = itemEntity.getItem();
@@ -115,19 +115,20 @@ public final class WorldChemistryEvents {
             ? 0xA3E635
             : 0xF1F5F9;
         float visualIntensity = Math.max(0.8F, outcome.getExplosionPower() > 0.0F ? outcome.getExplosionPower() : 1.0F);
+        double surfaceY = findWaterSurfaceY(level, pos, y);
         PacketDistributor.sendToPlayersNear(
-            level, null, x, y, z, 64.0,
-            new ChemicalReactionEffectPayload(effectKind, x, y + 0.15, z, visualIntensity, spectralRgb, secondaryRgb)
+            level, null, x, surfaceY, z, 64.0,
+            new ChemicalReactionEffectPayload(effectKind, x, surfaceY + 0.15, z, visualIntensity, spectralRgb, secondaryRgb)
         );
 
         if (outcome.getExplosionPower() > 0.0F) {
             level.explode(
                 null, null, null,
-                x, y + 0.2, z,
+                x, surfaceY + 0.2, z,
                 outcome.getExplosionPower(),
                 outcome.getAutoIgnitesGas(),
                 Level.ExplosionInteraction.TNT,
-                io.github.antonovichkorp.chemmod.content.ChemParticles.BURNING_FRAGMENT.get(),
+                ParticleTypes.CLOUD,
                 ParticleTypes.FLASH,
                 Holder.direct(SoundEvents.FIREWORK_ROCKET_BLAST)
             );
@@ -136,6 +137,19 @@ public final class WorldChemistryEvents {
         if (outcome.getAutoIgnitesGas()) {
             igniteFlammableLandingSites(level, pos, Math.max(2, (int) Math.ceil(outcome.getExplosionPower() + 1.5)));
         }
+    }
+
+    /** Walks upward from a potentially submerged reaction block to find the top water surface Y. */
+    private static double findWaterSurfaceY(ServerLevel level, BlockPos pos, double fallbackY) {
+        BlockPos cursor = pos;
+        for (int i = 0; i < 6; i++) {
+            if (!level.getFluidState(cursor).isEmpty() && level.getFluidState(cursor.above()).isEmpty()) {
+                return Math.max(fallbackY, cursor.getY() + 0.92);
+            }
+            if (level.getFluidState(cursor.above()).isEmpty()) break;
+            cursor = cursor.above();
+        }
+        return fallbackY;
     }
 
     private static void igniteFlammableLandingSites(ServerLevel level, BlockPos center, int radius) {
