@@ -742,5 +742,36 @@ class FirstPrinciplesChemistryAndNuclearTest {
         assertTrue(ethVirus.isSterilized)
         assertFalse(ethSpore.isSterilized)
         assertTrue(autoclaveSpore.isSterilized)
+
+        // 6. Polymer science (VMS), Electrochemistry, Wave Optics/Lasers, Superconductivity/Plasma/Isotopes, Ozone & Mechanics
+        val ptfe = PolymerScienceEngine.synthesizePolymer(Molecule.fromSMILESlike("FC(F)=C(F)F"), 5000)
+        assertEquals(PolymerClass.FLUOROPOLYMER, ptfe.polymerClass)
+        assertTrue(ptfe.chemicalResistanceScore >= 0.98 && ptfe.degradationTempK > 590.0)
+
+        val naEl = ElectrochemistryEngine.evaluateElectrolysis(ElementTable.default().require("Na"), 5.0, 100.0, 964.85, 1.36)
+        assertTrue(naEl.proceeds && kotlin.math.abs(naEl.molesDeposited - 1.0) < 0.01)
+
+        val tir = io.github.antonovichkorp.chemmod.core.physics.WaveOpticsAndLaserEngine.evaluateRefraction(1.5, 1.0, 1.0)
+        assertTrue(tir.totalInternalReflection)
+        val laser = io.github.antonovichkorp.chemmod.core.physics.WaveOpticsAndLaserEngine.evaluateLaserCavity(193.0, 0.5, 1.0)
+        assertTrue(laser.achievesLasing && laser.outputPowerWatts > 0.0)
+
+        val sc = io.github.antonovichkorp.chemmod.core.physics.SuperconductivityAndPlasmaEngine.evaluateSuperconductor(4.2, 5.0, 9.3, 15.0)
+        assertTrue(sc.isSuperconducting && sc.meissnerExclusion)
+        val plasma = io.github.antonovichkorp.chemmod.core.physics.SuperconductivityAndPlasmaEngine.evaluatePlasmaConfinement(12.0, 1.0e20, 15.0)
+        assertTrue(plasma.isMagneticallyConfined && plasma.plasmaBeta < 0.10)
+        val uEnrich = io.github.antonovichkorp.chemmod.core.physics.SuperconductivityAndPlasmaEngine.evaluateIsotopeEnrichment(0.349, 0.352, 0.0072, 0.05, 500.0)
+        assertTrue(uEnrich.singleStageAlpha > 1.05 && uEnrich.stagesRequired in 5..40)
+
+        val healthyO3 = io.github.antonovichkorp.chemmod.core.physics.AtmosphericOzoneAndMechanicsEngine.evaluateAtmosphere(0.6, 5.0, 280.0)
+        val cfcHole = io.github.antonovichkorp.chemmod.core.physics.AtmosphericOzoneAndMechanicsEngine.evaluateAtmosphere(4.0, 5.0, 420.0)
+        assertFalse(healthyO3.isOzoneHole)
+        assertTrue(cfcHole.isOzoneHole && cfcHole.surfaceUvbMultiplier > 1.5 && cfcHole.radiativeForcingWPerM2 > 2.0)
+
+        val iceBreak = io.github.antonovichkorp.chemmod.core.physics.AtmosphericOzoneAndMechanicsEngine.evaluateBeamAndFracture(
+            bendingMomentNm = 5.0e6, widthMeters = 2.0, thicknessMeters = 1.0,
+            youngsModulusPa = 9.0e9, surfaceEnergyJPerM2 = 0.11, crackHalfLengthMeters = 0.05,
+        )
+        assertTrue(iceBreak.failsInBendingOrFracture)
     }
 }
