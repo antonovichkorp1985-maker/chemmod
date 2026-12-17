@@ -71,7 +71,48 @@ public final class FundamentalScienceLogger {
                     .then(Commands.argument("count", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 50))
                         .executes(ctx -> printLog(ctx.getSource(),
                             com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "count")))))
+                .then(Commands.literal("physics")
+                    .then(Commands.literal("nuclear").executes(ctx -> printNuclearDemo(ctx.getSource())))
+                    .then(Commands.literal("quantum").executes(ctx -> printQuantumDemo(ctx.getSource())))
+                    .then(Commands.literal("fluid").executes(ctx -> printFluidDemo(ctx.getSource()))))
         );
+    }
+
+    private static int printNuclearDemo(net.minecraft.commands.CommandSourceStack source) {
+        var u235 = io.github.antonovichkorp.chemmod.core.physics.NuclearPhysicsEngine.evaluateFission(92, 235);
+        var dt = io.github.antonovichkorp.chemmod.core.physics.NuclearPhysicsEngine.evaluateFusion(1, 2, 1, 3, 15.0, 2.0e20, 3.0);
+        var kin = io.github.antonovichkorp.chemmod.core.physics.NuclearPhysicsEngine.evaluateReactorKinetics(1.002, 12);
+        source.sendSuccess(() -> Component.literal(String.format(java.util.Locale.ROOT,
+            "[Nuclear] U-235: fissile=%s, Q=%.1f MeV, ν=%.2f, m_crit=%.1f kg | D+T: Q=%.2f MeV, ignition=%s | k_eff=%.3f (%s)",
+            u235.isThermallyFissile(), u235.getEnergyReleasedMeV(), u235.getPromptNeutronsNu(),
+            u235.getBareCriticalMassKg() != null ? u235.getBareCriticalMassKg() : 0.0,
+            dt.getQValueMeV(), dt.getAchievesIgnition(), kin.getKEffective(), kin.getRegime()
+        )).withStyle(ChatFormatting.GOLD), false);
+        return 1;
+    }
+
+    private static int printQuantumDemo(net.minecraft.commands.CommandSourceStack source) {
+        var cs = io.github.antonovichkorp.chemmod.core.model.ElementTable.defaultTable().require("Cs");
+        var pe = io.github.antonovichkorp.chemmod.core.physics.QuantumPhysicsEngine.evaluatePhotoelectric(cs, 450.0);
+        var tun = io.github.antonovichkorp.chemmod.core.physics.QuantumPhysicsEngine.evaluateTunneling(3.0, 1.0, 1.0);
+        double kAlphaCu = io.github.antonovichkorp.chemmod.core.physics.QuantumPhysicsEngine.moseleyKAlphaEnergyEv(29);
+        source.sendSuccess(() -> Component.literal(String.format(java.util.Locale.ROOT,
+            "[Quantum] Cs @ 450nm: Kmax=%.2f eV (Φ=%.2f eV) | 1nm barrier T=%.3e | Cu Kα=%.0f eV",
+            pe.getMaxKineticEnergyEv(), pe.getWorkFunctionEv(), tun.getTransmissionProbability(), kAlphaCu
+        )).withStyle(ChatFormatting.AQUA), false);
+        return 1;
+    }
+
+    private static int printFluidDemo(net.minecraft.commands.CommandSourceStack source) {
+        var pipe = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.evaluatePipeFlow(998.0, 2.0, 0.05, 10.0, 0.001);
+        var aero = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.evaluateAerodynamics(400.0);
+        double carnot = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.carnotEfficiency(900.0, 300.0);
+        source.sendSuccess(() -> Component.literal(String.format(java.util.Locale.ROOT,
+            "[Thermo/Hydro/Aero] Pipe Re=%.0f (%s, ΔP=%.0f Pa) | v=400 m/s: Ma=%.2f (%s, T0=%.0f K) | Carnot(900/300K)=%.1f%%",
+            pipe.getReynoldsNumber(), pipe.getRegime().name(), pipe.getPressureDropPa(),
+            aero.getMachNumber(), aero.getRegime().name(), aero.getStagnationTemperatureK(), carnot * 100.0
+        )).withStyle(ChatFormatting.GREEN), false);
+        return 1;
     }
 
     private static int printLog(net.minecraft.commands.CommandSourceStack source, int count) {

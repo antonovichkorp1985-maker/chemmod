@@ -638,4 +638,70 @@ class FirstPrinciplesChemistryAndNuclearTest {
 
         assertTrue(PetroleumRefiningEngine.isPolymerizableMonomer(Molecule.fromSMILESlike("FC(F)=C(F)F")))
     }
+
+    @Test
+    fun `nuclear physics, quantum physics, and real-gas thermo hydro aero engines work from first principles`() {
+        // 1. Nuclear physics: U-235 vs U-238 fissility, reactor kinetics, D-T fusion ignition, collider kinematics
+        val u235 = io.github.antonovichkorp.chemmod.core.physics.NuclearPhysicsEngine.evaluateFission(92, 235)
+        val u238 = io.github.antonovichkorp.chemmod.core.physics.NuclearPhysicsEngine.evaluateFission(92, 238)
+        assertTrue(u235.isThermallyFissile && u235.energyReleasedMeV > 160.0 && u235.bareCriticalMassKg != null)
+        assertFalse(u238.isThermallyFissile)
+
+        val delayed = io.github.antonovichkorp.chemmod.core.physics.NuclearPhysicsEngine.evaluateReactorKinetics(1.002, 12)
+        val prompt = io.github.antonovichkorp.chemmod.core.physics.NuclearPhysicsEngine.evaluateReactorKinetics(1.02, 12)
+        assertEquals("DELAYED_SUPERCRITICAL", delayed.regime)
+        assertEquals("PROMPT_SUPERCRITICAL", prompt.regime)
+        assertTrue(delayed.collisionsToThermalize > 50)
+
+        val dtIgnite = io.github.antonovichkorp.chemmod.core.physics.NuclearPhysicsEngine.evaluateFusion(1, 2, 1, 3, 15.0, 2.0e20, 3.0)
+        assertTrue(dtIgnite.qValueMeV > 17.0 && dtIgnite.achievesIgnition && dtIgnite.gamowTunnelingProbability > 0.0)
+
+        val lhc = io.github.antonovichkorp.chemmod.core.physics.NuclearPhysicsEngine.evaluateColliderBeam(0.93827, 1, 6500.0, 4240.0)
+        assertTrue(lhc.lorentzGamma > 6900.0 && lhc.betaVelocityOverC > 0.99999 && lhc.centerOfMassEnergyGeV == 13_000.0)
+
+        // 2. Quantum physics: de Broglie, Heisenberg, photoelectric, Compton, Moseley, WKB tunneling, quantum well, Shockley
+        val table = ElementTable.default()
+        val peCsBlue = io.github.antonovichkorp.chemmod.core.physics.QuantumPhysicsEngine.evaluatePhotoelectric(table.require("Cs"), 450.0)
+        val peAuRed = io.github.antonovichkorp.chemmod.core.physics.QuantumPhysicsEngine.evaluatePhotoelectric(table.require("Au"), 700.0)
+        assertTrue(peCsBlue.emitsElectrons && peCsBlue.maxKineticEnergyEv > 0.2)
+        assertFalse(peAuRed.emitsElectrons)
+
+        val compton90 = io.github.antonovichkorp.chemmod.core.physics.QuantumPhysicsEngine.comptonShiftPicometers(kotlin.math.PI / 2.0)
+        assertTrue(kotlin.math.abs(compton90 - 2.426) < 0.05)
+        val cuKAlpha = io.github.antonovichkorp.chemmod.core.physics.QuantumPhysicsEngine.moseleyKAlphaEnergyEv(29)
+        assertTrue(cuKAlpha in 7800.0..8300.0, "Cu K-alpha should be ~8.0 keV, got $cuKAlpha")
+
+        val tunThin = io.github.antonovichkorp.chemmod.core.physics.QuantumPhysicsEngine.evaluateTunneling(3.0, 1.0, 0.5)
+        val tunThick = io.github.antonovichkorp.chemmod.core.physics.QuantumPhysicsEngine.evaluateTunneling(3.0, 1.0, 2.0)
+        assertTrue(tunThin.transmissionProbability > tunThick.transmissionProbability * 1000.0)
+
+        val iFwd = io.github.antonovichkorp.chemmod.core.physics.QuantumPhysicsEngine.shockleyDiodeCurrentAmps(0.7, 300.0)
+        val iRev = io.github.antonovichkorp.chemmod.core.physics.QuantumPhysicsEngine.shockleyDiodeCurrentAmps(-5.0, 300.0)
+        assertTrue(iFwd > 0.0 && iRev < 0.0 && kotlin.math.abs(iFwd) > kotlin.math.abs(iRev) * 1.0e6)
+
+        // 3. Real-gas thermodynamics, hydrodynamics, aerodynamics
+        val vdwN2 = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.evaluateVanDerWaals(
+            Molecule.fromSMILESlike("N#N"), 1.0, 300.0, 0.001,
+        )
+        assertTrue(vdwN2.coolsOnThrottling && vdwN2.realPressurePa > 0.0)
+        assertTrue(kotlin.math.abs(io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.carnotEfficiency(900.0, 300.0) - (2.0 / 3.0)) < 1.0e-6)
+
+        val lam = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.evaluatePipeFlow(998.0, 0.01, 0.02, 5.0, 0.001)
+        val turb = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.evaluatePipeFlow(998.0, 3.0, 0.05, 5.0, 0.001)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.FlowRegime.LAMINAR, lam.regime)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.FlowRegime.TURBULENT, turb.regime)
+
+        val bern = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.evaluateBernoulli(101_325.0, 1.0, 0.0, 16.0, 0.0, 998.0)
+        assertTrue(bern.cavitates, "High-speed throat acceleration should trigger cavitation")
+
+        val sub = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.evaluateAerodynamics(100.0)
+        val sup = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.evaluateAerodynamics(700.0)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.MachRegime.SUBSONIC, sub.regime)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.MachRegime.SUPERSONIC, sup.regime)
+        assertTrue(sup.stagnationTemperatureK > sub.stagnationTemperatureK + 150.0)
+
+        val sea = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.isaAtmosphereAtAltitude(0.0)
+        val cruise = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.isaAtmosphereAtAltitude(10_000.0)
+        assertTrue(cruise.pressurePa < sea.pressurePa * 0.35 && cruise.temperatureKelvin < sea.temperatureKelvin - 50.0)
+    }
 }
