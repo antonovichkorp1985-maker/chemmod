@@ -217,34 +217,35 @@ public final class GasFieldTicker {
     }
 
     private static void draw(ServerLevel level, WorldGasField gas) {
-        for (GasCell cell : gas.occupiedCells()) {
-            Map<Molecule, Double> contentsMap = gas.molecularContentsIn(cell).stream()
-                .collect(Collectors.toMap(GasMolecularAmount::getMolecule, GasMolecularAmount::getMoles));
-            Integer tint = GasAppearance.INSTANCE.tintArgb(contentsMap);
-            if (tint == null) {
-                continue;
+        if (level.players().isEmpty()) return;
+        for (ServerPlayer player : level.players()) {
+            java.util.List<io.github.antonovichkorp.chemmod.network.GasCloudSyncPayload.GasCloudEntry> visible = new java.util.ArrayList<>();
+            for (GasCell cell : gas.occupiedCells()) {
+                Map<Molecule, Double> contentsMap = gas.molecularContentsIn(cell).stream()
+                    .collect(Collectors.toMap(GasMolecularAmount::getMolecule, GasMolecularAmount::getMoles));
+                Integer tint = GasAppearance.INSTANCE.tintArgb(contentsMap);
+                if (tint == null) continue;
+                BlockPos corner = WorldGasField.representativeBlock(cell);
+                double centreX = corner.getX() + WorldGasField.CELL_SIZE_METRES / 2.0;
+                double centreY = corner.getY() + WorldGasField.CELL_SIZE_METRES / 2.0;
+                double centreZ = corner.getZ() + WorldGasField.CELL_SIZE_METRES / 2.0;
+                if (player.distanceToSqr(centreX, centreY, centreZ) > (DRAW_RADIUS + 16.0) * (DRAW_RADIUS + 16.0)) {
+                    continue;
+                }
+                int alpha = (tint >>> 24) & 0xFF;
+                float opacity = Math.max(0.15F, alpha / 255.0F);
+                visible.add(new io.github.antonovichkorp.chemmod.network.GasCloudSyncPayload.GasCloudEntry(
+                    (float) centreX, (float) centreY, (float) centreZ, tint, 1.8F + 1.4F * opacity
+                ));
+                if (visible.size() >= 192) break;
             }
-            BlockPos corner = WorldGasField.representativeBlock(cell);
-            double centreX = corner.getX() + WorldGasField.CELL_SIZE_METRES / 2.0;
-            double centreY = corner.getY() + WorldGasField.CELL_SIZE_METRES / 2.0;
-            double centreZ = corner.getZ() + WorldGasField.CELL_SIZE_METRES / 2.0;
-            if (level.getNearestPlayer(centreX, centreY, centreZ, DRAW_RADIUS, false) == null) {
-                continue;
-            }
-            int alpha = (tint >>> 24) & 0xFF;
-            float opacity = alpha / 255.0F;
-            Vector3f colour = new Vector3f(
-                ((tint >> 16) & 0xFF) / 255.0F,
-                ((tint >> 8) & 0xFF) / 255.0F,
-                (tint & 0xFF) / 255.0F);
-            level.sendParticles(
-                new DustParticleOptions(colour, 0.8F + 2.2F * opacity),
-                centreX, centreY, centreZ,
-                Math.max(1, Math.round(PARTICLES_PER_CELL * opacity)),
-                WorldGasField.CELL_SIZE_METRES / 2.0,
-                WorldGasField.CELL_SIZE_METRES / 2.0,
-                WorldGasField.CELL_SIZE_METRES / 2.0,
-                0.0);
+            net.minecraft.world.phys.Vec3 wind = io.github.antonovichkorp.chemmod.integration.PmWeatherWindAdapter
+                .queryWind(level, player.blockPosition());
+            float wx = (wind != null && Double.isFinite(wind.x)) ? (float) Math.max(-2.0, Math.min(2.0, wind.x * 0.08)) : -0.25F;
+            float wz = (wind != null && Double.isFinite(wind.z)) ? (float) Math.max(-2.0, Math.min(2.0, wind.z * 0.08)) : 0.0F;
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
+                player, new io.github.antonovichkorp.chemmod.network.GasCloudSyncPayload(visible, wx, wz)
+            );
         }
     }
 

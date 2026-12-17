@@ -11,6 +11,7 @@ import io.github.antonovichkorp.chemmod.gas.ChemAttachments;
 import io.github.antonovichkorp.chemmod.gas.GasExposureConfig;
 import io.github.antonovichkorp.chemmod.integration.create.CreateIntegration;
 import io.github.antonovichkorp.chemmod.network.ChemicalReactionEffectPayload;
+import io.github.antonovichkorp.chemmod.network.GasCloudSyncPayload;
 import io.github.antonovichkorp.chemmod.network.PlayerBiologyStatePayload;
 import io.github.antonovichkorp.chemmod.world.ChemFeatures;
 import net.neoforged.neoforge.common.NeoForge;
@@ -56,5 +57,7 @@ public final class ChemMod {
             ChemicalReactionEffectPayload.STREAM_CODEC, ChemicalReactionEffectPayload::handle);
         registrar.playToClient(PlayerBiologyStatePayload.TYPE,
             PlayerBiologyStatePayload.STREAM_CODEC, PlayerBiologyStatePayload::handle);
+        registrar.playToClient(GasCloudSyncPayload.TYPE,
+            GasCloudSyncPayload.STREAM_CODEC, GasCloudSyncPayload::handle);
     }
 }
