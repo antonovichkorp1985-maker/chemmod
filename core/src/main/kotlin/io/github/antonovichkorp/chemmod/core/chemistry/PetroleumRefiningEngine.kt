@@ -178,6 +178,107 @@ object PetroleumRefiningEngine {
                 molecule.graph.atom(bond.second).element.symbol == "C"
         }
 
+    /**
+     * Vacuum distillation of atmospheric heavy residue (C >= 18) under reduced pressure (~5 kPa, >= 600 K):
+     * separates into Vacuum Gasoil (diesel/FCC feed) + Lube/Bitumen fraction without coking.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun vacuumDistill(
+        heavyFeed: Molecule,
+        moles: Double = 1.0,
+        pressurePa: Double = 5_000.0,
+        temperatureKelvin: Double = 640.0,
+    ): RefiningStepResult? {
+        if (pressurePa > 25_000.0 || temperatureKelvin < 580.0 || moles <= 0.0) return null
+        val nC = heavyFeed.graph.atoms.count { it.element.symbol == "C" }
+        if (nC < 18) return null
+        val vgo = Molecule.fromSMILESlike("CCCCCCCCCCCCCCCC") // C16 vacuum gasoil / diesel cut
+        val lube = Molecule.fromSMILESlike("CCCCCCCCCCCCCCCCCCCCCC") // C22 lube oil cut
+        return RefiningStepResult(
+            processName = "vacuum_distillation",
+            equation = "${heavyFeed.formula()} (vac 5 kPa) -> 0.6 C16H34 (VGO) + 0.4 C22H46 (Lube/Bitumen)",
+            products = mapOf(vgo to moles * 0.6, lube to moles * 0.4),
+            requiredTempK = 620.0,
+            catalyst = null,
+            deltaHKjPerMol = 45.0,
+        )
+    }
+
+    /**
+     * Hydrocracking (high-P H2 + Ni-Mo/zeolite, ~660 K): cracks heavy alkanes (C >= 12) in the presence of H2
+     * into two saturated high-value fuels (gasoline + kerosene/diesel) with zero olefin coking.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun hydrocrack(
+        heavyFeed: Molecule,
+        moles: Double = 1.0,
+        temperatureKelvin: Double = 660.0,
+        pressurePa: Double = 12_000_000.0,
+    ): RefiningStepResult? {
+        if (temperatureKelvin < 600.0 || pressurePa < 5_000_000.0 || moles <= 0.0) return null
+        val nC = heavyFeed.graph.atoms.count { it.element.symbol == "C" }
+        if (nC < 12) return null
+        val c1 = (nC / 2).coerceAtLeast(5)
+        val c2 = (nC - c1).coerceAtLeast(5)
+        val p1 = Molecule.fromSMILESlike("C".repeat(c1))
+        val p2 = Molecule.fromSMILESlike("C".repeat(c2))
+        return RefiningStepResult(
+            processName = "hydrocracking",
+            equation = "${heavyFeed.formula()} + H2 -> ${p1.formula()} + ${p2.formula()}",
+            products = mapOf(p1 to moles, p2 to moles),
+            requiredTempK = 650.0,
+            catalyst = "Ni-Mo / Zeolite",
+            deltaHKjPerMol = -42.0, // Net exothermic due to hydrogenation
+        )
+    }
+
+    /**
+     * Delayed Coking (~770 K): thermally cracks vacuum residue (C >= 16) into solid petroleum coke ([C]),
+     * light naphtha, and refinery gas.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun delayedCoke(residue: Molecule, moles: Double = 1.0, temperatureKelvin: Double = 770.0): RefiningStepResult? {
+        if (temperatureKelvin < 740.0 || moles <= 0.0) return null
+        val nC = residue.graph.atoms.count { it.element.symbol == "C" }
+        if (nC < 16) return null
+        val coke = Molecule.fromSMILESlike("[C]")
+        val naphtha = Molecule.fromSMILESlike("CCCCCC")
+        val gas = Molecule.fromSMILESlike("C")
+        val cokeMoles = (nC - 7).coerceAtLeast(4) * moles
+        return RefiningStepResult(
+            processName = "delayed_coking",
+            equation = "${residue.formula()} -> ${nC - 7} C(coke) + C6H14 + CH4",
+            products = mapOf(coke to cokeMoles, naphtha to moles, gas to moles),
+            requiredTempK = 760.0,
+            catalyst = null,
+            deltaHKjPerMol = 110.0,
+        )
+    }
+
+    /**
+     * Claus Sulfur Recovery Process: converts toxic sour refinery gas (H2S) with SO2 over Al2O3 catalyst
+     * into pure elemental sulfur: `2 H2S + SO2 -> 3 S + 2 H2O`.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun clausProcess(h2sMoles: Double, so2Moles: Double, temperatureKelvin: Double = 520.0): RefiningStepResult? {
+        if (h2sMoles <= 0.0 || so2Moles <= 0.0 || temperatureKelvin < 470.0) return null
+        val extent = minOf(h2sMoles / 2.0, so2Moles)
+        val sulfur = Molecule.fromSMILESlike("[S]")
+        val water = Molecule.fromSMILESlike("O")
+        return RefiningStepResult(
+            processName = "claus_sulfur_recovery",
+            equation = "2 H2S + SO2 -> 3 S + 2 H2O",
+            products = mapOf(sulfur to 3.0 * extent, water to 2.0 * extent),
+            requiredTempK = 500.0,
+            catalyst = "Activated Al2O3",
+            deltaHKjPerMol = -108.0,
+        )
+    }
+
     /** Standard realistic crude oil composition (moles per 10 mol barrel) spanning all cuts + sour H2S. */
     @JvmStatic
     fun defaultCrudeOilComposition(): Map<Molecule, Double> = linkedMapOf(

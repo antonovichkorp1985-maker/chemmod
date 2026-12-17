@@ -713,5 +713,34 @@ class FirstPrinciplesChemistryAndNuclearTest {
         assertTrue(io.github.antonovichkorp.chemmod.core.physics.PhotolithographyEngine.canFabricateScale(arfiSaqp, io.github.antonovichkorp.chemmod.core.physics.ConductorScale.NODE_14NM))
         assertTrue(euvHighNa.requiresVacuumReflectiveOptics)
         assertEquals(io.github.antonovichkorp.chemmod.core.physics.ConductorScale.NODE_3NM, euvHighNa.achievableScale)
+
+        // 5. Realistic GregTech-grade mineral catalog (51+ minerals) + HBM-grade refinery + Biology & Virology
+        val catalog = io.github.antonovichkorp.chemmod.core.material.MaterialCatalog.bundled()
+        assertTrue(catalog.minerals.size >= 50, "Expected >= 50 realistic minerals, got ${catalog.minerals.size}")
+
+        val vac = PetroleumRefiningEngine.vacuumDistill(Molecule.fromSMILESlike("CCCCCCCCCCCCCCCCCCCCCC"))
+        val hc = PetroleumRefiningEngine.hydrocrack(Molecule.fromSMILESlike("CCCCCCCCCCCCCCCC"))
+        val coke = PetroleumRefiningEngine.delayedCoke(Molecule.fromSMILESlike("CCCCCCCCCCCCCCCCCCCC"))
+        val claus = PetroleumRefiningEngine.clausProcess(2.0, 1.0)
+        assertNotNull(vac)
+        assertNotNull(hc)
+        assertNotNull(coke)
+        assertNotNull(claus)
+        assertTrue(claus!!.equation.contains("3 S"))
+
+        // Virology & sterilization: ethanol kills enveloped virus, fails on spores; 121 C autoclave kills spores
+        val ethanol = Molecule.fromSMILESlike("CCO")
+        val ethVirus = io.github.antonovichkorp.chemmod.core.physics.BiologyAndVirologyEngine.evaluateChemicalDisinfection(
+            io.github.antonovichkorp.chemmod.core.physics.PathogenClass.ENVELOPED_VIRUS, ethanol, 5.0,
+        )
+        val ethSpore = io.github.antonovichkorp.chemmod.core.physics.BiologyAndVirologyEngine.evaluateChemicalDisinfection(
+            io.github.antonovichkorp.chemmod.core.physics.PathogenClass.BACTERIAL_SPORE, ethanol, 5.0,
+        )
+        val autoclaveSpore = io.github.antonovichkorp.chemmod.core.physics.BiologyAndVirologyEngine.evaluatePhysicalSterilization(
+            io.github.antonovichkorp.chemmod.core.physics.PathogenClass.BACTERIAL_SPORE, 394.15, 900.0,
+        )
+        assertTrue(ethVirus.isSterilized)
+        assertFalse(ethSpore.isSterilized)
+        assertTrue(autoclaveSpore.isSterilized)
     }
 }

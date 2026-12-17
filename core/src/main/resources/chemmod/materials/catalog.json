@@ -363,6 +363,132 @@
       },
       "hardnessMohs": 3.5,
       "colourArgb": -5247250
+    },
+    {
+      "id": "chemmod:uraninite",
+      "chemicalFormula": "UO2",
+      "elementStoichiometry": { "U": 1, "O": 2 },
+      "hardnessMohs": 5.5,
+      "colourArgb": -13619152
+    },
+    {
+      "id": "chemmod:monazite",
+      "chemicalFormula": "CeThPO4",
+      "elementStoichiometry": { "Ce": 1, "Th": 1, "P": 1, "O": 4 },
+      "hardnessMohs": 5.2,
+      "colourArgb": -7048926
+    },
+    {
+      "id": "chemmod:wolframite",
+      "chemicalFormula": "FeWO4",
+      "elementStoichiometry": { "Fe": 1, "W": 1, "O": 4 },
+      "hardnessMohs": 4.5,
+      "colourArgb": -13816531
+    },
+    {
+      "id": "chemmod:scheelite",
+      "chemicalFormula": "CaWO4",
+      "elementStoichiometry": { "Ca": 1, "W": 1, "O": 4 },
+      "hardnessMohs": 4.8,
+      "colourArgb": -2302756
+    },
+    {
+      "id": "chemmod:molybdenite",
+      "chemicalFormula": "MoS2",
+      "elementStoichiometry": { "Mo": 1, "S": 2 },
+      "hardnessMohs": 1.5,
+      "colourArgb": -10724260
+    },
+    {
+      "id": "chemmod:cinnabar",
+      "chemicalFormula": "HgS",
+      "elementStoichiometry": { "Hg": 1, "S": 1 },
+      "hardnessMohs": 2.2,
+      "colourArgb": -4514780
+    },
+    {
+      "id": "chemmod:stibnite",
+      "chemicalFormula": "Sb2S3",
+      "elementStoichiometry": { "Sb": 2, "S": 3 },
+      "hardnessMohs": 2.0,
+      "colourArgb": -10066330
+    },
+    {
+      "id": "chemmod:spodumene",
+      "chemicalFormula": "LiAlSi2O6",
+      "elementStoichiometry": { "Li": 1, "Al": 1, "Si": 2, "O": 6 },
+      "hardnessMohs": 6.8,
+      "colourArgb": -3355444
+    },
+    {
+      "id": "chemmod:beryl",
+      "chemicalFormula": "Be3Al2Si6O18",
+      "elementStoichiometry": { "Be": 3, "Al": 2, "Si": 6, "O": 18 },
+      "hardnessMohs": 7.8,
+      "colourArgb": -11490432
+    },
+    {
+      "id": "chemmod:cobaltite",
+      "chemicalFormula": "CoAsS",
+      "elementStoichiometry": { "Co": 1, "As": 1, "S": 1 },
+      "hardnessMohs": 5.5,
+      "colourArgb": -11510920
+    },
+    {
+      "id": "chemmod:cooperite",
+      "chemicalFormula": "PtS",
+      "elementStoichiometry": { "Pt": 1, "S": 1 },
+      "hardnessMohs": 4.5,
+      "colourArgb": -6710887
+    },
+    {
+      "id": "chemmod:barite",
+      "chemicalFormula": "BaSO4",
+      "elementStoichiometry": { "Ba": 1, "S": 1, "O": 4 },
+      "hardnessMohs": 3.2,
+      "colourArgb": -1710619
+    },
+    {
+      "id": "chemmod:borax",
+      "chemicalFormula": "Na2B4O7",
+      "elementStoichiometry": { "Na": 2, "B": 4, "O": 7 },
+      "hardnessMohs": 2.3,
+      "colourArgb": -1052689
+    },
+    {
+      "id": "chemmod:graphite",
+      "chemicalFormula": "C",
+      "elementStoichiometry": { "C": 1 },
+      "hardnessMohs": 1.5,
+      "colourArgb": -13619152
+    },
+    {
+      "id": "chemmod:native_sulfur",
+      "chemicalFormula": "S",
+      "elementStoichiometry": { "S": 1 },
+      "hardnessMohs": 2.0,
+      "colourArgb": -1582592
+    },
+    {
+      "id": "chemmod:native_gold",
+      "chemicalFormula": "Au",
+      "elementStoichiometry": { "Au": 1 },
+      "hardnessMohs": 2.8,
+      "colourArgb": -10496
+    },
+    {
+      "id": "chemmod:native_silver",
+      "chemicalFormula": "Ag",
+      "elementStoichiometry": { "Ag": 1 },
+      "hardnessMohs": 2.7,
+      "colourArgb": -4144960
+    },
+    {
+      "id": "chemmod:bauxite",
+      "chemicalFormula": "Al2O3",
+      "elementStoichiometry": { "Al": 2, "O": 3 },
+      "hardnessMohs": 4.0,
+      "colourArgb": -6141380
     }
   ],
   "deposits": [
