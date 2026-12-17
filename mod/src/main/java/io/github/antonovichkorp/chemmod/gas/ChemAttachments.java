@@ -3,6 +3,7 @@ package io.github.antonovichkorp.chemmod.gas;
 import io.github.antonovichkorp.chemmod.ChemMod;
 import io.github.antonovichkorp.chemmod.radiation.EntityRadiationDose;
 import io.github.antonovichkorp.chemmod.radiation.WorldRadiationField;
+import io.github.antonovichkorp.chemmod.world.PlayerBiologyAttachment;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -28,6 +29,10 @@ public final class ChemAttachments {
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<EntityRadiationDose>> RADIATION_DOSE =
         ATTACHMENTS.register("radiation_dose",
             () -> AttachmentType.builder(EntityRadiationDose::new).serialize(EntityRadiationDose.CODEC).build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<PlayerBiologyAttachment>> PLAYER_BIOLOGY =
+        ATTACHMENTS.register("player_biology",
+            () -> AttachmentType.builder(PlayerBiologyAttachment::new).serialize(PlayerBiologyAttachment.CODEC).build());
 
     public static void register(IEventBus modEventBus) {
         ATTACHMENTS.register(modEventBus);

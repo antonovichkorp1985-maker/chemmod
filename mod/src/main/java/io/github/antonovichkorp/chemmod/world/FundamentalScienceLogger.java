@@ -109,6 +109,44 @@ public final class FundamentalScienceLogger {
                         )).withStyle(ChatFormatting.AQUA), false);
                         return 1;
                     }))
+                .then(Commands.literal("health")
+                    .executes(ctx -> {
+                        var player = ctx.getSource().getPlayerOrException();
+                        var bio = player.getData(io.github.antonovichkorp.chemmod.gas.ChemAttachments.PLAYER_BIOLOGY.get());
+                        var pathogen = bio.activePathogen();
+                        double tetLoad = (pathogen == io.github.antonovichkorp.chemmod.core.physics.PathogenClass.BACTERIAL_SPORE)
+                            ? bio.pathogenLoad() : 0.0;
+                        var neuro = io.github.antonovichkorp.chemmod.core.physics.TraumaAndBiomechanicsEngine
+                            .evaluateNeuromuscularState(tetLoad, bio.spineGrade(), bio.armGrade(), player.tickCount * 0.05);
+                        ctx.getSource().sendSuccess(() -> Component.literal(String.format(java.util.Locale.ROOT,
+                            "[Health] T тела: %.1f °C | Инфекция: %s (%.0f%%) | Иммунитет: %.0f%%\n"
+                                + "  Питание: Вит.C=%.0f%% | Вит.D=%.0f%% | Fe=%.0f%%\n"
+                                + "  ОДА: Ноги=%s | Руки=%s | Позвоночник=%s | Тремор=%.2f° | Изгиб=%.1f°",
+                            bio.bodyTemperatureC(),
+                            pathogen != null ? pathogen.name() : "нет",
+                            bio.pathogenLoad() * 100.0,
+                            bio.immunityLevel() * 100.0,
+                            bio.vitaminC() * 100.0, bio.vitaminD() * 100.0, bio.iron() * 100.0,
+                            bio.legGrade().name(), bio.armGrade().name(), bio.spineGrade().name(),
+                            neuro.getHandTremorDegrees(), neuro.getSpinalArchDegrees()
+                        )).withStyle(ChatFormatting.GREEN), false);
+                        return 1;
+                    }))
+                .then(Commands.literal("infect")
+                    .requires(src -> src.hasPermission(2))
+                    .then(Commands.literal("tetanus").executes(ctx -> {
+                        var p = ctx.getSource().getPlayerOrException();
+                        p.getData(io.github.antonovichkorp.chemmod.gas.ChemAttachments.PLAYER_BIOLOGY.get())
+                            .setInfection(io.github.antonovichkorp.chemmod.core.physics.PathogenClass.BACTERIAL_SPORE, 0.75);
+                        ctx.getSource().sendSuccess(() -> Component.literal("[Test] Активирован столбняк (тремор рук + опистотонус позвоночника).").withStyle(ChatFormatting.RED), false);
+                        return 1;
+                    }))
+                    .then(Commands.literal("clear").executes(ctx -> {
+                        var p = ctx.getSource().getPlayerOrException();
+                        p.getData(io.github.antonovichkorp.chemmod.gas.ChemAttachments.PLAYER_BIOLOGY.get()).resetOnRespawn();
+                        ctx.getSource().sendSuccess(() -> Component.literal("[Test] Все инфекции и травмы сняты.").withStyle(ChatFormatting.GREEN), false);
+                        return 1;
+                    })))
         );
     }
 

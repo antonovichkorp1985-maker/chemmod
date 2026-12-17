@@ -838,5 +838,26 @@ class FirstPrinciplesChemistryAndNuclearTest {
         val geoDeep = io.github.antonovichkorp.chemmod.core.periodic.ProceduralMineralogyEngine.geothermalAt(-48)
         assertTrue(geoDeep.rockTemperatureK > geoShallow.rockTemperatureK + 20.0)
         assertTrue(geoDeep.lithostaticPressureMPa > geoShallow.lithostaticPressureMPa * 3.0)
+
+        // 10. Musculoskeletal biomechanics (leg/arm/spine sprains & fractures) + tetanus tremor & opisthotonus
+        val mildFall = io.github.antonovichkorp.chemmod.core.physics.TraumaAndBiomechanicsEngine.evaluateFallImpact(1.5, 75.0, 0.85)
+        val mediumFall = io.github.antonovichkorp.chemmod.core.physics.TraumaAndBiomechanicsEngine.evaluateFallImpact(4.0, 85.0, 0.85)
+        val highFall = io.github.antonovichkorp.chemmod.core.physics.TraumaAndBiomechanicsEngine.evaluateFallImpact(10.0, 85.0, 0.85)
+        val ricketsFall = io.github.antonovichkorp.chemmod.core.physics.TraumaAndBiomechanicsEngine.evaluateFallImpact(4.0, 85.0, 0.1)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.LimbInjuryGrade.HEALTHY, mildFall.legInjury)
+        assertTrue(mediumFall.legInjury != io.github.antonovichkorp.chemmod.core.physics.LimbInjuryGrade.HEALTHY)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.LimbInjuryGrade.FRACTURED, highFall.legInjury)
+        assertTrue(ricketsFall.legInjury.ordinal >= mediumFall.legInjury.ordinal)
+
+        val healthyNeuro = io.github.antonovichkorp.chemmod.core.physics.TraumaAndBiomechanicsEngine.evaluateNeuromuscularState(
+            0.0, io.github.antonovichkorp.chemmod.core.physics.LimbInjuryGrade.HEALTHY,
+            io.github.antonovichkorp.chemmod.core.physics.LimbInjuryGrade.HEALTHY, 4.5,
+        )
+        val tetanusSpasm = io.github.antonovichkorp.chemmod.core.physics.TraumaAndBiomechanicsEngine.evaluateNeuromuscularState(
+            0.85, io.github.antonovichkorp.chemmod.core.physics.LimbInjuryGrade.HEALTHY,
+            io.github.antonovichkorp.chemmod.core.physics.LimbInjuryGrade.HEALTHY, 4.5,
+        )
+        assertEquals(0.0, healthyNeuro.handTremorDegrees)
+        assertTrue(tetanusSpasm.activeSpasm && tetanusSpasm.handTremorDegrees > 1.0 && tetanusSpasm.spinalArchDegrees > 10.0)
     }
 }
