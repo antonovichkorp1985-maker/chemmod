@@ -23,6 +23,7 @@
   "block.chemmod.ingot_mold": "Изложница для слитка",
   "block.chemmod.metalworking_bench": "Верстак металлообработки",
   "item.chemmod.ceramic_crucible": "Керамический тигель",
+  "item.chemmod.glass_blowpipe": "Стеклодувная трубка",
   "item.chemmod.metalworking_hammer": "Кузнечный молот",
   "item.chemmod.drawplate": "Волочильная доска",
   "item.chemmod.molten_crucible": "Тигель с расплавом: %s",

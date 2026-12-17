@@ -937,5 +937,19 @@ class FirstPrinciplesChemistryAndNuclearTest {
         val schweizer = io.github.antonovichkorp.chemmod.core.chemistry.IonicMetathesisAndComplexEngine.evaluateComplexFormation(cuso4, nh3)
         assertNotNull(schweizer)
         assertTrue(schweizer.forms && schweizer.coordinationNumber == 4 && schweizer.complexFormula == "[Cu(NH3)4]")
+
+        // 15. Glassblowing VFT viscosity & thermal shock resistance (soda-lime vs borosilicate vs fused quartz)
+        val coldGlass = io.github.antonovichkorp.chemmod.core.physics.GlassblowingEngine.evaluateGlassblowing(
+            io.github.antonovichkorp.chemmod.core.physics.GlassType.BOROSILICATE, 650.0,
+        )
+        val workableBoro = io.github.antonovichkorp.chemmod.core.physics.GlassblowingEngine.evaluateGlassblowing(
+            io.github.antonovichkorp.chemmod.core.physics.GlassType.BOROSILICATE, 1380.0,
+        )
+        val workableSoda = io.github.antonovichkorp.chemmod.core.physics.GlassblowingEngine.evaluateGlassblowing(
+            io.github.antonovichkorp.chemmod.core.physics.GlassType.SODA_LIME, 1180.0,
+        )
+        assertFalse(coldGlass.isWorkable)
+        assertTrue(workableBoro.isWorkable && workableSoda.isWorkable)
+        assertTrue(workableBoro.maxThermalShockDeltaK > workableSoda.maxThermalShockDeltaK * 2.5)
     }
 }

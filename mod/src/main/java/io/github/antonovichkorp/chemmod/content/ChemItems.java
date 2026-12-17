@@ -131,6 +131,11 @@ public final class ChemItems {
         () -> new Item(new Item.Properties().stacksTo(1))
     );
 
+    public static final DeferredHolder<Item, GlassBlowpipeItem> GLASS_BLOWPIPE = ITEMS.register(
+        "glass_blowpipe",
+        () -> new GlassBlowpipeItem(new Item.Properties().stacksTo(1))
+    );
+
     public static final DeferredHolder<Item, DosimeterItem> DOSIMETER = ITEMS.register(
         "dosimeter",
         () -> new DosimeterItem(new Item.Properties().stacksTo(1))
@@ -197,6 +202,7 @@ public final class ChemItems {
             .icon(() -> vial("вода"))
             .displayItems((parameters, output) -> {
                 output.accept(new ItemStack(SUBSTANCE_VIAL.get()));
+                output.accept(new ItemStack(GLASS_BLOWPIPE.get()));
                 output.accept(new ItemStack(REFERENCE_BOOK.get()));
                 output.accept(new ItemStack(TEST_TUBE_RACK.get()));
                 output.accept(new ItemStack(LABORATORY_TRAY.get()));
