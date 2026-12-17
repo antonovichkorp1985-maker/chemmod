@@ -179,6 +179,7 @@ public final class WorldChemistryEvents {
     public static void checkOccupiedCellsForIgnition(ServerLevel level, WorldGasField gas) {
         for (GasCell cell : gas.occupiedCells()) {
             BlockPos origin = WorldGasField.representativeBlock(cell);
+            if (!level.isLoaded(origin)) continue;
             if (level.getNearestPlayer(origin.getX() + 2.0, origin.getY() + 2.0, origin.getZ() + 2.0, 48.0, false) == null) {
                 continue;
             }

@@ -51,6 +51,9 @@ public final class GasFieldTicker {
             return;
         }
         WorldGasField gas = level.getData(ChemAttachments.GAS_FIELD.get());
+        if (level instanceof ServerLevel server && server.players().isEmpty() && gas.occupiedCells().isEmpty()) {
+            return;
+        }
         WorldRadiationField radiation = level.getData(ChemAttachments.RADIATION_FIELD.get());
         double stepSeconds = TICKS_PER_STEP / 20.0;
         radiation.advanceRadon(level, gas, stepSeconds);
@@ -80,9 +83,22 @@ public final class GasFieldTicker {
 
         for (GasCell cell : occupied) {
             BlockPos origin = WorldGasField.representativeBlock(cell);
-            boolean outdoors = level.canSeeSky(origin.above(2));
             var contents = gas.molecularContentsIn(cell);
             if (contents.isEmpty()) continue;
+
+            // CRITICAL: Never touch unloaded chunks (prevents synchronous chunk-load TPS freezes!)
+            // Also dissipate cells that drifted far from all players or reached sky/bedrock limits.
+            boolean outOfBounds = !level.isLoaded(origin)
+                || origin.getY() >= level.getMaxBuildHeight() - 8
+                || origin.getY() <= level.getMinBuildHeight() + 4
+                || level.getNearestPlayer(origin.getX() + 2.0, origin.getY() + 2.0, origin.getZ() + 2.0, 96.0, false) == null;
+            if (outOfBounds) {
+                for (GasMolecularAmount entry : contents) {
+                    gas.field().removeMoles(cell, entry.getMolecule(), entry.getMoles());
+                }
+                continue;
+            }
+            boolean outdoors = level.canSeeSky(origin.above(2));
 
             // Live UV sunlight photochemistry driven by real solar elevation & cloud/weather transmission!
             double uv = io.github.antonovichkorp.chemmod.integration.SolarIrradianceAdapter.uvTransmissionFraction(level, origin.above(2));
@@ -134,14 +150,20 @@ public final class GasFieldTicker {
 
                 // 1. Wind advection outdoors (carries the gas cloud downwind!)
                 if (outdoors) {
+                    if (moles < 0.005) {
+                        gas.field().removeMoles(cell, mol, moles);
+                        continue;
+                    }
                     double advectFrac = Math.min(0.65, windSpeed);
                     double moved = moles * advectFrac;
                     GasCell downwind = new GasCell(cell.getX() + windDx, cell.getY(), cell.getZ() + windDz);
                     BlockPos downwindPos = WorldGasField.representativeBlock(downwind);
                     gas.field().removeMoles(cell, mol, moved);
-                    // Only deposit downwind if not blocked by solid wall; ~18% disperses into open sky
-                    if (!level.getBlockState(downwindPos).isSolidRender(level, downwindPos)) {
-                        gas.field().addMoles(downwind, mol, moved * 0.82);
+                    // Only deposit downwind if chunk is loaded and not blocked by solid wall; ~22% disperses into open sky
+                    if (moved * 0.78 >= 0.005
+                        && level.isLoaded(downwindPos)
+                        && !level.getBlockState(downwindPos).isSolidRender(level, downwindPos)) {
+                        gas.field().addMoles(downwind, mol, moved * 0.78);
                     }
                     moles -= moved;
                 }
@@ -149,12 +171,12 @@ public final class GasFieldTicker {
                 // 2. Buoyancy: compare molar mass to dry air (28.97 g/mol)
                 double molarMass = mol.molarMass();
                 int dy = molarMass < 25.0 ? +1 : (molarMass > 36.0 ? -1 : 0);
-                if (dy != 0 && moles > 1.0e-5) {
+                if (dy != 0 && moles > 0.005) {
                     double buoyFrac = Math.min(0.35, Math.abs(28.97 - molarMass) / 60.0);
                     double shifted = moles * buoyFrac;
                     GasCell vertical = new GasCell(cell.getX(), cell.getY() + dy, cell.getZ());
                     BlockPos vPos = WorldGasField.representativeBlock(vertical);
-                    if (!level.getBlockState(vPos).isSolidRender(level, vPos)) {
+                    if (level.isLoaded(vPos) && !level.getBlockState(vPos).isSolidRender(level, vPos)) {
                         gas.field().removeMoles(cell, mol, shifted);
                         gas.field().addMoles(vertical, mol, shifted);
                     }
