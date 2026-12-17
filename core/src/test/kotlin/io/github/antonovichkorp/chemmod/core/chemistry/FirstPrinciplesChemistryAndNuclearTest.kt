@@ -773,5 +773,24 @@ class FirstPrinciplesChemistryAndNuclearTest {
             youngsModulusPa = 9.0e9, surfaceEnergyJPerM2 = 0.11, crackHalfLengthMeters = 0.05,
         )
         assertTrue(iceBreak.failsInBendingOrFracture)
+
+        // 7. Acoustics & Waves + Food Nutrition & Basic Genome Integrity
+        val cSteel = io.github.antonovichkorp.chemmod.core.physics.AcousticsAndWaveEngine.longitudinalWaveSpeedMps(200.0e9, 7850.0)
+        assertTrue(cSteel in 4900.0..5200.0, "Steel longitudinal wave speed should be ~5050 m/s, got $cSteel")
+        val zWater = io.github.antonovichkorp.chemmod.core.physics.AcousticsAndWaveEngine.acousticImpedanceRayl(1000.0, 1480.0)
+        val zSteel = io.github.antonovichkorp.chemmod.core.physics.AcousticsAndWaveEngine.acousticImpedanceRayl(7850.0, cSteel)
+        val boundary = io.github.antonovichkorp.chemmod.core.physics.AcousticsAndWaveEngine.evaluateBoundary(zWater, zSteel)
+        assertTrue(boundary.intensityReflectionCoeff > 0.85, "Water-steel hull boundary must strongly reflect SONAR")
+        val doppler = io.github.antonovichkorp.chemmod.core.physics.AcousticsAndWaveEngine.dopplerObservedFrequencyHz(1000.0, 343.0, 0.0, 34.3)
+        assertTrue(doppler > 1100.0)
+        val sonar = io.github.antonovichkorp.chemmod.core.physics.AcousticsAndWaveEngine.evaluateSonarEcho(500.0)
+        assertTrue(sonar.isDetectable && kotlin.math.abs(sonar.roundTripTimeSeconds - 1000.0 / 1480.0) < 0.01)
+
+        val goodMeal = io.github.antonovichkorp.chemmod.core.physics.FoodNutritionProfile(50.0, 25.0, 20.0, 0.9, 0.8, 0.85, 0.0)
+        val badDiet = io.github.antonovichkorp.chemmod.core.physics.NutritionAndGeneticsEngine.evaluateFoodAndDiet(goodMeal, 0.1, 0.8, 0.8)
+        assertTrue(badDiet.energyKcal == 480.0 && "scurvy_risk" in badDiet.deficiencyWarnings)
+        val cleanDna = io.github.antonovichkorp.chemmod.core.physics.NutritionAndGeneticsEngine.evaluateGenomeIntegrity(0.01, 1.0)
+        val radDna = io.github.antonovichkorp.chemmod.core.physics.NutritionAndGeneticsEngine.evaluateGenomeIntegrity(5.0, 2.0)
+        assertTrue(cleanDna.cloneViabilityFraction > 0.95 && radDna.mutationProbability > cleanDna.mutationProbability * 10.0)
     }
 }
