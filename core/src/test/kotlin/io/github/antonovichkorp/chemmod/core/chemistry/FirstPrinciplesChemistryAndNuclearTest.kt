@@ -792,5 +792,27 @@ class FirstPrinciplesChemistryAndNuclearTest {
         val cleanDna = io.github.antonovichkorp.chemmod.core.physics.NutritionAndGeneticsEngine.evaluateGenomeIntegrity(0.01, 1.0)
         val radDna = io.github.antonovichkorp.chemmod.core.physics.NutritionAndGeneticsEngine.evaluateGenomeIntegrity(5.0, 2.0)
         assertTrue(cleanDna.cloneViabilityFraction > 0.95 && radDna.mutationProbability > cleanDna.mutationProbability * 10.0)
+
+        // 8. Structural load-bearing, carry-weight ergonomics, tribology & capillarity
+        val stoneShort = io.github.antonovichkorp.chemmod.core.physics.StructuralAndErgonomicsEngine.evaluateStructuralSupport(
+            2600.0, 50.0e6, 5.0e6, spanMeters = 1.0, loadAboveKg = 500.0,
+        )
+        val stoneTooLong = io.github.antonovichkorp.chemmod.core.physics.StructuralAndErgonomicsEngine.evaluateStructuralSupport(
+            2600.0, 50.0e6, 5.0e6, spanMeters = 15.0, loadAboveKg = 500.0,
+        )
+        assertTrue(stoneShort.isStable && !stoneTooLong.isStable)
+
+        val lightCarry = io.github.antonovichkorp.chemmod.core.physics.StructuralAndErgonomicsEngine.evaluateCarryLoad(15.0)
+        val heavyCarry = io.github.antonovichkorp.chemmod.core.physics.StructuralAndErgonomicsEngine.evaluateCarryLoad(70.0)
+        assertFalse(lightCarry.isOverloaded)
+        assertTrue(heavyCarry.isOverloaded && heavyCarry.movementSpeedMultiplier < 0.5)
+
+        val dryFric = io.github.antonovichkorp.chemmod.core.physics.SurfaceAndTribologyEngine.evaluateFrictionAndWear(1000.0, 600.0, 2.0, 0.5, 0.4, false)
+        val lubFric = io.github.antonovichkorp.chemmod.core.physics.SurfaceAndTribologyEngine.evaluateFrictionAndWear(1000.0, 600.0, 2.0, 0.5, 0.4, true)
+        assertTrue(lubFric.frictionalHeatWatts < dryFric.frictionalHeatWatts * 0.2 && lubFric.wearVolumeM3 < dryFric.wearVolumeM3 * 0.01)
+
+        val glassCap = io.github.antonovichkorp.chemmod.core.physics.SurfaceAndTribologyEngine.evaluateCapillarity(0.0728, 0.0, 998.0, 0.0005)
+        val ptfeCap = io.github.antonovichkorp.chemmod.core.physics.SurfaceAndTribologyEngine.evaluateCapillarity(0.0728, 2.0, 998.0, 0.0005)
+        assertTrue(glassCap.wetsSurface && glassCap.capillaryRiseMeters > 0.02 && !ptfeCap.wetsSurface && ptfeCap.capillaryRiseMeters < 0.0)
     }
 }

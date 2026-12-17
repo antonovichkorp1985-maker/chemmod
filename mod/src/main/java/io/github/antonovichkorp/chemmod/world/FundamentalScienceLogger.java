@@ -75,6 +75,17 @@ public final class FundamentalScienceLogger {
                     .then(Commands.literal("nuclear").executes(ctx -> printNuclearDemo(ctx.getSource())))
                     .then(Commands.literal("quantum").executes(ctx -> printQuantumDemo(ctx.getSource())))
                     .then(Commands.literal("fluid").executes(ctx -> printFluidDemo(ctx.getSource()))))
+                .then(Commands.literal("weight")
+                    .executes(ctx -> {
+                        var player = ctx.getSource().getPlayerOrException();
+                        double kg = PlayerCarryWeightEvents.computeInventoryMassKg(player);
+                        var a = io.github.antonovichkorp.chemmod.core.physics.StructuralAndErgonomicsEngine.evaluateCarryLoad(kg);
+                        ctx.getSource().sendSuccess(() -> Component.literal(String.format(java.util.Locale.ROOT,
+                            "[Carry Weight] Масса в инвентаре: %.2f кг (комфорт до %.0f кг) | Скорость: %.0f%% | Расход: %.1f ккал/мин",
+                            kg, a.getMaxComfortableKg(), a.getMovementSpeedMultiplier() * 100.0, a.getMetabolicBurnKcalPerMin()
+                        )).withStyle(a.isOverloaded() ? ChatFormatting.YELLOW : ChatFormatting.GREEN), false);
+                        return 1;
+                    }))
         );
     }
 
