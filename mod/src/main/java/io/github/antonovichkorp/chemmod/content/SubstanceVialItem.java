@@ -903,6 +903,73 @@ public final class SubstanceVialItem extends Item {
                     player.getX(), player.getEyeY() - 0.2, player.getZ(), outcome);
                 stack.remove(ChemComponents.MIXTURE.get());
                 stack.remove(ChemComponents.SUBSTANCE.get());
+                return;
+            }
+        }
+
+        // 4. Live Aqueous Ionic Exchange (Double Displacement / Metathesis: AB + CD -> AD↓ + CB)
+        //    and Coordination Complex Formation (M + k L -> [M(L)k]) between ANY pair in the vial!
+        for (int i = 0; i < parts.size(); i++) {
+            for (int j = i + 1; j < parts.size(); j++) {
+                var p1 = parts.get(i);
+                var p2 = parts.get(j);
+
+                // 4a. Coordination complex (e.g. CuSO4 + NH3 -> [Cu(NH3)4]2+, Al(OH)3 + NaOH -> [Al(OH)4]-)
+                var complex = io.github.antonovichkorp.chemmod.core.chemistry.IonicMetathesisAndComplexEngine
+                    .evaluateComplexFormation(p1.molecule(), p2.molecule());
+                if (complex == null) {
+                    complex = io.github.antonovichkorp.chemmod.core.chemistry.IonicMetathesisAndComplexEngine
+                        .evaluateComplexFormation(p2.molecule(), p1.molecule());
+                }
+                if (complex != null && complex.getForms()) {
+                    PacketDistributor.sendToPlayersNear(
+                        level, null, player.getX(), player.getEyeY() - 0.2, player.getZ(), 24.0,
+                        new ChemicalReactionEffectPayload(
+                            ChemicalReactionEffectPayload.EffectKind.THERMAL_EFFERVESCENCE,
+                            player.getX(), player.getEyeY() - 0.2, player.getZ(),
+                            0.9F, complex.getSolutionRgb(), complex.getSolutionRgb()
+                        )
+                    );
+                    if (player.tickCount % 80 == 0) {
+                        player.displayClientMessage(Component.literal("[Комплекс] " + complex.getEquation())
+                            .withStyle(ChatFormatting.AQUA), true);
+                    }
+                    return;
+                }
+
+                // 4b. Ionic metathesis precipitation (e.g. AgNO3 + NaCl -> AgCl↓ + NaNO3)
+                var meta = io.github.antonovichkorp.chemmod.core.chemistry.IonicMetathesisAndComplexEngine
+                    .evaluateIonicMetathesis(p1.molecule(), p2.molecule());
+                if (meta != null && meta.getOccurs()) {
+                    long reactedU = Math.min(p1.micromoles(), p2.micromoles());
+                    Molecule pptMol;
+                    try {
+                        pptMol = Molecule.Companion.fromSMILESlike(meta.getPrecipitateSmiles());
+                        if (!pptMol.validate().isEmpty()) continue;
+                    } catch (Throwable t) {
+                        continue;
+                    }
+                    java.util.List<io.github.antonovichkorp.chemmod.core.reaction.MolecularPortion> out = new java.util.ArrayList<>();
+                    for (var p : parts) {
+                        long rem = p.micromoles();
+                        if (p == p1 || p == p2) rem -= reactedU;
+                        if (rem > 0L) out.add(new io.github.antonovichkorp.chemmod.core.reaction.MolecularPortion(p.molecule(), rem));
+                    }
+                    out.add(new io.github.antonovichkorp.chemmod.core.reaction.MolecularPortion(pptMol, reactedU));
+                    VialContentsState.fromMolecularMixture(new io.github.antonovichkorp.chemmod.core.mixture.MolecularMixture(out)).applyTo(stack);
+                    PacketDistributor.sendToPlayersNear(
+                        level, null, player.getX(), player.getEyeY() - 0.2, player.getZ(), 24.0,
+                        new ChemicalReactionEffectPayload(
+                            ChemicalReactionEffectPayload.EffectKind.PRECIPITATE_FALLOUT,
+                            player.getX(), player.getEyeY() - 0.2, player.getZ(),
+                            1.0F, meta.getPrecipitateRgb(), 0xF8FAFC
+                        )
+                    );
+                    level.playSound(null, player.blockPosition(), SoundEvents.BREWING_STAND_BREW, SoundSource.PLAYERS, 0.7F, 1.2F);
+                    player.displayClientMessage(Component.literal("[Ионный обмен] " + meta.getEquation())
+                        .withStyle(ChatFormatting.GOLD), true);
+                    return;
+                }
             }
         }
     }

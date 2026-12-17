@@ -921,5 +921,21 @@ class FirstPrinciplesChemistryAndNuclearTest {
         assertTrue(ptfeTank.occurred && ptfeTank.remainingGasMoles == 0.0 && ptfeTank.gasPressureDropFraction == 1.0)
         assertTrue(ptfeTank.polymerMassGrams > 495.0 && ptfeTank.polymerProperties?.polymerClass == io.github.antonovichkorp.chemmod.core.chemistry.PolymerClass.FLUOROPOLYMER)
         assertFalse(n2Tank.occurred)
+
+        // 14. Aqueous ionic exchange (metathesis precipitation) + Coordination complexes (Ligand Field Theory)
+        val agno3 = Molecule.fromSMILESlike("[Ag+].[O-][N+](=O)[O-]")
+        val nacl = Molecule.fromSMILESlike("[Na+].[Cl-]")
+        val kno3 = Molecule.fromSMILESlike("[K+].[O-][N+](=O)[O-]")
+        val agclMeta = io.github.antonovichkorp.chemmod.core.chemistry.IonicMetathesisAndComplexEngine.evaluateIonicMetathesis(agno3, nacl)
+        val noMeta = io.github.antonovichkorp.chemmod.core.chemistry.IonicMetathesisAndComplexEngine.evaluateIonicMetathesis(nacl, kno3)
+        assertNotNull(agclMeta)
+        assertTrue(agclMeta.occurs && agclMeta.precipitateFormula == "AgCl")
+        assertEquals(null, noMeta)
+
+        val cuso4 = Molecule.fromSMILESlike("[Cu+2].[O-]S(=O)(=O)[O-]")
+        val nh3 = Molecule.fromSMILESlike("N")
+        val schweizer = io.github.antonovichkorp.chemmod.core.chemistry.IonicMetathesisAndComplexEngine.evaluateComplexFormation(cuso4, nh3)
+        assertNotNull(schweizer)
+        assertTrue(schweizer.forms && schweizer.coordinationNumber == 4 && schweizer.complexFormula == "[Cu(NH3)4]")
     }
 }
