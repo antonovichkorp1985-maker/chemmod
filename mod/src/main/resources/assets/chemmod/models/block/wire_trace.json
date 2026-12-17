@@ -1,0 +1,21 @@
+{
+  "parent": "minecraft:block/thin_block",
+  "textures": {
+    "particle": "minecraft:block/copper_block",
+    "wire": "minecraft:block/copper_block"
+  },
+  "elements": [
+    {
+      "from": [1, 0, 1],
+      "to": [15, 1, 15],
+      "faces": {
+        "up": { "texture": "#wire" },
+        "down": { "texture": "#wire" },
+        "north": { "texture": "#wire" },
+        "south": { "texture": "#wire" },
+        "west": { "texture": "#wire" },
+        "east": { "texture": "#wire" }
+      }
+    }
+  ]
+}

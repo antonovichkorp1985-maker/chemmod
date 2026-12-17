@@ -603,5 +603,20 @@
   "substance.chemmod.barium_chloride": "Barium Chloride (BaCl₂)",
   "substance.chemmod.lead_ii_iodide": "Golden Rain (Lead(II) Iodide, PbI₂)",
   "substance.chemmod.sodium_fluoride": "Sodium Fluoride (NaF)",
-  "substance.chemmod.potassium_chloride": "Sylvite (Potassium Chloride, KCl)"
+  "substance.chemmod.potassium_chloride": "Sylvite (Potassium Chloride, KCl)",
+  "substance.chemmod.pentane": "Pentane (Light Naphtha, C₅H₁₂)",
+  "substance.chemmod.heptane": "Heptane (Naphtha, C₇H₁₆)",
+  "substance.chemmod.octane": "Octane (Gasoline Cut, C₈H₁₈)",
+  "substance.chemmod.dodecane": "Dodecane (Kerosene Cut, C₁₂H₂₆)",
+  "substance.chemmod.hexadecane": "Cetane / Hexadecane (Diesel Cut, C₁₆H₃₄)",
+  "substance.chemmod.tetrafluoroethylene": "Tetrafluoroethylene (PTFE Monomer, C₂F₄)",
+  "block.chemmod.wire_trace": "Conductive Wire Trace (Pixel / Micro / Nano)",
+  "block.chemmod.oil_shale_deposit": "Crude Oil Seam (Oil Shale Deposit)",
+  "block.chemmod.natural_gas_pocket": "Natural Gas Pocket (Pressurized CH₄)",
+  "block.chemmod.mineral_evaporite_deposit": "Mineral Evaporite Deposit (Salts & Oxides)",
+  "message.chemmod.wire_trace.scale": "Wire %s | Scale: %s | R=%s | Imax=%s | Regime: %s",
+  "message.chemmod.wire_trace.pixel": "Pixel (%s,%s) %s | Active: %s | R=%s | ρ_eff/ρ_0=%s×",
+  "message.chemmod.geology.gas_vented": "⚠ Pressurized natural gas (CH₄/C₂H₆/H₂S) vented into air! Watch for open flame!",
+  "message.chemmod.geology.oil_sampled": "Sampled crude oil hydrocarbon fraction",
+  "message.chemmod.geology.mineral_sampled": "Sampled subsurface chemical mineral"
 }

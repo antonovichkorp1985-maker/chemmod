@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#minecraft:is_overworld",
+  "features": [
+    "chemmod:oil_shale_deposit",
+    "chemmod:natural_gas_pocket",
+    "chemmod:mineral_evaporite_deposit"
+  ],
+  "step": "underground_ores"
+}

@@ -582,4 +582,60 @@ class FirstPrinciplesChemistryAndNuclearTest {
         assertTrue(hfGlass.reactionEquation!!.contains("4 HF") && hfGlass.reactionEquation!!.contains("2 H2O"))
         assertTrue(f2Glass.reactionEquation != hfGlass.reactionEquation)
     }
+
+    @Test
+    fun `multiscale nanoscale conductors and full petroleum refining chain work from first principles`() {
+        val table = ElementTable.default()
+        val cu = table.require("Cu")
+        val w = table.require("W")
+
+        // Pixel-level (62.5 mm) vs 3 nm GAAFET interconnect
+        val cuPixel = io.github.antonovichkorp.chemmod.core.physics.MicroNanoscaleCircuitEngine.evaluateTrace(
+            cu, io.github.antonovichkorp.chemmod.core.physics.ConductorScale.VOXEL_PIXEL,
+        )
+        val cu3nm = io.github.antonovichkorp.chemmod.core.physics.MicroNanoscaleCircuitEngine.evaluateTrace(
+            cu, io.github.antonovichkorp.chemmod.core.physics.ConductorScale.NODE_3NM,
+        )
+        val w3nm = io.github.antonovichkorp.chemmod.core.physics.MicroNanoscaleCircuitEngine.evaluateTrace(
+            w, io.github.antonovichkorp.chemmod.core.physics.ConductorScale.NODE_3NM,
+        )
+
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.TransportRegime.CLASSICAL_OHMIC, cuPixel.regime)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.TransportRegime.QUASI_BALLISTIC_QUANTUM, cu3nm.regime)
+        // Fuchs-Sondheimer + Mayadas-Shatzkes: 3 nm Cu resistivity increases dramatically over bulk Cu
+        assertTrue(cu3nm.effectiveResistivityOhmM > cu3nm.bulkResistivityOhmM * 5.0)
+        // Shorter mean-free-path refractory metal W has lower relative size-effect penalty than Cu at 3 nm
+        val cuPenalty = cu3nm.effectiveResistivityOhmM / cu3nm.bulkResistivityOhmM
+        val wPenalty = w3nm.effectiveResistivityOhmM / w3nm.bulkResistivityOhmM
+        assertTrue(wPenalty < cuPenalty, "W size-effect penalty ($wPenalty) should be smaller than Cu ($cuPenalty)")
+        assertTrue(cu3nm.resistanceOhms > cuPixel.resistanceOhms * 1000.0)
+
+        // Petroleum refining: fractional distillation + steam cracking + FCC + catalytic reforming + HDS + PTFE monomer
+        val crude = PetroleumRefiningEngine.defaultCrudeOilComposition()
+        val cuts = PetroleumRefiningEngine.distillCrude(crude)
+        assertTrue(PetroleumCut.REFINERY_GAS_LPG in cuts)
+        assertTrue(PetroleumCut.LIGHT_NAPHTHA in cuts)
+        assertTrue(PetroleumCut.HEAVY_NAPHTHA_GASOLINE in cuts)
+        assertTrue(PetroleumCut.KEROSENE_JET in cuts)
+        assertTrue(PetroleumCut.DIESEL_GASOIL in cuts)
+        assertTrue(PetroleumCut.VACUUM_GASOIL_LUBE in cuts)
+
+        val steam = PetroleumRefiningEngine.steamCrack(Molecule.fromSMILESlike("CCCCCC"), 1.0, 1100.0)
+        assertNotNull(steam)
+        assertTrue(steam!!.equation.contains("C2H4"))
+
+        val fcc = PetroleumRefiningEngine.catalyticCrack(Molecule.fromSMILESlike("CCCCCCCCCCCCCCCC"), 1.0, 780.0)
+        assertNotNull(fcc)
+        assertTrue(fcc!!.products.size == 2)
+
+        val reform = PetroleumRefiningEngine.catalyticReform(Molecule.fromSMILESlike("CCCCCC"), 1.0, 770.0)
+        assertNotNull(reform)
+        assertTrue(reform!!.equation.contains("C6H6") && reform.equation.contains("4 H2"))
+
+        val hds = PetroleumRefiningEngine.hydrodesulfurize(Molecule.fromSMILESlike("CCS"), 1.0, 620.0)
+        assertNotNull(hds)
+        assertTrue(hds!!.equation.contains("H2S"))
+
+        assertTrue(PetroleumRefiningEngine.isPolymerizableMonomer(Molecule.fromSMILESlike("FC(F)=C(F)F")))
+    }
 }

@@ -178,6 +178,14 @@ public final class ChemItems {
         "telemetry_channel", () -> new BlockItem(ChemBlocks.TELEMETRY_CHANNEL.get(), new Item.Properties().stacksTo(1)));
     public static final DeferredHolder<Item, BlockItem> PLC_CONTROLLER = ITEMS.register(
         "plc_controller", () -> new BlockItem(ChemBlocks.PLC_CONTROLLER.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> WIRE_TRACE = ITEMS.register(
+        "wire_trace", () -> new BlockItem(ChemBlocks.WIRE_TRACE.get(), new Item.Properties().stacksTo(64)));
+    public static final DeferredHolder<Item, BlockItem> OIL_SHALE_DEPOSIT = ITEMS.register(
+        "oil_shale_deposit", () -> new BlockItem(ChemBlocks.OIL_SHALE_DEPOSIT.get(), new Item.Properties().stacksTo(64)));
+    public static final DeferredHolder<Item, BlockItem> NATURAL_GAS_POCKET = ITEMS.register(
+        "natural_gas_pocket", () -> new BlockItem(ChemBlocks.NATURAL_GAS_POCKET.get(), new Item.Properties().stacksTo(64)));
+    public static final DeferredHolder<Item, BlockItem> MINERAL_EVAPORITE_DEPOSIT = ITEMS.register(
+        "mineral_evaporite_deposit", () -> new BlockItem(ChemBlocks.MINERAL_EVAPORITE_DEPOSIT.get(), new Item.Properties().stacksTo(64)));
 
     private static final List<MaterialItemRegistration> MATERIAL_ITEMS = registerMaterialItems();
     private static final List<MoltenItemRegistration> MOLTEN_ITEMS = registerMoltenItems();
@@ -199,6 +207,10 @@ public final class ChemItems {
                     .forEach(molecule -> output.accept(reactionSample(molecule)));
                 output.accept(mixtureVial("вода", "этанол"));
                 output.accept(new ItemStack(NATIVE_COPPER_ORE.get()));
+                output.accept(new ItemStack(OIL_SHALE_DEPOSIT.get()));
+                output.accept(new ItemStack(NATURAL_GAS_POCKET.get()));
+                output.accept(new ItemStack(MINERAL_EVAPORITE_DEPOSIT.get()));
+                output.accept(new ItemStack(WIRE_TRACE.get()));
                 output.accept(copperStorageBlockStack(CopperStorageBlockEntity.defaultBatch()));
                 output.accept(new ItemStack(THORIUM_232_REFERENCE_SOURCE.get()));
                 MATERIAL_ITEMS.forEach(registration -> output.accept(new ItemStack(registration.holder().get())));
@@ -252,7 +264,10 @@ public final class ChemItems {
                     "[Fe+2].[Cl-].[Cl-]", "Cl[Fe](Cl)Cl",
                     "[Cu+2].[Cl-].[Cl-]", "[Zn+2].[Cl-].[Cl-]",
                     "Cl[Al](Cl)Cl", "[Mg+2].[Cl-].[Cl-]", "[Ca+2].[Cl-].[Cl-]",
-                    "[Ag+].[Cl-]", "[Pb+2].[I-].[I-]", "[Ba+2].[Cl-].[Cl-]"
+                    "[Ag+].[Cl-]", "[Pb+2].[I-].[I-]", "[Ba+2].[Cl-].[Cl-]",
+                    // Petroleum refining fractions & polymer monomers
+                    "CCCCC", "CCCCCCC", "CCCCCCCC", "CCCCCCCCCCCC", "CCCCCCCCCCCCCCCC",
+                    "FC(F)=C(F)F"
                 };
                 for (String s : reagents) {
                     try {

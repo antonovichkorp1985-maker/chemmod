@@ -88,6 +88,10 @@ public final class ChemBlockEntities {
         BLOCK_ENTITY_TYPES.register("scrubber", () -> BlockEntityType.Builder.of(
             io.github.antonovichkorp.chemmod.integration.create.ScrubberBlockEntity::new, ChemBlocks.SCRUBBER.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<WireTraceBlockEntity>> WIRE_TRACE =
+        BLOCK_ENTITY_TYPES.register("wire_trace", () -> BlockEntityType.Builder.of(
+            WireTraceBlockEntity::new, ChemBlocks.WIRE_TRACE.get()).build(null));
+
     private ChemBlockEntities() {}
 
     public static void register(IEventBus eventBus) {

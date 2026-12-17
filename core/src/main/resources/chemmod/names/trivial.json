@@ -145,6 +145,12 @@
     {"canonicalName": "barium_chloride", "aliases": ["barium_chloride", "barium chloride", "хлорид бария", "bacl2"], "structure": "[Ba+2].[Cl-].[Cl-]"},
     {"canonicalName": "lead_ii_iodide", "aliases": ["lead_ii_iodide", "lead(II) iodide", "иодид свинца(II)", "pbi2"], "structure": "[Pb+2].[I-].[I-]"},
     {"canonicalName": "sodium_fluoride", "aliases": ["sodium_fluoride", "sodium fluoride", "фторид натрия", "naf"], "structure": "[Na+].[F-]"},
-    {"canonicalName": "potassium_chloride", "aliases": ["potassium_chloride", "potassium chloride", "хлорид калия", "сильвин", "kcl"], "structure": "[K+].[Cl-]"}
+    {"canonicalName": "potassium_chloride", "aliases": ["potassium_chloride", "potassium chloride", "хлорид калия", "сильвин", "kcl"], "structure": "[K+].[Cl-]"},
+    {"canonicalName": "pentane", "aliases": ["pentane", "пентан", "c5h12"], "structure": "CCCCC"},
+    {"canonicalName": "heptane", "aliases": ["heptane", "гептан", "c7h16"], "structure": "CCCCCCC"},
+    {"canonicalName": "octane", "aliases": ["octane", "октан", "бензин", "c8h18"], "structure": "CCCCCCCC"},
+    {"canonicalName": "dodecane", "aliases": ["dodecane", "додекан", "керосин", "c12h26"], "structure": "CCCCCCCCCCCC"},
+    {"canonicalName": "hexadecane", "aliases": ["hexadecane", "cetane", "гексадекан", "цетан", "дизель", "c16h34"], "structure": "CCCCCCCCCCCCCCCC"},
+    {"canonicalName": "tetrafluoroethylene", "aliases": ["tetrafluoroethylene", "tfe", "тетрафторэтилен", "мономер_фторопласта", "c2f4"], "structure": "FC(F)=C(F)F"}
   ]
 }

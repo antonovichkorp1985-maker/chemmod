@@ -603,5 +603,20 @@
   "substance.chemmod.barium_chloride": "Хлорид бария (BaCl₂)",
   "substance.chemmod.lead_ii_iodide": "Золотой дождь (иодид свинца(II), PbI₂)",
   "substance.chemmod.sodium_fluoride": "Фторид натрия (NaF)",
-  "substance.chemmod.potassium_chloride": "Сильвин (хлорид калия, KCl)"
+  "substance.chemmod.potassium_chloride": "Сильвин (хлорид калия, KCl)",
+  "substance.chemmod.pentane": "Пентан (лёгкая нафта, C₅H₁₂)",
+  "substance.chemmod.heptane": "Гептан (нафта, C₇H₁₆)",
+  "substance.chemmod.octane": "Октан (бензиновая фракция, C₈H₁₈)",
+  "substance.chemmod.dodecane": "Додекан (керосиновая фракция, C₁₂H₂₆)",
+  "substance.chemmod.hexadecane": "Цетан / гексадекан (дизельная фракция, C₁₆H₃₄)",
+  "substance.chemmod.tetrafluoroethylene": "Тетрафторэтилен (мономер фторопласта PTFE, C₂F₄)",
+  "block.chemmod.wire_trace": "Проводящая дорожка (пиксель / микро / нано)",
+  "block.chemmod.oil_shale_deposit": "Нефтеносный пласт (сырая нефть)",
+  "block.chemmod.natural_gas_pocket": "Газоносный карман (природный газ CH₄)",
+  "block.chemmod.mineral_evaporite_deposit": "Минеральный пласт (эвапориты / соли / оксиды)",
+  "message.chemmod.wire_trace.scale": "Провод %s | Масштаб: %s | R=%s | Imax=%s | Режим: %s",
+  "message.chemmod.wire_trace.pixel": "Пиксель (%s,%s) %s | Активных: %s | R=%s | ρ_eff/ρ_0=%s×",
+  "message.chemmod.geology.gas_vented": "⚠ Выброс природного газа (CH₄/C₂H₆/H₂S) в воздух! Берегись огня!",
+  "message.chemmod.geology.oil_sampled": "Отобрана проба сырой нефти (углеводородная фракция)",
+  "message.chemmod.geology.mineral_sampled": "Отобрана проба подземного минерала"
 }
