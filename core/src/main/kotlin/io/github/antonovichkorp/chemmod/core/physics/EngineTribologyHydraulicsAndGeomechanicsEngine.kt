@@ -16,6 +16,14 @@ data class IceCycleAndAcousticResult(
     val hasUnequalHeaderRumble: Boolean,
 )
 
+data class DieselRunawayResult(
+    val ignitionKeyCutoffStopsEngine: Boolean,
+    val runawayActive: Boolean,
+    val angularAccelerationRadPerSec2: Double,
+    val timeToOverspeedFailureSeconds: Double?,
+    val extinguishedByAirStarvation: Boolean,
+)
+
 data class TribologyAndLubricationResult(
     val dynamicViscosityPaS: Double,
     val sommerfeldNumber: Double,
@@ -99,6 +107,57 @@ object EngineTribologyHydraulicsAndGeomechanicsEngine {
             primaryFiringFrequencyHz = firingHz,
             headerPhaseShiftRad = deltaPhi,
             hasUnequalHeaderRumble = rumble,
+        )
+    }
+
+    /**
+     * Compression-ignition (Diesel) Runaway physics:
+     * With no throttle plate and no spark plug, shutting off injectors (key OFF) does NOT stop combustion
+     * if external fuel vapor or turbo oil mist enters the intake above autoignition compression temperature.
+     * Positive feedback (RPM -> oil pressure & intake airflow -> more ingested oil) accelerates crankshaft
+     * until mechanical overspeed failure unless intake oxygen is choked below ~12% or air is blocked.
+     */
+    @JvmStatic
+    fun evaluateDieselRunaway(
+        currentRpm: Double,
+        redlineDestructionRpm: Double,
+        crankshaftInertiaKgM2: Double,
+        uncontrolledIntakeFuelMassFlowKgPerSec: Double,
+        fuelLowerHeatingValueJPerKg: Double,
+        intakeOxygenMoleFraction: Double,
+        intakeBlocked: Boolean,
+        mechanicalLoadTorqueNm: Double = 40.0,
+        thermalEfficiency: Double = 0.38,
+    ): DieselRunawayResult {
+        val airStarved = intakeBlocked || intakeOxygenMoleFraction < 0.12
+        val omega = (currentRpm.coerceAtLeast(100.0) * 2.0 * PI) / 60.0
+        val omegaRedline = (redlineDestructionRpm.coerceAtLeast(currentRpm + 100.0) * 2.0 * PI) / 60.0
+
+        val runawayPowerWatts = if (airStarved) {
+            0.0
+        } else {
+            uncontrolledIntakeFuelMassFlowKgPerSec.coerceAtLeast(0.0) *
+                fuelLowerHeatingValueJPerKg.coerceAtLeast(0.0) *
+                thermalEfficiency.coerceIn(0.05, 0.6)
+        }
+        val combustionTorque = runawayPowerWatts / omega
+        val netTorque = combustionTorque - mechanicalLoadTorqueNm.coerceAtLeast(0.0)
+        val alpha = netTorque / crankshaftInertiaKgM2.coerceAtLeast(0.05)
+
+        val runaway = !airStarved && alpha > 0.0
+        val timeToFailure = if (runaway) {
+            ((omegaRedline - omega).coerceAtLeast(0.0)) / alpha
+        } else {
+            null
+        }
+        val keyStops = uncontrolledIntakeFuelMassFlowKgPerSec <= 1.0e-6 || airStarved
+
+        return DieselRunawayResult(
+            ignitionKeyCutoffStopsEngine = keyStops,
+            runawayActive = runaway,
+            angularAccelerationRadPerSec2 = alpha,
+            timeToOverspeedFailureSeconds = timeToFailure,
+            extinguishedByAirStarvation = airStarved,
         )
     }
 

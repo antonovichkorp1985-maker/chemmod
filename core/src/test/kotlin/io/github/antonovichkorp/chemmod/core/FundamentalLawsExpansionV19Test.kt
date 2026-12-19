@@ -1,6 +1,7 @@
 package io.github.antonovichkorp.chemmod.core
 
 import io.github.antonovichkorp.chemmod.core.chemistry.OrganicElectronicsAndRingStrainEngine
+import io.github.antonovichkorp.chemmod.core.chemistry.SolidStateBatteryAndElectroplatingEngine
 import io.github.antonovichkorp.chemmod.core.chemistry.UltrapureWaterAndChainIgnitionEngine
 import io.github.antonovichkorp.chemmod.core.model.Atom
 import io.github.antonovichkorp.chemmod.core.model.Bond
@@ -9,6 +10,7 @@ import io.github.antonovichkorp.chemmod.core.model.MoleculeGraph
 import io.github.antonovichkorp.chemmod.core.model.ElementTable
 import io.github.antonovichkorp.chemmod.core.physics.EddyCurrentAndElectricalBreakdownEngine
 import io.github.antonovichkorp.chemmod.core.physics.EngineTribologyHydraulicsAndGeomechanicsEngine
+import io.github.antonovichkorp.chemmod.core.physics.ParticleDetectorAndCosmicBackgroundEngine
 import io.github.antonovichkorp.chemmod.core.physics.PhotonicsAndSemiconductorDeviceEngine
 import io.github.antonovichkorp.chemmod.core.physics.RadarAndRfElectrodynamicsEngine
 import io.github.antonovichkorp.chemmod.core.physics.SolidStateAllotropyAndCryoVacuumEngine
@@ -437,5 +439,86 @@ class FundamentalLawsExpansionV19Test {
         assertTrue(p4Glow.chemiluminescenceIntensity > 0.5)
         assertEquals("ABOVE_SECOND_LIMIT_VOLUME_QUENCHED", p4QuenchedHighO2.regime)
         assertTrue(p4QuenchedHighO2.chemiluminescenceIntensity < 0.05)
+    }
+
+    @Test
+    fun `diesel runaway ignores key cutoff until air is starved, solid-state battery dendrites and stack pressure, and dual-phase TPC 5-sigma discovery`() {
+        val runaway = EngineTribologyHydraulicsAndGeomechanicsEngine.evaluateDieselRunaway(
+            currentRpm = 3_000.0,
+            redlineDestructionRpm = 7_500.0,
+            crankshaftInertiaKgM2 = 0.35,
+            uncontrolledIntakeFuelMassFlowKgPerSec = 0.008,
+            fuelLowerHeatingValueJPerKg = 42.0e6,
+            intakeOxygenMoleFraction = 0.21,
+            intakeBlocked = false,
+        )
+        val choked = EngineTribologyHydraulicsAndGeomechanicsEngine.evaluateDieselRunaway(
+            currentRpm = 3_000.0,
+            redlineDestructionRpm = 7_500.0,
+            crankshaftInertiaKgM2 = 0.35,
+            uncontrolledIntakeFuelMassFlowKgPerSec = 0.008,
+            fuelLowerHeatingValueJPerKg = 42.0e6,
+            intakeOxygenMoleFraction = 0.21,
+            intakeBlocked = true,
+        )
+        assertFalse(runaway.ignitionKeyCutoffStopsEngine)
+        assertTrue(runaway.runawayActive)
+        assertTrue(runaway.timeToOverspeedFailureSeconds!! > 0.0 && runaway.timeToOverspeedFailureSeconds!! < 2.0)
+        assertTrue(choked.extinguishedByAirStarvation)
+        assertFalse(choked.runawayActive)
+
+        val unpressedCell = SolidStateBatteryAndElectroplatingEngine.evaluateSolidStateCell(
+            temperatureKelvin = 298.15,
+            activationEnergyEv = 0.32,
+            preExponentialConductivitySKPerCm = 80_000.0,
+            chargingCurrentDensityMaPerCm2 = 12.0,
+            electrolyteThicknessMicrons = 50.0,
+            electrolyteShearModulusGPa = 60.0,
+            anodeShearModulusGPa = 4.2,
+            stackPressureMPa = 0.2,
+            electrodeVolumeBreathingFraction = 0.15,
+            cycleCount = 200,
+        )
+        val pressedSlowCell = SolidStateBatteryAndElectroplatingEngine.evaluateSolidStateCell(
+            temperatureKelvin = 298.15,
+            activationEnergyEv = 0.32,
+            preExponentialConductivitySKPerCm = 80_000.0,
+            chargingCurrentDensityMaPerCm2 = 1.0,
+            electrolyteThicknessMicrons = 50.0,
+            electrolyteShearModulusGPa = 60.0,
+            anodeShearModulusGPa = 4.2,
+            stackPressureMPa = 5.0,
+            electrodeVolumeBreathingFraction = 0.15,
+            cycleCount = 200,
+        )
+        assertTrue(unpressedCell.dendritesNucleate)
+        assertTrue(unpressedCell.contactLossDueToBreathing)
+        assertFalse(pressedSlowCell.dendritesNucleate)
+        assertFalse(pressedSlowCell.contactLossDueToBreathing)
+        assertTrue(unpressedCell.interfacialResistanceOhmCm2 > pressedSlowCell.interfacialResistanceOhmCm2)
+
+        val nr = ParticleDetectorAndCosmicBackgroundEngine.simulateDualPhaseTpcEvent(20.0, true, 0.8)
+        val er = ParticleDetectorAndCosmicBackgroundEngine.simulateDualPhaseTpcEvent(20.0, false, 0.8)
+        assertEquals("NUCLEAR_RECOIL_CANDIDATE", nr.reconstructedRecoilType)
+        assertEquals("ELECTRONIC_RECOIL_BACKGROUND", er.reconstructedRecoilType)
+        assertTrue(er.s2OverS1Ratio > nr.s2OverS1Ratio * 5.0)
+
+        val anomaly = ParticleDetectorAndCosmicBackgroundEngine.evaluateDiscoverySignificance(
+            signalEvents = 10.0,
+            knownBackgroundEvents = 15.0,
+            overburdenMetersWaterEquivalent = 4_300.0,
+            targetMassTonnes = 7.0,
+            exposureYears = 1.0,
+        )
+        val discovery = ParticleDetectorAndCosmicBackgroundEngine.evaluateDiscoverySignificance(
+            signalEvents = 40.0,
+            knownBackgroundEvents = 15.0,
+            overburdenMetersWaterEquivalent = 4_300.0,
+            targetMassTonnes = 7.0,
+            exposureYears = 1.0,
+        )
+        assertTrue(anomaly.muonFluxReductionFactor < 1.0e-5)
+        assertTrue(anomaly.significanceSigma < 3.0)
+        assertEquals("DISCOVERY_5_SIGMA", discovery.classification)
     }
 }
