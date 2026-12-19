@@ -21,6 +21,22 @@ data class LaserCavityResult(
     val beamDivergenceMrad: Double,
 )
 
+data class LaserInversionAndGainResult(
+    val populationInversionDensityPerM3: Double,
+    val inversionAchieved: Boolean,
+    val smallSignalGainPerMeter: Double,
+    val saturatedGainPerMeter: Double,
+    val freeSpectralRangeHz: Double,
+    val stimulatedEmissionDominatesSpontaneous: Boolean,
+)
+
+data class GaussianBeamPropagationResult(
+    val rayleighRangeMeters: Double,
+    val beamRadiusAtDistanceMeters: Double,
+    val spotAreaM2: Double,
+    val peakIntensityWPerM2: Double,
+)
+
 /**
  * First-principles Wave Optics & Laser Physics engine (ZERO substance tables).
  *
@@ -122,5 +138,84 @@ object WaveOpticsAndLaserEngine {
         val reflI = incomingIntensity.coerceAtLeast(0.0) * fresnelR
         val absI = incomingIntensity.coerceAtLeast(0.0) - reflI
         return SpecularReflectionResult(rx, ry, rz, angleDeg, fresnelR, reflI, absI)
+    }
+
+    /**
+     * Quantum rate-equation model for 2-level, 3-level (e.g. Ruby Cr3+:Al2O3), and 4-level lasers:
+     * - 2-level: stimulated emission B21 balances absorption B12 -> inversion (N2 - N1 > 0) is IMPOSSIBLE.
+     * - 3-level: requires pumping > 50% of active ions into the metastable state (W_p * tau > 1).
+     * - 4-level: lower laser level empties rapidly -> inversion occurs at arbitrarily small pump rate.
+     * Also computes gain saturation g(I) = g0 / (1 + I / I_sat) and Fabry-Pérot FSR = c / (2 * n * L).
+     */
+    @JvmStatic
+    fun evaluateLaserGainAndInversion(
+        levelScheme: Int,
+        activeIonDensityPerM3: Double,
+        pumpRatePerSec: Double,
+        metastableLifetimeSeconds: Double,
+        stimulatedCrossSectionM2: Double,
+        intracavityIntensityWPerM2: Double,
+        wavelengthNm: Double,
+        cavityLengthMeters: Double,
+        refractiveIndex: Double = 1.76,
+    ): LaserInversionAndGainResult {
+        val nTot = activeIonDensityPerM3.coerceAtLeast(0.0)
+        val wp = pumpRatePerSec.coerceAtLeast(0.0)
+        val tau = metastableLifetimeSeconds.coerceAtLeast(1.0e-12)
+        val wpTau = wp * tau
+
+        val deltaN = when (levelScheme) {
+            2 -> -nTot / (1.0 + 2.0 * wpTau) // always <= 0: optical pumping alone cannot invert a 2-level system
+            3 -> nTot * ((wpTau - 1.0) / (wpTau + 1.0)) // positive only when W_p * tau > 1 (>50% pumped!)
+            else -> nTot * (wpTau / (1.0 + wpTau)) // 4-level: lower laser level empty -> always >= 0
+        }
+
+        val sigma = stimulatedCrossSectionM2.coerceAtLeast(0.0)
+        val g0 = sigma * deltaN
+
+        // Saturation intensity I_sat = h * nu / (sigma * tau)
+        val hPlanck = 6.62607015e-34
+        val cLight = 299_792_458.0
+        val photonEnergyJ = (hPlanck * cLight) / (wavelengthNm.coerceAtLeast(1.0) * 1.0e-9)
+        val iSat = photonEnergyJ / (sigma.coerceAtLeast(1.0e-30) * tau)
+        val gSat = g0 / (1.0 + intracavityIntensityWPerM2.coerceAtLeast(0.0) / iSat.coerceAtLeast(1.0e-9))
+
+        val fsrHz = cLight / (2.0 * refractiveIndex.coerceAtLeast(1.0) * cavityLengthMeters.coerceAtLeast(1.0e-4))
+        val stimulatedDominates = intracavityIntensityWPerM2 >= iSat * 0.1 && deltaN > 0.0
+
+        return LaserInversionAndGainResult(
+            populationInversionDensityPerM3 = deltaN,
+            inversionAchieved = deltaN > 0.0,
+            smallSignalGainPerMeter = g0,
+            saturatedGainPerMeter = gSat,
+            freeSpectralRangeHz = fsrHz,
+            stimulatedEmissionDominatesSpontaneous = stimulatedDominates,
+        )
+    }
+
+    /**
+     * Gaussian laser beam propagation over long distances (e.g. Earth-to-Moon lunar laser ranging):
+     * Rayleigh range z_R = pi * w0^2 / lambda, beam radius w(z) = w0 * sqrt(1 + (z / z_R)^2).
+     */
+    @JvmStatic
+    fun evaluateGaussianBeamPropagation(
+        wavelengthNm: Double,
+        initialBeamWaistMeters: Double,
+        distanceMeters: Double,
+        beamPowerWatts: Double,
+    ): GaussianBeamPropagationResult {
+        val lam = wavelengthNm.coerceAtLeast(1.0) * 1.0e-9
+        val w0 = initialBeamWaistMeters.coerceAtLeast(1.0e-6)
+        val zR = (PI * w0 * w0) / lam
+        val z = distanceMeters.coerceAtLeast(0.0)
+        val wz = w0 * kotlin.math.sqrt(1.0 + (z / zR) * (z / zR))
+        val area = PI * wz * wz
+        val peakI = (2.0 * beamPowerWatts.coerceAtLeast(0.0)) / area.coerceAtLeast(1.0e-18)
+        return GaussianBeamPropagationResult(
+            rayleighRangeMeters = zR,
+            beamRadiusAtDistanceMeters = wz,
+            spotAreaM2 = area,
+            peakIntensityWPerM2 = peakI,
+        )
     }
 }

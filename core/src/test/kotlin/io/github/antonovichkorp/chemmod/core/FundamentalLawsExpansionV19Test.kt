@@ -16,6 +16,7 @@ import io.github.antonovichkorp.chemmod.core.physics.RadarAndRfElectrodynamicsEn
 import io.github.antonovichkorp.chemmod.core.physics.SolidStateAllotropyAndCryoVacuumEngine
 import io.github.antonovichkorp.chemmod.core.physics.SupersonicAerothermodynamicsEngine
 import io.github.antonovichkorp.chemmod.core.physics.ThermoelectricsAndPhononEngine
+import io.github.antonovichkorp.chemmod.core.physics.WaveOpticsAndLaserEngine
 import kotlin.math.PI
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -520,5 +521,63 @@ class FundamentalLawsExpansionV19Test {
         assertTrue(anomaly.muonFluxReductionFactor < 1.0e-5)
         assertTrue(anomaly.significanceSigma < 3.0)
         assertEquals("DISCOVERY_5_SIGMA", discovery.classification)
+    }
+
+    @Test
+    fun `2-level vs 3-level ruby vs 4-level laser population inversion, gain saturation, and lunar beam spread`() {
+        val twoLevel = WaveOpticsAndLaserEngine.evaluateLaserGainAndInversion(
+            levelScheme = 2,
+            activeIonDensityPerM3 = 1.6e25,
+            pumpRatePerSec = 5_000.0,
+            metastableLifetimeSeconds = 0.003,
+            stimulatedCrossSectionM2 = 2.5e-24,
+            intracavityIntensityWPerM2 = 1.0e8,
+            wavelengthNm = 694.3,
+            cavityLengthMeters = 0.10,
+        )
+        val rubyWeakPump = WaveOpticsAndLaserEngine.evaluateLaserGainAndInversion(
+            levelScheme = 3,
+            activeIonDensityPerM3 = 1.6e25,
+            pumpRatePerSec = 200.0, // W_p * tau = 0.6 < 1 -> no inversion
+            metastableLifetimeSeconds = 0.003,
+            stimulatedCrossSectionM2 = 2.5e-24,
+            intracavityIntensityWPerM2 = 1.0e8,
+            wavelengthNm = 694.3,
+            cavityLengthMeters = 0.10,
+        )
+        val rubyFlashPump = WaveOpticsAndLaserEngine.evaluateLaserGainAndInversion(
+            levelScheme = 3,
+            activeIonDensityPerM3 = 1.6e25,
+            pumpRatePerSec = 1_000.0, // W_p * tau = 3.0 > 1 -> inversion!
+            metastableLifetimeSeconds = 0.003,
+            stimulatedCrossSectionM2 = 2.5e-24,
+            intracavityIntensityWPerM2 = 1.0e8,
+            wavelengthNm = 694.3,
+            cavityLengthMeters = 0.10,
+        )
+        val fourLevelWeakPump = WaveOpticsAndLaserEngine.evaluateLaserGainAndInversion(
+            levelScheme = 4,
+            activeIonDensityPerM3 = 1.6e25,
+            pumpRatePerSec = 200.0,
+            metastableLifetimeSeconds = 0.003,
+            stimulatedCrossSectionM2 = 2.5e-24,
+            intracavityIntensityWPerM2 = 1.0e8,
+            wavelengthNm = 1064.0,
+            cavityLengthMeters = 0.10,
+        )
+        assertFalse(twoLevel.inversionAchieved, "2-level optical pumping can never invert")
+        assertFalse(rubyWeakPump.inversionAchieved, "3-level ruby needs >50% pumped (W_p*tau > 1)")
+        assertTrue(rubyFlashPump.inversionAchieved)
+        assertTrue(rubyFlashPump.saturatedGainPerMeter < rubyFlashPump.smallSignalGainPerMeter)
+        assertTrue(fourLevelWeakPump.inversionAchieved, "4-level laser inverts even at weak pump")
+
+        // Earth-to-Moon (384,400 km) 1-meter telescope beam waist -> ~85 m diffraction-limited radius
+        val lunarSpot = WaveOpticsAndLaserEngine.evaluateGaussianBeamPropagation(
+            wavelengthNm = 694.3,
+            initialBeamWaistMeters = 0.05,
+            distanceMeters = 384_400_000.0,
+            beamPowerWatts = 1.0e6,
+        )
+        assertTrue(lunarSpot.beamRadiusAtDistanceMeters > 1_500.0, "5 cm ruby beam spreads to >1.5 km radius on Moon")
     }
 }
