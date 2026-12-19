@@ -33,6 +33,27 @@ data class PropulsionResult(
     val ramjetCompressionRatio: Double,
 )
 
+data class HypersonicThermalProtectionResult(
+    val convectiveHeatFluxWPerM2: Double,
+    val radiativeEquilibriumTempKelvin: Double,
+    val effectivePorousConductivityWPerMK: Double,
+    val shockPlasmaElectronDensityPerM3: Double,
+    val plasmaCutoffFrequencyHz: Double,
+    val radioBlackoutOccurs: Boolean,
+)
+
+data class SolidPropellantBurnResult(
+    val burnRateMetersPerSec: Double,
+    val pressureRunawayUnstable: Boolean,
+    val canBeThrottledOff: Boolean,
+)
+
+data class ElastomerGlassTransitionResult(
+    val isGlassyBrittle: Boolean,
+    val effectiveYoungsModulusPa: Double,
+    val sealComplianceRetained: Boolean,
+)
+
 /**
  * First-principles Supersonic Aerothermodynamics, Standard Atmosphere (ISA up to 50 km),
  * Compressible Flow (Rankine–Hugoniot shocks, de Laval nozzle, Ramjet, Tsiolkovsky rocket eq),
@@ -201,6 +222,108 @@ object SupersonicAerothermodynamicsEngine {
             thrustNewtons = thrust,
             tsiolkovskyDeltaVMPerS = deltaV,
             ramjetCompressionRatio = ramCompression,
+        )
+    }
+
+    /**
+     * Hypersonic stagnation heating (Sutton–Graves law: q = k_SG * sqrt(rho / R_n) * v^3),
+     * radiative equilibrium temperature of high-porosity ceramic TPS (q = eps * sigma * T_w^4),
+     * porous thermal conductivity suppression, and shock-layer plasma ionization radio blackout
+     * (f_comm < f_plasma = 8.98 * sqrt(N_e)).
+     *
+     * Explains why blunt-body geometry (large R_n) reduces peak heating and why high-porosity silica/C-C
+     * tiles radiate away megawatts while keeping the inner structure cool.
+     */
+    @JvmStatic
+    fun evaluateHypersonicHeatingAndBlackout(
+        speedMetersPerSec: Double,
+        ambientDensityKgPerM3: Double,
+        noseRadiusMeters: Double,
+        surfaceEmissivity: Double = 0.85,
+        solidThermalConductivityWPerMK: Double = 1.4,
+        porosityFraction: Double = 0.90,
+        commFrequencyHz: Double = 2.2e9,
+        suttonGravesCoeff: Double = 1.7415e-4, // N2/O2 atmosphere constant
+    ): HypersonicThermalProtectionResult {
+        val v = speedMetersPerSec.coerceAtLeast(0.0)
+        val rho = ambientDensityKgPerM3.coerceAtLeast(1.0e-12)
+        val rn = noseRadiusMeters.coerceAtLeast(0.005)
+        val sigmaSb = 5.670374419e-8
+
+        val qConv = suttonGravesCoeff * sqrt(rho / rn) * v.pow(3.0)
+        val eps = surfaceEmissivity.coerceIn(0.05, 1.0)
+        val tRadEq = (qConv / (eps * sigmaSb)).coerceAtLeast(1.0).pow(0.25)
+
+        // Maxwell–Eucken porous insulation conductivity (90% porosity silica drops k by >20x)
+        val phi = porosityFraction.coerceIn(0.0, 0.98)
+        val kEff = solidThermalConductivityWPerMK.coerceAtLeast(1.0e-4) * ((1.0 - phi) / (1.0 + 0.5 * phi))
+
+        // Shock-layer thermal ionization (Saha-like onset above ~3000 m/s -> NO+ + e-, peaking ~1e17-1e18 m^-3 at Mach 20)
+        val ne = if (v > 3_000.0) {
+            1.0e19 * (rho / 1.0e-3).coerceAtLeast(1.0e-6) * exp(-14_000.0 / (v - 1_200.0))
+        } else {
+            0.0
+        }
+        val fPlasma = RadarAndRfElectrodynamicsEngine.ionosphericPlasmaFrequencyHz(ne)
+        val blackout = fPlasma > commFrequencyHz.coerceAtLeast(1.0e5)
+
+        return HypersonicThermalProtectionResult(
+            convectiveHeatFluxWPerM2 = qConv,
+            radiativeEquilibriumTempKelvin = tRadEq,
+            effectivePorousConductivityWPerMK = kEff,
+            shockPlasmaElectronDensityPerM3 = ne,
+            plasmaCutoffFrequencyHz = fPlasma,
+            radioBlackoutOccurs = blackout,
+        )
+    }
+
+    /**
+     * Vieille / Saint-Robert solid-propellant burning-rate law: r_b = a * P^n.
+     * - If pressure exponent n >= 1.0, chamber pressure runs away explosively.
+     * - Because fuel and oxidizer are premixed in the solid grain, it cannot be throttled off once ignited
+     *   (unlike liquid-fed combustion where valves stop propellant flow).
+     */
+    @JvmStatic
+    fun evaluateSolidPropellantBurnLaw(
+        chamberPressurePa: Double,
+        burnRateCoeffA: Double,
+        pressureExponentN: Double,
+        deflagrationCutoffPressurePa: Double = 200_000.0,
+    ): SolidPropellantBurnResult {
+        val pMpa = (chamberPressurePa.coerceAtLeast(0.0) / 1.0e6)
+        val rate = if (chamberPressurePa >= deflagrationCutoffPressurePa) {
+            burnRateCoeffA.coerceAtLeast(0.0) * pMpa.pow(pressureExponentN)
+        } else {
+            0.0
+        }
+        return SolidPropellantBurnResult(
+            burnRateMetersPerSec = rate,
+            pressureRunawayUnstable = pressureExponentN >= 1.0,
+            canBeThrottledOff = false,
+        )
+    }
+
+    /**
+     * Elastomer glass-transition (T_g) embrittlement law (WLF / sigmoidal modulus jump):
+     * Below T_g, polymer chains freeze out of rubbery elasticity; Young's modulus jumps ~500-1000x
+     * and dynamic O-ring seals lose compliance and fail to close gaps under load.
+     */
+    @JvmStatic
+    fun evaluateElastomerGlassTransition(
+        temperatureKelvin: Double,
+        glassTransitionTempKelvin: Double,
+        rubberyModulusPa: Double = 5.0e6,
+        glassyModulusPa: Double = 2.5e9,
+    ): ElastomerGlassTransitionResult {
+        val deltaT = temperatureKelvin - glassTransitionTempKelvin
+        // Smooth transition over ~10 K around T_g
+        val glassyWeight = 1.0 / (1.0 + exp(deltaT / 3.0))
+        val modulus = rubberyModulusPa * (1.0 - glassyWeight) + glassyModulusPa * glassyWeight
+        val brittle = temperatureKelvin <= glassTransitionTempKelvin + 3.0
+        return ElastomerGlassTransitionResult(
+            isGlassyBrittle = brittle,
+            effectiveYoungsModulusPa = modulus,
+            sealComplianceRetained = !brittle,
         )
     }
 }

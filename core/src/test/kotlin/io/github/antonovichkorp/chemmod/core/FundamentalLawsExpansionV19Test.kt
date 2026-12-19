@@ -580,4 +580,49 @@ class FundamentalLawsExpansionV19Test {
         )
         assertTrue(lunarSpot.beamRadiusAtDistanceMeters > 1_500.0, "5 cm ruby beam spreads to >1.5 km radius on Moon")
     }
+
+    @Test
+    fun `hypersonic blunt-body Sutton-Graves heating, plasma radio blackout, Vieille solid burn law, and elastomer Tg embrittlement`() {
+        val sharpNose = SupersonicAerothermodynamicsEngine.evaluateHypersonicHeatingAndBlackout(
+            speedMetersPerSec = 6_800.0,
+            ambientDensityKgPerM3 = 2.0e-4,
+            noseRadiusMeters = 0.05,
+        )
+        val bluntNose = SupersonicAerothermodynamicsEngine.evaluateHypersonicHeatingAndBlackout(
+            speedMetersPerSec = 6_800.0,
+            ambientDensityKgPerM3 = 2.0e-4,
+            noseRadiusMeters = 0.80,
+        )
+        assertTrue(bluntNose.convectiveHeatFluxWPerM2 < sharpNose.convectiveHeatFluxWPerM2 * 0.3)
+        assertTrue(bluntNose.radiativeEquilibriumTempKelvin > 1_300.0)
+        assertTrue(bluntNose.effectivePorousConductivityWPerMK < 0.15)
+        assertTrue(bluntNose.radioBlackoutOccurs)
+
+        val stableSolid = SupersonicAerothermodynamicsEngine.evaluateSolidPropellantBurnLaw(
+            chamberPressurePa = 6.0e6,
+            burnRateCoeffA = 0.005,
+            pressureExponentN = 0.35,
+        )
+        val runawaySolid = SupersonicAerothermodynamicsEngine.evaluateSolidPropellantBurnLaw(
+            chamberPressurePa = 6.0e6,
+            burnRateCoeffA = 0.005,
+            pressureExponentN = 1.1,
+        )
+        assertFalse(stableSolid.canBeThrottledOff)
+        assertFalse(stableSolid.pressureRunawayUnstable)
+        assertTrue(runawaySolid.pressureRunawayUnstable)
+
+        val coldSeal = SupersonicAerothermodynamicsEngine.evaluateElastomerGlassTransition(
+            temperatureKelvin = 270.0,
+            glassTransitionTempKelvin = 272.0,
+        )
+        val warmSeal = SupersonicAerothermodynamicsEngine.evaluateElastomerGlassTransition(
+            temperatureKelvin = 300.0,
+            glassTransitionTempKelvin = 272.0,
+        )
+        assertTrue(coldSeal.isGlassyBrittle)
+        assertFalse(coldSeal.sealComplianceRetained)
+        assertTrue(warmSeal.sealComplianceRetained)
+        assertTrue(coldSeal.effectiveYoungsModulusPa > warmSeal.effectiveYoungsModulusPa * 50.0)
+    }
 }
