@@ -123,4 +123,26 @@ object ElectromagnetismMaterialEngine {
         }
         return ElectromagnetismProfile(ConductivityClass.INSULATOR, 1.0e-10, mag, null)
     }
+
+    /**
+     * Curie's Law dimensionless volume magnetic susceptibility for a paramagnetic substance:
+     *   chi(T) = (mu_0 * n_density * mu_eff^2) / (3 * k_B * T),
+     * where spin-only effective moment mu_eff = sqrt(n_unpaired * (n_unpaired + 2)) * mu_B.
+     * Explains why liquid O2 (90 K, ~2.15e28 molecules/m^3, 2 unpaired pi* electrons -> 2.83 mu_B)
+     * has chi ≈ +3.5e-3 (~3000x stronger than O2 gas) and suspends between magnet poles!
+     */
+    @JvmStatic
+    fun curieParamagneticSusceptibility(
+        unpairedElectrons: Int,
+        numberDensityPerM3: Double,
+        temperatureKelvin: Double,
+    ): Double {
+        if (unpairedElectrons <= 0) return 0.0
+        val mu0 = 4.0 * kotlin.math.PI * 1.0e-7
+        val muB = 9.2740100783e-24 // Bohr magneton (J/T)
+        val kB = 1.380649e-23
+        val muEff = kotlin.math.sqrt(unpairedElectrons.toDouble() * (unpairedElectrons + 2.0)) * muB
+        return (mu0 * numberDensityPerM3.coerceAtLeast(0.0) * muEff * muEff) /
+            (3.0 * kB * temperatureKelvin.coerceAtLeast(0.1))
+    }
 }

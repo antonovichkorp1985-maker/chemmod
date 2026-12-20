@@ -2,10 +2,12 @@ package io.github.antonovichkorp.chemmod.core
 
 import io.github.antonovichkorp.chemmod.core.chemistry.CombustionAndReactiveFlowEngine
 import io.github.antonovichkorp.chemmod.core.chemistry.InterfacialCapillarityAndSurfactantEngine
+import io.github.antonovichkorp.chemmod.core.chemistry.PrecipitateAndGasColorModel
 import io.github.antonovichkorp.chemmod.core.gas.BlastShockwaveModel
 import io.github.antonovichkorp.chemmod.core.physics.ContactWearAndFatigueEngine
 import io.github.antonovichkorp.chemmod.core.physics.DielectricsAndVacuumElectronicsEngine
 import io.github.antonovichkorp.chemmod.core.physics.EddyCurrentAndElectricalBreakdownEngine
+import io.github.antonovichkorp.chemmod.core.physics.ElectromagnetismMaterialEngine
 import io.github.antonovichkorp.chemmod.core.physics.EngineTribologyHydraulicsAndGeomechanicsEngine
 import io.github.antonovichkorp.chemmod.core.physics.LuminescenceEngine
 import io.github.antonovichkorp.chemmod.core.physics.MetrologyAndReliabilityEngine
@@ -341,5 +343,14 @@ class FundamentalLawsV20Test {
         val p100nm = QuantumPhysicsEngine.casimirPressurePa(100.0e-9)
         assertTrue(p10nm < -100_000.0 && p10nm > -150_000.0, "Casimir at 10 nm should be ~ -130 kPa, got $p10nm")
         assertTrue(kotlin.math.abs(p10nm / p100nm - 10_000.0) < 1.0, "Casimir scales strictly as 1/d^4")
+
+        // Liquid O2 (90 K): colorless as gas, pale blue as liquid (cooperative dimer absorption) + strong Curie paramagnetism
+        val o2 = Molecule.fromSMILESlike("O=O")
+        assertEquals(null, PrecipitateAndGasColorModel.gasPlumeRgb(o2))
+        assertEquals(0x60A5FA, PrecipitateAndGasColorModel.condensedLiquidRgb(o2))
+        val chiLox = ElectromagnetismMaterialEngine.curieParamagneticSusceptibility(2, 2.15e28, 90.2)
+        val chiGasO2 = ElectromagnetismMaterialEngine.curieParamagneticSusceptibility(2, 2.45e25, 298.15)
+        assertTrue(chiLox > 0.002 && chiLox < 0.006, "Liquid O2 chi should be ~3.5e-3, got $chiLox")
+        assertTrue(chiLox > chiGasO2 * 2_000.0)
     }
 }

@@ -98,4 +98,23 @@ object PrecipitateAndGasColorModel {
         // Main-group salts/hydroxides (CaCO3, BaSO4, Al(OH)3, Mg(OH)2): white
         return 0xF8FAFC
     }
+
+    /**
+     * Derives visible RGB color (0xRRGGBB) for a pure condensed liquid phase, or null if colorless:
+     * - Paramagnetic triplet O2 (2 unpaired pi* electrons): colorless as gas, pale sky-blue (0x60A5FA)
+     *   in liquid/solid phase due to cooperative bimolecular absorption (2 3Sigma_g- + hv_630nm -> 2 1Delta_g)!
+     * - Liquid O3: deep indigo-blue (0x1D4ED8).
+     * - Condensed halogens / NO2 inherit their electronic absorption band intensified by liquid density.
+     */
+    @JvmStatic
+    fun condensedLiquidRgb(molecule: Molecule): Int? {
+        val atoms = molecule.graph.atoms
+        val symbols = atoms.map { it.element.symbol }.toSet()
+        // Triplet O2 cooperative dimer red-light absorption -> pale sky-blue liquid oxygen (LOX)
+        if (symbols == setOf("O") && atoms.size == 2) return 0x60A5FA
+        // Liquid ozone -> deep indigo-blue
+        if (symbols == setOf("O") && atoms.size == 3) return 0x1D4ED8
+        // Liquid halogens & NO2 (N2O4 equilibrium)
+        return gasPlumeRgb(molecule)
+    }
 }
