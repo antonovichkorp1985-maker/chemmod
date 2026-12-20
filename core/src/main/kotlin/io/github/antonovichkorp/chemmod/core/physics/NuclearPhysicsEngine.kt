@@ -378,4 +378,73 @@ object NuclearPhysicsEngine {
             alphaSelfHeatingBootstrapIgnition = bootstrapIgnition,
         )
     }
+
+    data class RfLinacUndulatorFelResult(
+        val finalBeamEnergyGeV: Double,
+        val lorentzGamma: Double,
+        val undulatorParameterK: Double,
+        val magneticRegime: String,
+        val felWavelengthNm: Double,
+        val felPhotonEnergyKeV: Double,
+        val pierceGainLengthMeters: Double,
+        val saseMicrobunchingSaturated: Boolean,
+        val coherentBrillianceBoostFactor: Double,
+    )
+
+    /**
+     * RF Linear Accelerator (SLAC) + Magnetic Undulator / Wiggler + SASE Free-Electron Laser (LCLS):
+     * - Linear RF acceleration without bending synchrotron loss: E_final = E_inj + G_acc * L_linac * cos(phi_s)
+     * - Undulator deflection parameter: K = e * B_0 * lambda_u / (2 * pi * m_e * c) ≈ 0.9337 * B_0[T] * lambda_u[cm]
+     * - Fundamental undulator wavelength (double relativistic Doppler shift):
+     *     lambda_FEL = (lambda_u / (2 * gamma^2)) * (1 + K^2 / 2)
+     * - SASE microbunching gain length L_G = lambda_u / (4 * pi * sqrt(3) * rho_Pierce);
+     *   when undulator length L_u >= 18 * L_G, microbunching saturates and N_e electrons radiate coherently (~N_e^2)!
+     */
+    @JvmStatic
+    fun evaluateRfLinacAndUndulatorFel(
+        linacLengthMeters: Double,
+        acceleratingGradientMvPerMeter: Double,
+        synchronousPhaseRad: Double,
+        undulatorPeriodMeters: Double,
+        undulatorPeakFieldTesla: Double,
+        undulatorTotalLengthMeters: Double,
+        pierceFelParameterRho: Double = 1.0e-3,
+        injectionEnergyGeV: Double = 0.05,
+        electronsPerMicrobunch: Double = 1.0e7,
+    ): RfLinacUndulatorFelResult {
+        val eGainGeV = (acceleratingGradientMvPerMeter.coerceAtLeast(0.0) * linacLengthMeters.coerceAtLeast(0.0) *
+            kotlin.math.cos(synchronousPhaseRad).coerceIn(0.0, 1.0)) / 1_000.0
+        val eFinalGeV = (injectionEnergyGeV.coerceAtLeast(0.001) + eGainGeV)
+        val meGeV = 0.00051099895
+        val gamma = eFinalGeV / meGeV
+
+        val lamU = undulatorPeriodMeters.coerceAtLeast(0.001)
+        val b0 = kotlin.math.abs(undulatorPeakFieldTesla)
+        // K = e * B0 * lamU / (2 * pi * m_e * c) = 93.3729 * B0[T] * lamU[m]
+        val kParam = 93.3729 * b0 * lamU
+        val regime = if (kParam <= 2.5) "UNDULATOR_COHERENT_NARROWBAND" else "WIGGLER_BROADBAND"
+
+        val lamFelMeters = (lamU / (2.0 * gamma * gamma)) * (1.0 + 0.5 * kParam * kParam)
+        val lamFelNm = lamFelMeters * 1.0e9
+        val photonKeV = 1.239841984 / lamFelNm.coerceAtLeast(1.0e-6)
+
+        val rho = pierceFelParameterRho.coerceIn(1.0e-5, 0.05)
+        val lGain = lamU / (4.0 * kotlin.math.PI * sqrt(3.0) * rho)
+        val saturated = undulatorTotalLengthMeters >= 18.0 * lGain
+        val gainExp = (undulatorTotalLengthMeters.coerceAtLeast(0.0) / lGain.coerceAtLeast(1.0e-4)).coerceAtMost(20.0)
+        // Exponential SASE amplification capped by coherent N_e factor (N_e^2 vs incoherent N_e -> boost up to N_e)
+        val boost = minOf(electronsPerMicrobunch.coerceAtLeast(1.0), kotlin.math.exp(gainExp))
+
+        return RfLinacUndulatorFelResult(
+            finalBeamEnergyGeV = eFinalGeV,
+            lorentzGamma = gamma,
+            undulatorParameterK = kParam,
+            magneticRegime = regime,
+            felWavelengthNm = lamFelNm,
+            felPhotonEnergyKeV = photonKeV,
+            pierceGainLengthMeters = lGain,
+            saseMicrobunchingSaturated = saturated,
+            coherentBrillianceBoostFactor = boost,
+        )
+    }
 }

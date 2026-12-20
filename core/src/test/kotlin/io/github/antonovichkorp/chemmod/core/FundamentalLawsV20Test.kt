@@ -418,4 +418,24 @@ class FundamentalLawsV20Test {
         assertFalse(step12.footprintVisible)
         assertTrue(step1.depositedMassGrams > step12.depositedMassGrams * 20.0)
     }
+
+    @Test
+    fun `SLAC RF linac + LCLS magnetic undulator + SASE X-ray FEL microbunching`() {
+        // SLAC LCLS-like: 1 km linac @ 14 MV/m -> ~14 GeV (gamma ~27,400), 3 cm / 1.25 T undulator, 100 m long
+        val lcls = NuclearPhysicsEngine.evaluateRfLinacAndUndulatorFel(
+            linacLengthMeters = 1_000.0,
+            acceleratingGradientMvPerMeter = 14.0,
+            synchronousPhaseRad = 0.0,
+            undulatorPeriodMeters = 0.03,
+            undulatorPeakFieldTesla = 1.25,
+            undulatorTotalLengthMeters = 100.0,
+            pierceFelParameterRho = 5.0e-4,
+        )
+        assertTrue(lcls.finalBeamEnergyGeV in 13.5..14.5)
+        assertTrue(lcls.undulatorParameterK in 3.0..4.0)
+        assertTrue(lcls.felWavelengthNm in 0.10..0.25, "Expected ~0.15 nm hard X-ray, got ${lcls.felWavelengthNm} nm")
+        assertTrue(lcls.felPhotonEnergyKeV in 5.0..12.0)
+        assertTrue(lcls.saseMicrobunchingSaturated)
+        assertTrue(lcls.coherentBrillianceBoostFactor > 1.0e6)
+    }
 }
