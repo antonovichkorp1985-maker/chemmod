@@ -179,6 +179,71 @@ object BlastShockwaveModel {
             ambientTemperatureKelvin = ambientTemp,
         )
     }
+
+    /** Self-similar strong point-explosion solution (Taylor–von Neumann–Sedov). */
+    data class SedovTaylorBlastResult(
+        val shockRadiusMeters: Double,
+        val shockVelocityMPerS: Double,
+        val postShockPressurePa: Double,
+        val postShockDensityKgPerM3: Double,
+        val similarityConstantXi0: Double,
+    )
+
+    /**
+     * Taylor–von Neumann–Sedov self-similar strong blast wave equation:
+     *   R(t) = xi_0(gamma) * (E * t^2 / rho_0)^(1/5)
+     *   D(t) = (2/5) * R(t) / t
+     *   P_s(t) = (2 / (gamma + 1)) * rho_0 * D(t)^2
+     * Applies uniformly from laser-ablated EUV tin microdroplets to chemical detonations,
+     * Trinity-scale nuclear blasts, and supernova remnants.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateSedovTaylorBlast(
+        energyJoules: Double,
+        ambientDensityKgPerM3: Double,
+        timeSeconds: Double,
+        gamma: Double = 1.4,
+    ): SedovTaylorBlastResult {
+        val e = energyJoules.coerceAtLeast(1.0e-12)
+        val rho0 = ambientDensityKgPerM3.coerceAtLeast(1.0e-12)
+        val t = timeSeconds.coerceAtLeast(1.0e-12)
+        val g = gamma.coerceIn(1.05, 1.99)
+        // Exact similarity constant xi_0(gamma): ~1.033 for air (gamma=1.4), ~1.152 for monatomic gas (gamma=5/3)
+        val xi0 = Math.pow((75.0 * (g - 1.0) * (g + 1.0) * (g + 1.0)) / (16.0 * Math.PI * (3.0 * g - 1.0)), 0.2)
+        val r = xi0 * Math.pow((e * t * t) / rho0, 0.2)
+        val d = 0.4 * r / t
+        val pShock = (2.0 / (g + 1.0)) * rho0 * d * d
+        val rhoShock = ((g + 1.0) / (g - 1.0)) * rho0
+        return SedovTaylorBlastResult(
+            shockRadiusMeters = r,
+            shockVelocityMPerS = d,
+            postShockPressurePa = pShock,
+            postShockDensityKgPerM3 = rhoShock,
+            similarityConstantXi0 = xi0,
+        )
+    }
+
+    /**
+     * Inverse Taylor–von Neumann–Sedov yield estimator:
+     *   E = rho_0 * R^5 / (xi_0(gamma)^5 * t^2)
+     * Allows reconstructing explosion energy directly from observed shock radius R at time t
+     * (G. I. Taylor's 1950 Trinity calculation & laser-droplet EUV plasma diagnostics).
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun estimateEnergyFromSedovRadius(
+        shockRadiusMeters: Double,
+        ambientDensityKgPerM3: Double,
+        timeSeconds: Double,
+        gamma: Double = 1.4,
+    ): Double {
+        val g = gamma.coerceIn(1.05, 1.99)
+        val xi0Pow5 = (75.0 * (g - 1.0) * (g + 1.0) * (g + 1.0)) / (16.0 * Math.PI * (3.0 * g - 1.0))
+        val r = shockRadiusMeters.coerceAtLeast(1.0e-12)
+        val t = timeSeconds.coerceAtLeast(1.0e-12)
+        return (ambientDensityKgPerM3.coerceAtLeast(1.0e-12) * Math.pow(r, 5.0)) / (xi0Pow5 * t * t)
+    }
 }
 
 /** Volumetric gas cloud expanding from a release point.

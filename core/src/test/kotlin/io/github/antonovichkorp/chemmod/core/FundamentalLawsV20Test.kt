@@ -2,6 +2,7 @@ package io.github.antonovichkorp.chemmod.core
 
 import io.github.antonovichkorp.chemmod.core.chemistry.CombustionAndReactiveFlowEngine
 import io.github.antonovichkorp.chemmod.core.chemistry.InterfacialCapillarityAndSurfactantEngine
+import io.github.antonovichkorp.chemmod.core.gas.BlastShockwaveModel
 import io.github.antonovichkorp.chemmod.core.physics.ContactWearAndFatigueEngine
 import io.github.antonovichkorp.chemmod.core.physics.DielectricsAndVacuumElectronicsEngine
 import io.github.antonovichkorp.chemmod.core.physics.EddyCurrentAndElectricalBreakdownEngine
@@ -274,5 +275,15 @@ class FundamentalLawsV20Test {
         assertEquals("Crimson Red", li.colorName)
         assertTrue(na.wavelengthNm in 585.0..595.0)
         assertEquals(null, LuminescenceEngine.evaluateFlameTest(Molecule.fromSMILESlike("O")))
+    }
+
+    @Test
+    fun `Taylor-von Neumann-Sedov strong blast wave scaling and inverse yield estimation`() {
+        // Trinity-scale blast (~8.4e13 J = 20 kt TNT) at t = 0.016 s in air (rho0 = 1.225 kg/m^3) -> R ~ 110 m
+        val trinity = BlastShockwaveModel.evaluateSedovTaylorBlast(8.4e13, 1.225, 0.016, 1.4)
+        assertTrue(trinity.shockRadiusMeters in 95.0..125.0, "Expected ~110 m, got ${trinity.shockRadiusMeters}")
+        assertTrue(trinity.postShockDensityKgPerM3 > 7.0)
+        val recoveredE = BlastShockwaveModel.estimateEnergyFromSedovRadius(trinity.shockRadiusMeters, 1.225, 0.016, 1.4)
+        assertTrue(kotlin.math.abs(recoveredE - 8.4e13) / 8.4e13 < 1.0e-6)
     }
 }
