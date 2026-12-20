@@ -49,12 +49,16 @@ data class RadiationSourceProfile(
  * configurable approximation. Alpha uses a finite range and is stopped once a
  * layer reaches that range.
  */
-data class ShieldingMaterial(
+data class ShieldingMaterial @JvmOverloads constructor(
     val id: String,
     val alphaStoppingThicknessCentimetres: Double,
     val betaLinearAttenuationPerCentimetre: Double,
     val gammaLinearAttenuationPerCentimetre: Double,
     val neutronLinearAttenuationPerCentimetre: Double,
+    /** Effective atomic number Z for secondary bremsstrahlung from beta absorption. */
+    val effectiveAtomicNumber: Double = 0.0,
+    /** Fast-neutron slowing-down (moderation) efficiency per centimetre (high in H2O, PE, graphite). */
+    val neutronModerationPerCentimetre: Double = 0.0,
 ) {
     init {
         require(id.matches(Regex("[a-z0-9_.-]+"))) { "Invalid shielding material id: $id" }
@@ -65,6 +69,8 @@ data class ShieldingMaterial(
             betaLinearAttenuationPerCentimetre,
             gammaLinearAttenuationPerCentimetre,
             neutronLinearAttenuationPerCentimetre,
+            effectiveAtomicNumber,
+            neutronModerationPerCentimetre,
         ).forEach { coefficient ->
             require(coefficient >= 0.0 && coefficient.isFinite()) {
                 "Attenuation coefficients must be finite and non-negative"
@@ -95,6 +101,7 @@ object RadiationExposure {
 
     fun transmission(kind: RadiationKind, layers: Iterable<ShieldingLayer>): Double {
         var transmission = 1.0
+        var thermalizedFraction = 0.0
         for (layer in layers) {
             if (transmission == 0.0) return 0.0
             transmission *= when (kind) {
@@ -106,17 +113,45 @@ object RadiationExposure {
                 }
                 RadiationKind.BETA -> exp(-layer.material.betaLinearAttenuationPerCentimetre * layer.thicknessCentimetres)
                 RadiationKind.GAMMA -> exp(-layer.material.gammaLinearAttenuationPerCentimetre * layer.thicknessCentimetres)
-                RadiationKind.NEUTRON -> exp(-layer.material.neutronLinearAttenuationPerCentimetre * layer.thicknessCentimetres)
+                RadiationKind.NEUTRON -> {
+                    // Moderation slows fast neutrons (water/graphite/PE), boosting subsequent capture
+                    val mod = 1.0 - exp(-layer.material.neutronModerationPerCentimetre * layer.thicknessCentimetres)
+                    thermalizedFraction = (thermalizedFraction + (1.0 - thermalizedFraction) * mod).coerceIn(0.0, 1.0)
+                    val captureBoost = 1.0 + 1.5 * thermalizedFraction
+                    exp(-layer.material.neutronLinearAttenuationPerCentimetre * captureBoost * layer.thicknessCentimetres)
+                }
             }
         }
         return transmission.coerceIn(0.0, 1.0)
     }
 
     /**
+     * Secondary bremsstrahlung gamma fraction produced when beta particles are stopped in
+     * high-Z shielding (e.g. lead, Z=82) vs negligible production in low-Z plastics/water.
+     */
+    fun bremsstrahlungGammaFraction(layers: Iterable<ShieldingLayer>): Double {
+        var remainingBeta = 1.0
+        var secondaryGamma = 0.0
+        for (layer in layers) {
+            val layerBetaTrans = exp(-layer.material.betaLinearAttenuationPerCentimetre * layer.thicknessCentimetres)
+            val absorbedBeta = remainingBeta * (1.0 - layerBetaTrans)
+            remainingBeta *= layerBetaTrans
+            // Attenuate any previously generated bremsstrahlung through this layer as gamma
+            val layerGammaTrans = exp(-layer.material.gammaLinearAttenuationPerCentimetre * layer.thicknessCentimetres)
+            secondaryGamma *= layerGammaTrans
+            if (layer.material.effectiveAtomicNumber > 20.0 && absorbedBeta > 0.0) {
+                // Kramer's approximation scaled to gameplay MeV beta spectra
+                val yield = (layer.material.effectiveAtomicNumber / 82.0) * 0.04
+                secondaryGamma += absorbedBeta * yield * exp(-0.5 * layer.material.gammaLinearAttenuationPerCentimetre * layer.thicknessCentimetres)
+            }
+        }
+        return secondaryGamma.coerceAtLeast(0.0)
+    }
+
+    /**
      * Dose rate at a target. The profile is calibrated at one metre; geometric
      * dilution follows an inverse-square law outside [minimumDistanceMetres].
-     * The lower distance clamp describes the finite size of a source and keeps
-     * block-centre sampling deterministic rather than singular.
+     * Includes secondary bremsstrahlung when beta strikes high-Z shielding.
      */
     fun doseRateMicrosievertPerHour(
         profile: RadiationSourceProfile,
@@ -135,7 +170,13 @@ object RadiationExposure {
             (REFERENCE_DISTANCE_METRES / effectiveDistance)
         val shielding = layers.toList()
         return profile.emissions.sumOf { emission ->
-            emission.doseRateMicrosievertPerHourAtOneMetre * geometry * transmission(emission.kind, shielding)
+            val direct = emission.doseRateMicrosievertPerHourAtOneMetre * geometry * transmission(emission.kind, shielding)
+            val secondary = if (emission.kind == RadiationKind.BETA) {
+                emission.doseRateMicrosievertPerHourAtOneMetre * geometry * bremsstrahlungGammaFraction(shielding)
+            } else {
+                0.0
+            }
+            direct + secondary
         }
     }
 

@@ -1,446 +1,85 @@
-# ChemMod
+<div align="center">
 
-Предиктивное физико-химическое ядро и игровой мод для Minecraft 1.21.1/NeoForge.
-Вместо каталога захардкоженных веществ проект представляет вещество молекулярным
-графом и выводит его идентичность и свойства из структуры.
+# 🧪 Fundamental Science
 
-> Состояние разработки: **M0–M2 завершены; `v0.9.0-test.7` — кандидат для
-> player-приёмки первого M3 Chemical Reactor** с физическими слотами, проверкой
-> data-defined условий раз в секунду, Arrhenius-прогрессом и атомарным commit колб.
-> Явный состав смеси по-прежнему сериализуется и может смешиваться вручную; первый
-> reactor намеренно принимает только чистые колбы, а разделение и реакторные маршруты
-> смесей ещё не реализованы. `v0.9.0-test.3` остаётся M2-проверкой колб без reactor.
-> M3 считается завершённым только после client/server чек-листа M3 и актуальной версии. Отдельно
-> существует материальный медный маршрут и optional Create-адаптер. Пользовательский
-> артефакт — только мод `.jar`; CLI остаётся внутренним инструментом CI.
+**First-principles physics, chemistry, and materials simulation for Minecraft 1.21.1 (NeoForge)**
 
-### test.7: работающие держатели и лабораторные ресурсы
+[![Language: English](https://img.shields.io/badge/Language-English-2ea44f?style=for-the-badge)](README.md)
+[![Язык: Русский](https://img.shields.io/badge/Язык-Русский-0969da?style=for-the-badge)](README.ru.md)
 
-Стойка для пробирок (6 мест) и лабораторный поднос (4 места) помещаются вместе
-в одной клетке. ПКМ с сосудом устанавливает его на выбранную позицию, ПКМ пустой
-рукой забирает. Есть сохранение, синхронизация содержимого, рецепты и собственные
-объёмные модели. GUI реактора получил полные подписи вместо «Кат.»/«Co».
+[![CurseForge](https://img.shields.io/badge/CurseForge-Fundamental%20Science-f16436?style=flat-square&logo=curseforge)](https://www.curseforge.com/minecraft/mc-mods/fundamental-science)
+[![GitHub Release](https://img.shields.io/github/v/release/antonovichkorp1985-maker/chemmod?style=flat-square&color=blue)](https://github.com/antonovichkorp1985-maker/chemmod/releases/latest)
+[![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1%20NeoForge-orange?style=flat-square)](https://neoforged.net/)
+[![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/8aaGuc8gt8)
+[![X](https://img.shields.io/badge/X-@leonid__vol32981-000000?style=flat-square&logo=x&logoColor=white)](https://x.com/leonid_vol32981)
+[![YouTube](https://img.shields.io/badge/YouTube-ChemistryCat-FF0000?style=flat-square&logo=youtube&logoColor=white)](https://www.youtube.com/@chemistrycat08414)
 
-Это первый адаптер с фиксированными позициями и полной верхней опорой, **не**
-готовая интеграция Chisels & Bits, не перенос заполненного подноса и не нагрев.
-[Инструкция и границы test.7](docs/testing/v0.9.0-test.7.md).
+*Author: **ChemistryCat** · Mod ID: `chemmod` · Current Release: **v2.0.0***
 
-### test.6: исправление невидимого реактора
+</div>
 
-После пользовательской проверки test.5 исправлен выбор рендера блока:
-реактор использует обычную block model в неактивном и активном состояниях.
-Это исправление невидимости, **не новая модель лабораторного оборудования**.
-Пользователь подтвердил работу реакции, но визуальная ошибка выявила пробел
-в автоматических проверках. Добавлен тест выбора модели; он не заменяет
-проверку изображения настоящим клиентом.
+---
 
-[Короткая проверка test.6](docs/testing/v0.9.0-test.6.md).
+## What Is Fundamental Science?
 
-### test.5: изменения относительно test.4
+**Fundamental Science** (formerly *ChemMod*) replaces hardcoded Minecraft tech-mod recipes and magic "reactor boxes" with **real physical and chemical laws**.
 
-Незавершённая партия реактора сохраняет снимок правила и всех физических слотов.
-После загрузки прежний прогресс продолжается только при совпадении снимка и
-повторной проверке условий мира. Некорректный числовой прогресс отбрасывается.
-При обновлении с `test.4` и более старых сохранений **инвентарь сохраняется**, но
-незавершённый прогресс без снимка начинается заново; готовые продукты не меняются.
-Проверки NBT round-trip и discovery после физической реакции дополняют, но не
-заменяют реальный restart/multiplayer. Серверные тесты проверяют авторство открытия
-при смене наблюдателя и загрузке, а также отсутствие открытия при смешивании,
-отказе и отмене незавершённой партии.
-Результат успешной партии остаётся видимым до изменения слотов, в том числе
-после загрузки. Пустая исходная колба больше не считается нечистым входом.
-В интерфейсе длинные статусы и названия сокращаются до ширины панели; полный
-текст доступен при наведении, объяснение правила — через `?`.
-Кнопка «Открытия выходных веществ» показывает первый синтез каждого вещества
-в двух выходных колбах: автора и дату UTC из серверного реестра. Просмотр ничего
-не открывает и не записывает в колбы; это не общий журнал всех веществ мира.
-Открытие окна и установка блока не назначают автора реакции: новая партия
-использует последнего игрока, действительно изменившего слоты. Меню позволяет
-раскладывать стопки колб и катализаторов по одноэлементным слотам, в том числе
-через Shift-click, без ручного предварительного разделения стопки.
-Проверки со-реагентов охватывают точные остатки при недостатке кислорода или
-исходного вещества. Непредставимое в формате хранения количество продуктов
-отклоняется без расхода входов и без аварии серверного тика.
-Подробности — [`docs/testing/m3-reactor-source.md`](docs/testing/m3-reactor-source.md).
+- **No substance lookup tables** — substances are represented as **molecular graphs** (`MoleculeGraph`), and their properties (boiling/melting points, density, toxicity, optical color, redox potential, HOMO/LUMO, ring strain, acid/base strength, crystal lattice) are computed from elemental and structural properties.
+- **No pre-made machines or crafting-table shortcuts** — reactions happen **live in the world**: throw alkali metals into water and watch incandescent molten sparks fly, release volumetric colored gases (`Cl₂`, `NO₂` fox-tail, `Br₂`, `F₂`, `P₄O₁₀`) that drift with real wind (`PMWeather`), etch glass with `F₂`/`HF`, or mix aqueous solutions directly in glass vials for live ionic precipitation and coordination complexes.
+- **Pure laws, open engineering** — Fundamental Science provides the physical universe and natural resources (GregTech-style concentrated ore veins, anticlinal oil/gas domes, Strunz crystal-chemistry minerals); the player builds the rest.
 
-### Как проверить test.5
+---
 
-[Инструкция по установке, миграции и player-проверке](docs/testing/v0.9.0-test.5.md)
-и [release notes](docs/releases/v0.9.0-test.5.md). Перед обновлением сохраните
-резервную копию мира. Для проверки новых сетевых функций нужен одинаковый JAR
-на всех клиентах и сервере. Test.4 остаётся отдельным историческим артефактом.
+## Core Simulation Domains (`v2.0.0`)
 
-## Модули
+### 🧬 Chemistry, Materials & Electrochemistry
+- **Molecular Graph Engine:** SMILES-like parser, canonicalization, valency & aromaticity (Hückel), stereochemistry, Lewis acids/superacids, reversible equilibria, Arrhenius/Eyring kinetics, catalysis, and exact reaction balancing.
+- **Live World Chemistry:** Volumetric translucent gas clouds synced with wind, alkali metal + water explosions with flying incandescent sparks, gas–block reactions (glass etching, metal oxidation, pyrophoric white phosphorus `P₄ → P₄O₁₀`, hypergolic `F₂`), live in-vial aqueous metathesis (`AgCl↓`, `BaSO₄↓`, `PbI₂↓`) and Ligand Field complexes (`[Cu(NH₃)₄]²⁺`, `[Fe(CN)₆]⁴⁻`).
+- **Organic Electronics & Polymers:** Graph-derived HOMO/LUMO, radical ions, electrochromism, TADF (OLED), Marcus electron transfer, FRET, charge-transfer complexes, Baeyer & Dewar ring strain, N-vinyl reactivity, pressurized monomer polymerization, and UV/recycling polymer chain scission.
+- **Interfacial & Combustion Chemistry:** Young–Laplace capillarity & Jurin rise, Langmuir/BET adsorption, surfactant CMC & emulsions, equivalence ratio, adiabatic flame temperature, Damköhler/Karlovitz blowout, soot inception, thermal Zeldovich NOx, 18.2 MΩ·cm ultrapure water (UPW) Nernst metal leaching, Debye/DLVO coagulation, and Semenov–Hinshelwood chemiluminescence.
+- **Solid-State Batteries:** Arrhenius solid ionic conductivity, Butler–Volmer overpotential, Sand's time, Monroe–Newman dendrite growth, electrode volume breathing & stack-pressure contact mechanics, and parabolic SEI growth.
 
-- `core` — независимая от Minecraft Kotlin-библиотека: молекулярный граф,
-  SMILES-подобный парсер, валидация, канонический ID, формула, молярная масса,
-  чистый вычислитель свойств, интерпретатор правил реакций с точной балансировкой,
-  планировщик дискретных реакционных партий/смесей и ограниченный каталог
-  **макроскопических материалов** и процессов ChemMod.
-- `core-cli` — внутренняя командная строка для автоматической проверки ядра;
-  игрокам она не распространяется.
-- `mod` — NeoForge-мод с игровыми предметами, физическими material-процессами и
-  явным содержимым колб. Он не поставляет администраторские команды как замену
-  игровому синтезу или discovery.
+### ⚡ Electrodynamics, Radar, Optics & Quantum
+- **Electromagnetism & High Voltage:** Ohm/Kirchhoff networks, eddy currents & Arago magnetic braking, skin depth, Paschen gas breakdown, Ayrton electric arcs (6 kV+), Peek corona discharge, short-circuit busbar forces, dielectric polarization/ESD, and **vacuum electronics** (Richardson–Dushman thermionic emission & Child–Langmuir 3/2-power law).
+- **Radar, RF & Photonics:** Radio horizon, radar range equation ($1/R^4$), stealth Mie-resonance (L-band), PESA/AESA/MESA beam steering, Doppler MTI, LPI spread-spectrum & Shannon–Hartley capacity, atmospheric H₂O/O₂ attenuation, ionospheric cutoff, passive TDOA, photonic waveguides, Pockels/Kerr nonlinear optics, SHG, Mach–Zehnder modulators, 2/3/4-level laser population inversion & gain saturation, Gaussian beam propagation, CMOS overclocking (Black electromigration), and **space radiation hardening (SEU/SEL/TID/TMR)**.
+- **Nuclear, Particle Detectors & Cryo/Vacuum:** Nuclide decay chains, radiation exposure & shielding, dual-phase TPC scintillation/ionization (S1/S2, ER/NR discrimination), muon overburden shielding, solar neutrino fog, Cowan 5σ discovery statistics, 3rd Law cryogenics, Joule–Thomson inversion, BEC / He-4 superfluidity, Doppler laser cooling, Knudsen rarefied gas flow, and multi-stage vacuum pumping.
 
-Базовый контент химического ядра находится в JSON, а не в реестре веществ или
-коде алгоритмов: элементы — `chemmod/elements.json`, коэффициенты модели свойств —
-`chemmod/properties/default.json`, правила реакций — `chemmod/reactions/default.json`,
-а тривиальные имена — `chemmod/names/trivial.json`. В базовом M1-наборе пять
-правил: общее сгорание, гидрирование/дегидрирование C–C и обратимые переходы
-карбонил/спирт. Эти схемы являются основой для будущей загрузки datapack: отсутствие
-имени не запрещает существование валидной молекулы, поскольку её идентичность задаёт
-канонизированный граф. Метаданные первого синтеза лежат в отдельном `DiscoveryRegistry`,
-ключуемом полным canonical key; они не меняют саму молекулу или её свойства.
+### 🔥 Aerothermodynamics, Mechanics, Geology & Biology
+- **Supersonic, Hypersonic & Thermal:** ISA stratosphere (0–50 km), Mach 3+ stagnation heating & creep, Rankine–Hugoniot shocks, de Laval nozzles, ramjet/Tsiolkovsky propulsion, Sutton–Graves blunt-body heating, porous ceramic TPS, plasma radio blackout, Vieille solid-propellant burn law, elastomer $T_g$ embrittlement, and Seebeck/Peltier/Thomson thermoelectrics ($ZT$).
+- **Mechanics, Engines & Porous/Granular Media:** Avrami (JMAK) solid-state allotropy (tin pest, steel quenching), Hall–Petch strengthening, graphene/2D materials, Otto/Diesel cycles & **diesel runaway**, unequal-length exhaust acoustics, Stribeck lubrication & non-Newtonian rheology, hydraulic vapor lock & Joukowsky water hammer, cavitation, gyroscopic precession, Hertz contact, Archard wear, Basquin–Miner/Paris fatigue, Euler buckling, Mohr–Coulomb soil mechanics, Darcy/Ergun porous flow, Reverse Osmosis, Janssen silos, GUM sensor metrology, and Weibull reliability.
+- **Geology & Human Physiology:** Strunz crystal-chemistry procedural mineralogy, concentrated tilted ore veins with surface gossan, anticlinal oil/gas domes (`#c:stones` / TerraFirmaCraft compatible), live pathogens/immunity/nutrition, fractures/sprains, client-side tremor & tetanus opisthotonus, bare-skin thermoregulation, frostbite/thermal/chemical burns I–III, and physical acid-burned garment holes.
 
-Полная и проверяемая граница между молекулярной, физической, discovery и
-материальной ветками описана в [`docs/architecture.md`](docs/architecture.md).
-Этот документ важнее старых исторических отчётов о промежуточных M1.5–M5 срезах.
+---
 
-## Требования
+## Installation
 
-- JDK 21
-- Git
+1. Install **Minecraft 1.21.1** with **NeoForge 21.1+**.
+2. Download `FundamentalScience-2.0.0.jar` from [CurseForge](https://www.curseforge.com/minecraft/mc-mods/fundamental-science) or [GitHub Releases](https://github.com/antonovichkorp1985-maker/chemmod/releases/latest).
+3. Place the `.jar` into your `mods/` folder.
+4. Optional integrations automatically detected when present: **Create 6.0+**, **TerraFirmaCraft**, **PMWeather**, **GregTech / Mekanism**.
 
-Использовать системный Gradle не требуется — репозиторий содержит Gradle Wrapper.
+---
 
-## Проверка
+## Project Structure & Building from Source
 
-Полная быстрая проверка одной командой (компиляция, unit-тесты и реальные вызовы CLI):
+- `core/` — Minecraft-independent Kotlin physics & chemistry simulation engine (**563 unit tests**).
+- `mod/` — NeoForge 1.21.1 world, rendering, worldgen, physiology, and integration layer (**78 GameTests**).
+- `core-cli/` — Internal CLI for automated core verification.
+
+Requires **JDK 21**:
 
 ```bash
-./scripts/smoke-test.sh
+./gradlew build
+./gradlew :mod:runGameTestServer
 ```
 
-Отдельные команды:
+The built mod jar is output to `mod/build/libs/FundamentalScience-<version>.jar`.
 
-```bash
-./gradlew check
-./gradlew :core-cli:run --args="lookup CCO"
-./gradlew :core-cli:run --args="balance 'CCO + O=O -> O=C=O + O'"
-./gradlew :core-cli:run --args="react C=CC chemmod:alkene_hydrogenation 350 '[H][H]' --catalyst chemmod:palladium"
-```
+---
 
-После Gradle-сборки `smoke-test.sh` проверяет XML-отчёты JUnit через
-`scripts/junit_summary.py`: сборка падает, если тесты `core` не выполнялись или
-есть проваленные тесты. Порядок проверок описан в
-`docs/testing/ci-test-verification.md`.
+## Links & Community
 
-`smoke-test.sh` запускает dedicated server дважды: сначала **без** Create, затем с
-Create 6.0.10 на runtime classpath. Это одновременно проверяет, что адаптер
-действительно включается с Create и что обычный ChemMod не получает обязательной
-зависимости. Для локального dev-запуска без Create можно передать
-`-Pchemmod.createRuntime=false`.
-
-Балансировщик использует точную рациональную линейную алгебру, приводит ответ к
-минимальным положительным целым коэффициентам и сохраняет атомы и формальный
-заряд. Для примера выше результат — `C2H6O + 3 O2 -> 2 CO2 + 3 H2O`.
-
-Ожидаемый результат для этанола (`CCO`):
-
-- формула `C2H6O`;
-- молярная масса около `46.069 g/mol`;
-- предсказанная M0-моделью температура кипения около `64 °C`;
-- тот же canonical ID для эквивалентной записи `OCC`;
-- другой canonical ID и температура для изомера `COC`.
-
-Значение 64 °C является зафиксированным результатом приближённой игровой модели,
-а не справочной экспериментальной температурой этанола.
-
-## Поддерживаемый синтаксис M0
-
-Парсер намеренно не пытается реализовать весь стандарт SMILES. Сейчас доступны:
-
-- элементы `B C N O F P S Cl Br I`;
-- связи `-`, `=`, `#`;
-- ветви в круглых скобках;
-- одноцифровые замыкания циклов;
-- простые bracket-атомы, например `[NH4+]` и `[O-]`.
-
-Ароматика, стереохимия, изотопы и координационная химия относятся к следующим
-этапам.
-
-## Тест в Minecraft
-
-Пользовательская проверка не должна подменять игровой путь командами. Полный
-пошаговый чек-лист M3 prerelease —
-[`docs/testing/v0.9.0-test.4.md`](docs/testing/v0.9.0-test.4.md): установка,
-контрольная сумма, физическая reactor-партия, атомарные отказы, persistence и
-multiplayer. Исторический M2 чек-лист для `test.3` остаётся в
-[`docs/testing/v0.9.0-test.3.md`](docs/testing/v0.9.0-test.3.md). Проверки
-молекулярного ядра, балансировки и compatibility выполняются в CI через
-внутренний `core-cli`, а не через команды в игровом JAR.
-
-### Первая игровая колба
-
-В творческом инвентаре появилась вкладка **ChemMod** с пустой колбой и чистыми
-(100%) эталонными колбами воды, кислорода, водорода, CO2, метана, метанола,
-этанола, диметилового эфира, пропана, уксусной кислоты и хлора. Это один
-универсальный предмет с
-версионируемым data component: полный canonical key молекулярного графа,
-проверяемое структурное свидетельство для его восстановления, количество в
-микромолях и чистота в ppm сохраняются прямо в ItemStack и синхронизируются
-сервером. Схема v4 проверяет, что key и граф действительно соответствуют друг
-другу; старые схемы автоматически получают key при чтении сохранения.
-
-Пустая колба создаётся бесформенным рецептом из стеклянной бутылочки и железного
-самородка. ПКМ пустой колбой по источнику воды берёт пробу `H2O` объёмом 1 моль;
-источник воды при этом не исчезает. Базовый состав задаётся биомом (океан,
-болото, река, снежная зона или обычная пресная вода), затем сервер исследует
-блоки в радиусе двух метров, высоту и погоду. Почва и осадок повышают долю
-взвесей, растительность — органики и газов, посевы — питательных веществ, руды и
-лава — минералов; подземная вода получает следы вымывания, дождь — поверхностного
-стока. Результат и причины сохраняются в колбе и не пересчитываются в тултипе.
-
-Тултип показывает доли солей/минералов, газов, органики, питательных веществ и
-взвесей, а также обнаруженные факторы окружения. Optional-адаптер TerraFirmaCraft
-распознаёт `tfc:salt_water`, `tfc:river_water`, `tfc:spring_water` и варианты
-fresh/finite/flowing без импорта классов TFC: солёная вода получает океанический
-профиль, речная — речной, родниковая — минеральный. Это честные укрупнённые
-игровые группы, а не выдуманный точный химический анализ конкретного блока.
-
-Для калибровочной проверки доступны creative-образцы. Они не регистрируют
-discovery и не заменяют игровой синтез. В подсказке отображаются название,
-формула, количество, чистота и молярная масса; при включённых расширенных
-подсказках (`F3+H`) также показываются structural witness и полный canonical key.
-
-### Первый химический реактор (M3, тестируется в v0.9.0-test.4)
-
-**Chemical Reactor** — это первый настоящий путь синтеза, а не команда или
-creative-shortcut. Его рецепт требует медные пластины, железо, котёл и доменную
-печь. ПКМ открывает отдельное локализованное серверное окно с шестью физическими
-слотами: цель, до двух co-reactant колб, пустые колбы продуктов и многоразовый
-катализатор. Окно показывает progress bar, синхронизированный с серверным
-Arrhenius-расчётом, текущий server-side status, выбранное data-rule и кнопку `?`
-с локализованным описанием этого правила из JSON. Каждая ячейка принимает только
-предмет своего назначения и ровно один предмет, поэтому data-components отдельной
-колбы никогда не применяются к стопке.
-
-Реактор работает раз в секунду и сам перебирает только data-defined правила,
-которые однозначно подходят **фактическим** чистым входным колбам. Открытый сосуд
-сейчас моделирует давление `101.325 kPa`; температуру берёт непосредственно от
-работающего источника под блоком: огня, горящего костра, горящей печи/коптильни/
-доменной печи или лавы. Катализатор читается обычным item-tag: для первой линии
-этанол + медный катализатор при нагреве запускает `alcohol_dehydrogenation` и
-создаёт две отдельные колбы — ацетальдегид и водород. Скорость берётся из
-Arrhenius-параметров JSON-правила, поэтому более горячий допустимый источник
-ускоряет процесс, а не только включает его.
-
-Перед выпуском продукта реактор заново строит план и передаёт реальные input/
-output stacks в `VialReactionTransaction`; stale source, неподходящая стопка,
-занятая выходная колба или изменение слотов отменяют партию до первой мутации.
-Медь-катализатор не расходуется. Лишь после успешного atomic commit обе молекулы
-фиксируются в `DiscoverySavedData` с именем игрока, который запустил текущую физическую операцию.
-Реактор не синтезирует из explicit mixture, не выбирает произвольное правило при
-нескольких совпадениях и не имеет обхода через `/chem`. Полная player-facing
-приёмка опубликованного M3 prerelease —
-[`docs/testing/v0.9.0-test.4.md`](docs/testing/v0.9.0-test.4.md); исходный
-acceptance reference находится в
-[`docs/testing/m3-reactor-source.md`](docs/testing/m3-reactor-source.md).
-
-### Первые канонические формы меди
-
-Каталог автоматически регистрирует десять обычных медных форм: кусок самородной
-руды, дроблёную и промытую дроблёную руду, пыль, слиток, самородок, пластину,
-стержень, проволоку и шестерню; отдельно доступен размещаемый складской блок меди.
-Эталонные экземпляры
-из creative создаются с чистотой **100 %**. Каждая форма хранит серверный data
-component `chemmod:material_batch` с ID материала, формой и точными массами
-первичного материала/известных примесей; чистота вычисляется для отображения.
-Предметы имеют собственные встроенные текстуры и входят
-в общие `c:`-теги (`ingots/copper`, `dusts/copper`, `plates/copper`,
-`gears/copper`, `storage_blocks/copper` и другие), но контент TFC пока не
-отключается.
-
-Руда самородной меди ChemMod генерируется data-driven жилами в новых чанках
-обычного мира между Y=-32 и Y=80. Для добычи требуется каменная кирка или лучше;
-блок руды выдаёт канонический кусок руды с `material_batch`. Существующие чанки не
-перегенерируются, а генерация и руды TFC остаются нетронутыми.
-
-Каменная ступка создаётся из пяти блоков, входящих в
-`#minecraft:stone_crafting_materials`. Установите её и щёлкните по ней правой
-кнопкой с куском руды: первый проход даёт дроблёную руду, второй — медную пыль.
-Это быстрый ранний маршрут; он переносит массу, чистоту и известные примеси без
-обнуления.
-
-### Физическое обогащение руды: вода, хвосты и разделение
-
-ChemMod использует полезный игровой принцип многоступенчатой переработки, но **не
-копирует** код, рецепты, текстуры, названия или баланс GregTech. У добытой в мире
-самородной меди есть точный физический состав: в стандартной партии 1 кг находятся
-850 г меди и 150 г силикатной пустой породы. Эталонные creative/admin-предметы
-по-прежнему содержат ровно 1 кг чистой меди.
-
-`material_batch` v2 хранит не только отображаемый процент чистоты, а массу
-первичного материала и каждого известного компонента в микрограммах. Проценты в
-tooltip вычисляются из этой массы; ни один микрограмм не может исчезнуть или
-появиться при обработке. Предметы из прежней ppm-схемы v1 автоматически
-конвертируются при чтении мира.
-
-Соберите промывочную установку из двух медных пластин, четырёх кирпичей и котла.
-Держите дроблёную руду в одной руке, а **проанализированную** колбу воды — в
-другой, затем примените руду к установке. Колба расходуется и возвращается пустой.
-Мод использует не биом в момент обработки, а фактический анализ, уже сохранённый в
-колбе: чистая вода оставляет меньше пустой породы в концентрате, солёная, болотная
-или загрязнённая — больше. Вся удалённая порода выдаётся отдельными физическими
-**хвостами**; вода не создаёт дополнительную медь.
-
-Для чистой пробы природная партия 850 г Cu + 150 г SiO₂ превращается примерно в
-861,632 г промытого концентрата (850 г Cu + 11,632 г SiO₂) и 138,368 г хвостов.
-Для пробы с 35 000 ppm примесей концентрат тяжелее и грязнее: около 885,186 г,
-а хвостов получается около 114,814 г. Это один и тот же материальный баланс, а не
-случайный бонусный дроп.
-
-Затем поместите промытую дроблёную руду в **сепаратор руды**. Он выделяет чистую
-медную пыль и оставшуюся силикатную породу отдельными стопками. Сепаратор —
-малопроизводительный ранний ручной механизм и каноническая физическая операция;
-при установленном Create его теперь дополняет кинетический адаптер того же
-процесса, не меняющий состав и выходы.
-
-### M5: optional Create — кинетическое разделение без дублирования рецептов
-
-Адаптер рассчитан на **Create 6.0.10 для NeoForge 1.21.1** и включается только
-если этот мод реально установлен. Без Create ChemMod не регистрирует
-`kinetic_ore_separator`, его block entity или block item, а условный рецепт не
-загружается; сохранения обычного ChemMod остаются пригодны для запуска без Create.
-Create при этом не встраивается в JAR ChemMod.
-
-При наличии Create скрафтите **кинетический сепаратор руды** из ручного сепаратора,
-двух медных пластин, вала Create и андезитового корпуса. Подведите вал Create к
-верхней или нижней грани. Решётчатая передняя грань — вход, противоположная —
-выход. Минимальная скорость — средняя категория Create; машина потребляет 4 SU на
-RPM. Можно щёлкнуть промытой дроблёной рудой по блоку, чтобы положить одну партию,
-и пустой рукой, чтобы забрать ближайший готовый результат. Для автоматизации она
-предоставляет обычный NeoForge `ItemHandler`: воронки/Create могут подавать партии
-во вход и извлекать результаты с выхода.
-
-Это не статический Create-рецепт и не новый генератор случайных дропов. Перед
-началом цикла сервер читает сохранённый `material_batch` входного предмета,
-резервирует место для всех выходов, а по завершении извлекает ровно одну партию и
-выпускает её фактическую массу первичного материала и каждого именованного
-компонента. Внутренний буфер имеет 65 выходных слотов — один для первичного
-продукта и до 64 примесей, то есть полный допустимый состав schema-v2. Если места
-нет, вход не расходуется. Продолжительность берётся из того же канонического
-`chemmod:separating` процесса и масштабируется фактической скоростью вращения.
-Ни чистота воды TFC, ни материал, ни масса не переопределяются Create-слоем.
-
-Интеграция использует только публичный API Create для вала, kinetic network и
-stress impact. Код, ассеты, названия механизмов и таблицы рецептов Create не
-переносились; конкретный баланс сборки намеренно остаётся вне ChemMod.
-
-Текущий порядок маршрутов:
-
-```text
-быстрый:    руда → дроблёная руда → пыль с примесями → расплав → слиток с примесями
-полный:     руда → дроблёная руда → промывка + хвосты
-            → промытая дроблёная руда → сепаратор + остаточная порода
-            → чистая медная пыль → расплав → чистый слиток
-```
-
-После честного разделения одна природная партия содержит только 850 г меди, поэтому
-для стандартного килограммового слитка может понадобиться накопить несколько
-партий. Огнеупорная печь теперь объединяет совместимые расплавы в тигле до 9 кг, а
-изложница отливает ровно 1 кг и возвращает точный остаток расплава вместо потери
-или дублирования массы.
-
-Для завершения цепочки создайте керамический тигель, огнеупорную печь и изложницу.
-Держите медную пыль в одной руке, древесный уголь — в другой, а пустой тигель — в
-инвентаре, затем примените пыль к печи. Полученный тигель хранит жидкую форму,
-температуру, массу, чистоту и примеси. Применение расплава к изложнице возвращает
-пустой тигель и создаёт слиток. Оба перехода берутся из `chemmod:melting` и
-`chemmod:casting` канонического каталога. Тигель является переносимым накопителем
-партии, но сами блоки не имеют скрытого инвентаря или таймера обработки.
-
-Для холодной обработки используется верстак металлообработки. Слиток в основной
-руке и кузнечный молот в другой дают пластину. Волочильная доска превращает
-слиток в стержень, а стержень — в проволоку. Зубило делит слиток на восемь
-самородков по 125 г, а восемь самородков молотом снова собираются в слиток.
-Из пластины зубилом вырезается шестерня. Все готовые медные формы — слиток,
-самородки, пластина, стержень, проволока и шестерня — можно повторно расплавить
-в тигель без потери массы, чистоты или примесей.
-
-Цепочка меди теперь замкнута и для складской формы: удерживайте в одной стопке
-**9** одинаковых медных слитков и кузнечный молот во второй руке, затем примените
-стопку к верстаку — получится складской блок массой 9 кг. Он является настоящим
-размещаемым блоком: его block entity сохраняет массу, чистоту и известные примеси
-при установке, сохранении мира, добыче и подборе. Чтобы снова получить металл,
-используйте этот блок-предмет с зубилом на верстаке: получится 9 слитков той же
-партии. Переходы `forming_hammer`, `drawing` и `cutting` загружаются из каталога,
-а runtime проверяет требуемое число входных предметов в удерживаемой стопке и
-выводит понятное сообщение, если их недостаточно. Количество — часть
-канонического процесса, поэтому общая масса сохраняется строго: 1 кг на всех
-однокилограммовых маршрутах и 9 кг в маршруте складского блока.
-
-## Архитектурные границы
-
-**Молекула первична.** Валидный атомный граф задаёт molecular identity; из него
-выводятся canonical key, формула, масса, доступные свойства и применимость
-реакций. Название, формула, `SpeciesId` и Item ID не могут заменить граф. Поэтому
-неизвестная, но валидная структура существует без записи в name directory или
-material catalog.
-
-**Физическое содержимое вторично.** `MolecularPortion` добавляет только точное
-количество, `MolecularMixture` — явную композицию порций. `SubstanceContents` v4
-хранит одну порцию в колбе, а `MixtureContents` v1 — явный многокомпонентный
-состав; оба проверяют canonical key по structural witness и взаимоисключаются.
-Крадучись использовать заполненную колбу при другой заполненной колбе в
-противоположной руке можно для точного смешивания: сначала рассчитывается весь
-результат, после чего первая колба заменяется им, а вторая становится пустой.
-Разделения, фаз и равновесий ещё нет; загрязнённый вход не превращается молча в
-чистый.
-
-**Discovery не является каталогом.** `DiscoveryRegistry` хранит лишь факт первого
-синтеза по canonical key. `DiscoverySavedData` сохраняет его на мир, но до
-появления настоящей транзакционной машины запись не вызывается командами или
-creative-предметами.
-
-**Материальная ветка независима.** `MaterialCatalog` описывает только
-макроскопические материалы, партии, минералы и процессы, которыми владеет
-ChemMod. Он не назначает molecular identity и не даёт модификации полномочий
-унифицировать содержимое всей сборки. Optional-интеграции односторонние; `core`
-не импортирует Minecraft, NeoForge или сторонние API.
-
-`PureSubstanceReactionPlanner` уже создаёт проверяемый план замены чистых vial
-components с точными остатками, а `MixtureReactionPlanner` — точный план над
-явной смесью. `VialReactionTransaction` теперь используется первым блоком **Chemical Reactor**.
-Он планирует только по фактическим чистым vial slots, проверяет реальные heat/
-pressure/catalyst conditions data-rule, резервирует ровно нужное число пустых
-выходных колб и повторно проверяет их непосредственно перед commit. Только после
-успешного commit блок записывает discovery продуктов за последним игроком,
-открывавшим/установившим реактор. Смесь, занятый выход, изменившийся вход или
-неоднозначный structural match не заменяются «рецептом по умолчанию» и не пишут
-никаких открытий. Полная модель и перечень незавершённых слоёв находятся в
-[`docs/architecture.md`](docs/architecture.md).
-
-## Лицензия
-
-ChemMod распространяется на условиях **Apache License, Version 2.0**. Оригинальный код,
-документацию и ассеты можно использовать в соответствии с условиями лицензии.
-Полные условия приведены в [`LICENSE`](LICENSE); краткое уведомление — в [`NOTICE`](NOTICE).
-
-Сторонние компоненты не перелицензируются ChemMod и остаются под собственными
-лицензиями; перечень приведён в
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
-
-## prerelease v1.0.2-test.4
-
-Центральный модуль CM-1: полный физико-химический ядер для ионного обмена (метатезис)
-и таблица растворимости.
-
-**Изменения:**
-- Добавлен enum [Phase] (SOLID, LIQUID, AQUEOUS, MOLTEN, GAS) с `hasFreeMobileIons`
-- [MetathesisDrivingForce] поддержка [Solubility.Cation], NH4⁺, три типа двигающих сил:
-  осадок, газ, слабый электролит
-- [MetathesisDrivingForce] проверка фазы: только AQUEOUS/MOLTEN могут обменивать ионы;
-  SOLID → NO_FREE_IONS, GAS → NO_FREE_IONS
-- [Solubility] добавлены `formsGas()` и `formsWeakElectrolyte()` для детектирования
-  газообразующих и нейтрализаций реакций
-- [MixtureReactionPlanner] исправлен итератор пар: теперь пробует всех кандидатов,
-  а не только первый
-- Таблица растворимости расширена: типичные осадки (AgCl, BaSO₄), газовые реакции
-  (H⁺ + CO₃²⁻ → CO₂ + H₂O), нейтрализация (H⁺ + OH⁻ → H₂O)
-
-**Зависимости:** `Element` должен иметь `commonIonCharges` с валидными зарядами
-(например, H⁺ через `Cation.Elemental`).
-
-Обновление до `v1.0.2-test.4` (пре-release) с привязкой к `.jar`.
+- **CurseForge:** https://www.curseforge.com/minecraft/mc-mods/fundamental-science
+- **Discord:** https://discord.gg/8aaGuc8gt8
+- **X (Twitter):** https://x.com/leonid_vol32981
+- **YouTube:** https://www.youtube.com/@chemistrycat08414

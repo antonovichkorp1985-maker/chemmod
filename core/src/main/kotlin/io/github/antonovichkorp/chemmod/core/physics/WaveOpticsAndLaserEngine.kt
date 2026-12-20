@@ -1,0 +1,221 @@
+package io.github.antonovichkorp.chemmod.core.physics
+
+import kotlin.math.PI
+import kotlin.math.asin
+import kotlin.math.atan
+import kotlin.math.ln
+import kotlin.math.sin
+
+data class RefractionResult(
+    val refractedAngleRad: Double?,
+    val totalInternalReflection: Boolean,
+    val criticalAngleRad: Double?,
+    val brewsterAngleRad: Double,
+)
+
+data class LaserCavityResult(
+    val wavelengthNm: Double,
+    val thresholdGainPerMeter: Double,
+    val achievesLasing: Boolean,
+    val outputPowerWatts: Double,
+    val beamDivergenceMrad: Double,
+)
+
+data class LaserInversionAndGainResult(
+    val populationInversionDensityPerM3: Double,
+    val inversionAchieved: Boolean,
+    val smallSignalGainPerMeter: Double,
+    val saturatedGainPerMeter: Double,
+    val freeSpectralRangeHz: Double,
+    val stimulatedEmissionDominatesSpontaneous: Boolean,
+)
+
+data class GaussianBeamPropagationResult(
+    val rayleighRangeMeters: Double,
+    val beamRadiusAtDistanceMeters: Double,
+    val spotAreaM2: Double,
+    val peakIntensityWPerM2: Double,
+)
+
+/**
+ * First-principles Wave Optics & Laser Physics engine (ZERO substance tables).
+ *
+ * Implements Snell's law, total internal reflection (fiber optics), Brewster's polarization angle,
+ * diffraction grating equation d*sin(theta) = m*lambda, and Fabry-Pérot laser oscillation threshold
+ * (population inversion gain > mirror + cavity losses) — feeding directly into [PhotolithographyEngine].
+ */
+object WaveOpticsAndLaserEngine {
+
+    /** Snell's law n1 * sin(theta1) = n2 * sin(theta2), critical angle, and Brewster angle. */
+    @JvmStatic
+    fun evaluateRefraction(n1: Double, n2: Double, incidentAngleRad: Double): RefractionResult {
+        val sinTheta2 = (n1 / n2.coerceAtLeast(1.0e-6)) * sin(incidentAngleRad)
+        val crit = if (n1 > n2) asin((n2 / n1).coerceIn(-1.0, 1.0)) else null
+        val brewster = atan(n2 / n1.coerceAtLeast(1.0e-6))
+        return if (kotlin.math.abs(sinTheta2) > 1.0) {
+            RefractionResult(null, true, crit, brewster)
+        } else {
+            RefractionResult(asin(sinTheta2), false, crit, brewster)
+        }
+    }
+
+    /** Diffraction grating angle theta (rad) for order m: d * sin(theta) = m * lambda. Null if order impossible. */
+    @JvmStatic
+    fun diffractionGratingAngleRad(gratingSpacingNm: Double, wavelengthNm: Double, orderM: Int): Double? {
+        val sinTheta = (orderM * wavelengthNm) / gratingSpacingNm.coerceAtLeast(1.0)
+        return if (kotlin.math.abs(sinTheta) > 1.0) null else asin(sinTheta)
+    }
+
+    /**
+     * Evaluates Fabry-Pérot laser cavity threshold:
+     * g_th = alpha_int + (1 / (2 L)) * ln(1 / (R1 * R2)).
+     * Lasing starts when small-signal population-inversion gain g_0 > g_th.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateLaserCavity(
+        wavelengthNm: Double,
+        cavityLengthMeters: Double,
+        smallSignalGainPerMeter: Double,
+        mirrorReflectivity1: Double = 0.995,
+        mirrorReflectivity2: Double = 0.92,
+        internalLossPerMeter: Double = 0.05,
+        pumpPowerWatts: Double = 100.0,
+        beamWaistMm: Double = 1.0,
+    ): LaserCavityResult {
+        val l = cavityLengthMeters.coerceAtLeast(0.001)
+        val rProd = (mirrorReflectivity1 * mirrorReflectivity2).coerceIn(0.01, 0.9999)
+        val gTh = internalLossPerMeter + (1.0 / (2.0 * l)) * ln(1.0 / rProd)
+        val lasing = smallSignalGainPerMeter > gTh
+        val slopeEff = ((1.0 - mirrorReflectivity2) / (1.0 - rProd + 2.0 * internalLossPerMeter * l)).coerceIn(0.05, 0.75)
+        val pOut = if (lasing) pumpPowerWatts * slopeEff * (1.0 - gTh / smallSignalGainPerMeter) else 0.0
+        // Gaussian diffraction-limited divergence theta = lambda / (pi * w0)
+        val divMrad = ((wavelengthNm * 1.0e-9) / (PI * (beamWaistMm * 1.0e-3).coerceAtLeast(1.0e-6))) * 1000.0
+        return LaserCavityResult(wavelengthNm, gTh, lasing, pOut, divMrad)
+    }
+
+    data class SpecularReflectionResult(
+        val reflectedX: Double,
+        val reflectedY: Double,
+        val reflectedZ: Double,
+        val incidenceAngleDeg: Double,
+        val fresnelReflectance: Double,
+        val reflectedIntensity: Double,
+        val absorbedIntensity: Double,
+    )
+
+    /**
+     * Exact 3D Law of Reflection (r = d - 2(d·n)n) with Schlick-Fresnel angular reflectance
+     * R(θ) = R0 + (1 - R0)(1 - cos θ)^5 for any reflective surface (polished metal, glass, water).
+     */
+    @JvmStatic
+    fun evaluateSpecularReflection(
+        dx: Double,
+        dy: Double,
+        dz: Double,
+        nx: Double,
+        ny: Double,
+        nz: Double,
+        baseReflectanceR0: Double,
+        incomingIntensity: Double = 1.0,
+    ): SpecularReflectionResult {
+        val dLen = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(1.0e-9)
+        val nLen = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1.0e-9)
+        val ux = dx / dLen; val uy = dy / dLen; val uz = dz / dLen
+        val unx = nx / nLen; val uny = ny / nLen; val unz = nz / nLen
+
+        val dot = ux * unx + uy * uny + uz * unz
+        val rx = ux - 2.0 * dot * unx
+        val ry = uy - 2.0 * dot * uny
+        val rz = uz - 2.0 * dot * unz
+
+        val cosTheta = kotlin.math.abs(dot).coerceIn(0.0, 1.0)
+        val angleDeg = kotlin.math.acos(cosTheta) * (180.0 / PI)
+        val r0 = baseReflectanceR0.coerceIn(0.0, 0.999)
+        val oneMinusCos = 1.0 - cosTheta
+        val fresnelR = (r0 + (1.0 - r0) * oneMinusCos * oneMinusCos * oneMinusCos * oneMinusCos * oneMinusCos).coerceIn(0.0, 0.999)
+
+        val reflI = incomingIntensity.coerceAtLeast(0.0) * fresnelR
+        val absI = incomingIntensity.coerceAtLeast(0.0) - reflI
+        return SpecularReflectionResult(rx, ry, rz, angleDeg, fresnelR, reflI, absI)
+    }
+
+    /**
+     * Quantum rate-equation model for 2-level, 3-level (e.g. Ruby Cr3+:Al2O3), and 4-level lasers:
+     * - 2-level: stimulated emission B21 balances absorption B12 -> inversion (N2 - N1 > 0) is IMPOSSIBLE.
+     * - 3-level: requires pumping > 50% of active ions into the metastable state (W_p * tau > 1).
+     * - 4-level: lower laser level empties rapidly -> inversion occurs at arbitrarily small pump rate.
+     * Also computes gain saturation g(I) = g0 / (1 + I / I_sat) and Fabry-Pérot FSR = c / (2 * n * L).
+     */
+    @JvmStatic
+    fun evaluateLaserGainAndInversion(
+        levelScheme: Int,
+        activeIonDensityPerM3: Double,
+        pumpRatePerSec: Double,
+        metastableLifetimeSeconds: Double,
+        stimulatedCrossSectionM2: Double,
+        intracavityIntensityWPerM2: Double,
+        wavelengthNm: Double,
+        cavityLengthMeters: Double,
+        refractiveIndex: Double = 1.76,
+    ): LaserInversionAndGainResult {
+        val nTot = activeIonDensityPerM3.coerceAtLeast(0.0)
+        val wp = pumpRatePerSec.coerceAtLeast(0.0)
+        val tau = metastableLifetimeSeconds.coerceAtLeast(1.0e-12)
+        val wpTau = wp * tau
+
+        val deltaN = when (levelScheme) {
+            2 -> -nTot / (1.0 + 2.0 * wpTau) // always <= 0: optical pumping alone cannot invert a 2-level system
+            3 -> nTot * ((wpTau - 1.0) / (wpTau + 1.0)) // positive only when W_p * tau > 1 (>50% pumped!)
+            else -> nTot * (wpTau / (1.0 + wpTau)) // 4-level: lower laser level empty -> always >= 0
+        }
+
+        val sigma = stimulatedCrossSectionM2.coerceAtLeast(0.0)
+        val g0 = sigma * deltaN
+
+        // Saturation intensity I_sat = h * nu / (sigma * tau)
+        val hPlanck = 6.62607015e-34
+        val cLight = 299_792_458.0
+        val photonEnergyJ = (hPlanck * cLight) / (wavelengthNm.coerceAtLeast(1.0) * 1.0e-9)
+        val iSat = photonEnergyJ / (sigma.coerceAtLeast(1.0e-30) * tau)
+        val gSat = g0 / (1.0 + intracavityIntensityWPerM2.coerceAtLeast(0.0) / iSat.coerceAtLeast(1.0e-9))
+
+        val fsrHz = cLight / (2.0 * refractiveIndex.coerceAtLeast(1.0) * cavityLengthMeters.coerceAtLeast(1.0e-4))
+        val stimulatedDominates = intracavityIntensityWPerM2 >= iSat * 0.1 && deltaN > 0.0
+
+        return LaserInversionAndGainResult(
+            populationInversionDensityPerM3 = deltaN,
+            inversionAchieved = deltaN > 0.0,
+            smallSignalGainPerMeter = g0,
+            saturatedGainPerMeter = gSat,
+            freeSpectralRangeHz = fsrHz,
+            stimulatedEmissionDominatesSpontaneous = stimulatedDominates,
+        )
+    }
+
+    /**
+     * Gaussian laser beam propagation over long distances (e.g. Earth-to-Moon lunar laser ranging):
+     * Rayleigh range z_R = pi * w0^2 / lambda, beam radius w(z) = w0 * sqrt(1 + (z / z_R)^2).
+     */
+    @JvmStatic
+    fun evaluateGaussianBeamPropagation(
+        wavelengthNm: Double,
+        initialBeamWaistMeters: Double,
+        distanceMeters: Double,
+        beamPowerWatts: Double,
+    ): GaussianBeamPropagationResult {
+        val lam = wavelengthNm.coerceAtLeast(1.0) * 1.0e-9
+        val w0 = initialBeamWaistMeters.coerceAtLeast(1.0e-6)
+        val zR = (PI * w0 * w0) / lam
+        val z = distanceMeters.coerceAtLeast(0.0)
+        val wz = w0 * kotlin.math.sqrt(1.0 + (z / zR) * (z / zR))
+        val area = PI * wz * wz
+        val peakI = (2.0 * beamPowerWatts.coerceAtLeast(0.0)) / area.coerceAtLeast(1.0e-18)
+        return GaussianBeamPropagationResult(
+            rayleighRangeMeters = zR,
+            beamRadiusAtDistanceMeters = wz,
+            spotAreaM2 = area,
+            peakIntensityWPerM2 = peakI,
+        )
+    }
+}

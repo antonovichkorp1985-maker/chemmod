@@ -21,15 +21,6 @@ public final class ChemBlockEntities {
             ).build(null)
         );
 
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ChemicalReactorBlockEntity>> CHEMICAL_REACTOR =
-        BLOCK_ENTITY_TYPES.register(
-            "chemical_reactor",
-            () -> BlockEntityType.Builder.of(
-                ChemicalReactorBlockEntity::new,
-                ChemBlocks.CHEMICAL_REACTOR.get()
-            ).build(null)
-        );
-
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<LaboratoryHolderBlockEntity>> LABORATORY_HOLDER =
         BLOCK_ENTITY_TYPES.register("laboratory_holder", () -> BlockEntityType.Builder.of(
             LaboratoryHolderBlockEntity::new, ChemBlocks.LABORATORY_HOLDER.get()).build(null));
@@ -96,6 +87,10 @@ public final class ChemBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<io.github.antonovichkorp.chemmod.integration.create.ScrubberBlockEntity>> SCRUBBER =
         BLOCK_ENTITY_TYPES.register("scrubber", () -> BlockEntityType.Builder.of(
             io.github.antonovichkorp.chemmod.integration.create.ScrubberBlockEntity::new, ChemBlocks.SCRUBBER.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<WireTraceBlockEntity>> WIRE_TRACE =
+        BLOCK_ENTITY_TYPES.register("wire_trace", () -> BlockEntityType.Builder.of(
+            WireTraceBlockEntity::new, ChemBlocks.WIRE_TRACE.get()).build(null));
 
     private ChemBlockEntities() {}
 

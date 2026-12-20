@@ -125,23 +125,68 @@ enum class ContainerMaterial {
     STEEL,
     CERAMIC,
     PLASTIC,
+    POLYETHYLENE,
+    PTFE,
+}
+
+/**
+ * Structural chemical hazard classes derived procedurally from [io.github.antonovichkorp.chemmod.core.Molecule]
+ * graph motifs — never from a per-substance ID lookup table (plan 6.6).
+ */
+enum class SubstanceHazardClass {
+    FLUORINATED_ACID,
+    STRONG_MINERAL_ACID,
+    STRONG_ALKALI,
+    ORGANIC_SOLVENT,
+    NEUTRAL_AQUEOUS,
 }
 
 enum class ContainerCompatibilityEffect {
-    DESTROY,
+    COMPATIBLE,
     CORRODE,
+    DESTROY,
+}
+
+data class ContainerThermalLimit(
+    val containerMaterial: ContainerMaterial,
+    val maxSafeTemperatureKelvin: Double,
+    val effect: ContainerCompatibilityEffect,
+    val failureTimeSeconds: Int,
+) {
+    init {
+        require(maxSafeTemperatureKelvin.isFinite() && maxSafeTemperatureKelvin > 0.0) {
+            "maxSafeTemperatureKelvin must be finite and positive"
+        }
+        require(failureTimeSeconds > 0) { "failureTimeSeconds must be positive" }
+    }
 }
 
 data class ContainerCompatibilityRule(
     val id: String,
     val containerMaterial: ContainerMaterial,
-    val substanceCanonicalKey: String,
+    val hazardClass: SubstanceHazardClass,
+    val minTemperatureKelvin: Double = 0.0,
+    val maxTemperatureKelvin: Double = Double.POSITIVE_INFINITY,
     val effect: ContainerCompatibilityEffect,
     val timeSeconds: Int,
 ) {
     init {
         require(timeSeconds > 0) { "timeSeconds must be positive" }
+        require(minTemperatureKelvin >= 0.0 && minTemperatureKelvin <= maxTemperatureKelvin) {
+            "Invalid temperature window [$minTemperatureKelvin, $maxTemperatureKelvin]"
+        }
     }
+}
+
+data class ContainerCompatibilityEvaluation(
+    val containerMaterial: ContainerMaterial,
+    val effect: ContainerCompatibilityEffect,
+    val timeSeconds: Int?,
+    val matchedRuleId: String?,
+    val matchedHazardClass: SubstanceHazardClass?,
+    val thermalFailure: Boolean,
+) {
+    val isCompatible: Boolean get() = effect == ContainerCompatibilityEffect.COMPATIBLE
 }
 
 /** A processable bulk material and the physical forms ChemMod owns for it. */

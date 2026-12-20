@@ -1,5 +1,9 @@
 package io.github.antonovichkorp.chemmod.content;
 
+import io.github.antonovichkorp.chemmod.core.radiation.RadiationSicknessStage;
+import io.github.antonovichkorp.chemmod.gas.ChemAttachments;
+import io.github.antonovichkorp.chemmod.radiation.EntityRadiationDose;
+import io.github.antonovichkorp.chemmod.radiation.WorldRadiationField;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -14,9 +18,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Handheld instrument. Its first calibration mode measures an isotope sample
- * in the opposite hand; field scanning is added only once world sources and
- * their shielding traversal are persisted server-side.
+ * Handheld dosimeter (plan 6.3).
+ * Measures both an isotope sample in the off-hand (Bq) and the live shielded ambient radiation
+ * field (µSv/h) plus the player's accumulated dose (mSv) and radiation sickness stage.
  */
 public final class DosimeterItem extends Item {
     public DosimeterItem(Properties properties) {
@@ -32,12 +36,7 @@ public final class DosimeterItem extends Item {
         RadioactiveContents contents = sample.get(ChemComponents.RADIOACTIVE_CONTENTS.get());
 
         if (!level.isClientSide) {
-            if (contents == null) {
-                player.displayClientMessage(
-                    Component.translatable("message.chemmod.dosimeter.no_sample").withStyle(ChatFormatting.YELLOW),
-                    true
-                );
-            } else {
+            if (contents != null) {
                 try {
                     double activity = RadiationNuclides.activityBecquerel(contents);
                     player.displayClientMessage(
@@ -55,6 +54,25 @@ public final class DosimeterItem extends Item {
                         true
                     );
                 }
+            } else {
+                WorldRadiationField radField = level.getData(ChemAttachments.RADIATION_FIELD.get());
+                EntityRadiationDose dose = player.getData(ChemAttachments.RADIATION_DOSE.get());
+                double rateUsvH = radField.doseRateMicrosievertPerHourAt(level, player.position())
+                    + EntityRadiationDose.carriedContaminationDoseRate(player);
+                double totalMsv = dose.accumulatedMicrosievert() / 1_000.0;
+                RadiationSicknessStage stage = dose.stage();
+                ChatFormatting color = stage == RadiationSicknessStage.NONE
+                    ? (rateUsvH > 10.0 ? ChatFormatting.YELLOW : ChatFormatting.GREEN)
+                    : ChatFormatting.RED;
+                player.displayClientMessage(
+                    Component.translatable(
+                        "message.chemmod.dosimeter.field_reading",
+                        String.format(Locale.ROOT, "%.2f", rateUsvH),
+                        String.format(Locale.ROOT, "%.3f", totalMsv),
+                        Component.translatable("radiation.chemmod.stage." + stage.name().toLowerCase(Locale.ROOT))
+                    ).withStyle(color),
+                    true
+                );
             }
         }
         return InteractionResultHolder.sidedSuccess(dosimeter, level.isClientSide);
@@ -69,7 +87,7 @@ public final class DosimeterItem extends Item {
     ) {
         tooltip.add(Component.translatable("tooltip.chemmod.dosimeter.usage")
             .withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.translatable("tooltip.chemmod.dosimeter.field_pending")
-            .withStyle(ChatFormatting.DARK_GRAY));
+        tooltip.add(Component.translatable("tooltip.chemmod.dosimeter.field_active")
+            .withStyle(ChatFormatting.AQUA));
     }
 }

@@ -1,18 +1,8 @@
 {
-  "render_type": "minecraft:translucent",
+  "parent": "minecraft:item/generated",
   "textures": {
-    "glass": "chemmod:block/lab/glass",
-    "cap": "chemmod:block/lab/dark",
-    "label": "chemmod:block/lab/empty_label",
-    "particle": "chemmod:block/lab/glass"
+    "layer0": "chemmod:item/substance_vial"
   },
-  "elements": [
-    { "from": [6, 1, 6], "to": [10, 11, 10], "faces": { "north": { "texture": "#glass", "uv": [0, 0, 4, 10] }, "south": { "texture": "#glass", "uv": [0, 0, 4, 10] }, "east": { "texture": "#glass", "uv": [0, 0, 4, 10] }, "west": { "texture": "#glass", "uv": [0, 0, 4, 10] }, "up": { "texture": "#glass", "uv": [0, 0, 4, 4] }, "down": { "texture": "#glass", "uv": [0, 0, 4, 4] } } },
-    { "from": [6.5, 11, 6.5], "to": [9.5, 12, 9.5], "faces": { "north": { "texture": "#glass", "uv": [0, 0, 3, 1] }, "south": { "texture": "#glass", "uv": [0, 0, 3, 1] }, "east": { "texture": "#glass", "uv": [0, 0, 3, 1] }, "west": { "texture": "#glass", "uv": [0, 0, 3, 1] }, "up": { "texture": "#glass", "uv": [0, 0, 3, 3] }, "down": { "texture": "#glass", "uv": [0, 0, 3, 3] } } },
-    { "from": [6, 12, 6], "to": [10, 13, 10], "faces": { "north": { "texture": "#cap", "uv": [0, 0, 4, 1] }, "south": { "texture": "#cap", "uv": [0, 0, 4, 1] }, "east": { "texture": "#cap", "uv": [0, 0, 4, 1] }, "west": { "texture": "#cap", "uv": [0, 0, 4, 1] }, "up": { "texture": "#cap", "uv": [0, 0, 4, 4] }, "down": { "texture": "#cap", "uv": [0, 0, 4, 4] } } },
-    { "from": [5.95, 3, 5.95], "to": [10.05, 7, 10.05], "faces": { "north": { "texture": "#label", "uv": [0, 0, 4.1, 4] }, "south": { "texture": "#label", "uv": [0, 0, 4.1, 4] }, "east": { "texture": "#label", "uv": [0, 0, 4.1, 4] }, "west": { "texture": "#label", "uv": [0, 0, 4.1, 4] }, "up": { "texture": "#label", "uv": [0, 0, 4.1, 4.1] }, "down": { "texture": "#label", "uv": [0, 0, 4.1, 4.1] } } }
-  ],
-  "display": { "gui": { "rotation": [0, 0, 0], "translation": [0, 1, 0], "scale": [1.1, 1.1, 1.1] } },
   "overrides": [
     { "predicate": { "chemmod:contents": 1 }, "model": "chemmod:item/substance_vial_pure" },
     { "predicate": { "chemmod:contents": 2 }, "model": "chemmod:item/substance_vial_mixture" }

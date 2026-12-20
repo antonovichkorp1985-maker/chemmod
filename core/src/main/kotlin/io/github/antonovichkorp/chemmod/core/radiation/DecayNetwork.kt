@@ -82,6 +82,83 @@ class DecayNetwork private constructor(
             .mapValues { (_, fraction) -> rootActivityBecquerel * fraction }
     }
 
+    /**
+     * Exact analytical Bateman solution for the activity (in Bq) of [root] and every radioactive
+     * descendant after [elapsedSeconds], starting from [initialRootNuclei] atoms of [root] and
+     * zero initial daughters. Works for arbitrary acyclic branching chains with zero step-by-step
+     * simulation.
+     */
+    fun chainActivitiesAt(
+        root: Nuclide,
+        initialRootNuclei: Double,
+        elapsedSeconds: Double,
+    ): Map<Nuclide, Double> {
+        require(initialRootNuclei >= 0.0 && initialRootNuclei.isFinite()) {
+            "Initial nuclei must be finite and non-negative"
+        }
+        require(elapsedSeconds >= 0.0 && elapsedSeconds.isFinite()) {
+            "Elapsed time must be finite and non-negative"
+        }
+        scheme(root)
+        if (isStable(root)) return emptyMap()
+
+        val totals = linkedMapOf<Nuclide, Double>()
+        val pathNuclides = mutableListOf(root)
+        val pathLambdas = mutableListOf(decayConstantPerSecond(root))
+
+        fun visit(branchProduct: Double) {
+            val current = pathNuclides.last()
+            val contribution = batemanPathActivity(initialRootNuclei, branchProduct, pathLambdas, elapsedSeconds)
+            totals[current] = (totals[current] ?: 0.0) + contribution
+
+            for (branch in scheme(current).branches) {
+                val daughter = branch.daughter
+                if (isStable(daughter)) continue
+                pathNuclides.add(daughter)
+                pathLambdas.add(decayConstantPerSecond(daughter))
+                visit(branchProduct * branch.branchingFraction)
+                pathNuclides.removeAt(pathNuclides.lastIndex)
+                pathLambdas.removeAt(pathLambdas.lastIndex)
+            }
+        }
+
+        visit(1.0)
+        return totals.mapValues { (_, value) -> if (value < 0.0) 0.0 else value }
+    }
+
+    /** Number of radioactive decay rules reachable from [root] (e.g. 11 for Th-232). */
+    fun radioactiveRuleCountFrom(root: Nuclide): Int =
+        branchFractionsFrom(root).keys.count { !isStable(it) }
+
+    private fun batemanPathActivity(
+        initialRootNuclei: Double,
+        branchProduct: Double,
+        lambdas: List<Double>,
+        elapsedSeconds: Double,
+    ): Double {
+        if (initialRootNuclei == 0.0) return 0.0
+        val n = lambdas.size
+        if (n == 1) {
+            val l0 = lambdas[0]
+            return initialRootNuclei * l0 * exp(-l0 * elapsedSeconds)
+        }
+        var sum = 0.0
+        for (i in 0 until n) {
+            val li = lambdas[i]
+            val exponent = -li * elapsedSeconds
+            if (exponent < -745.0) continue // exp(-745) underflows to 0.0 in IEEE-754
+            var prod = 1.0
+            for (j in 0 until n) {
+                if (i == j) continue
+                val lj = lambdas[j]
+                val denom = if (lj == li) li * 1e-12 else lj - li
+                prod *= lj / denom
+            }
+            sum += li * exp(exponent) * prod
+        }
+        return initialRootNuclei * branchProduct * sum
+    }
+
     companion object {
         const val AVOGADRO: Double = 6.022_140_76e23
         private const val LN_2: Double = 0.693_147_180_559_945_3

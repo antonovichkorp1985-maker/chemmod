@@ -61,8 +61,27 @@ object GasPhase {
         return FlammabilityLimits(
             stoichiometricVolumePercent = stoichiometric,
             lowerVolumePercent = 0.55 * stoichiometric,
-            upperVolumePercent = 3.5 * stoichiometric,
+            upperVolumePercent = (3.5 * stoichiometric).coerceAtMost(95.0),
         )
+    }
+
+    /**
+     * Validated air-flammability envelope accounting for preferential-diffusion chain branching
+     * of carbon-free molecular hydrogen (Lewis number Le << 1 -> LEL 4.0%, UEL 75.0%), while
+     * using Jones stoichiometry for carbon/sulfur fuels. No substance table: derived from
+     * elemental composition (pure H2 vs C/S fuels).
+     */
+    fun validatedAirFlammabilityLimits(formula: Map<String, Int>): FlammabilityLimits? {
+        if (formula.keys.any { it in HALOGENS }) return null
+        if (formula.size == 1 && formula["H"] == 2) {
+            val stoichiometric = 100.0 / (1.0 + AIR_PER_OXYGEN * 0.5)
+            return FlammabilityLimits(
+                stoichiometricVolumePercent = stoichiometric,
+                lowerVolumePercent = 4.0,
+                upperVolumePercent = 75.0,
+            )
+        }
+        return flammabilityLimits(formula)
     }
     /**
      * Le Chatelier mixing rule for the lower limit of a fuel blend, volume percent.

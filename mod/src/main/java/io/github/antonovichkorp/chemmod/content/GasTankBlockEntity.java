@@ -38,6 +38,46 @@ public class GasTankBlockEntity extends BlockEntity {
 
     private final ClosedVessel vessel = new ClosedVessel(VOLUME_CUBIC_METERS, WALL_STRENGTH_PASCALS);
     private double pressureReliefThresholdPascals = DEFAULT_RELIEF_THRESHOLD_PASCALS;
+    private double solidPolymerMassGrams = 0.0;
+    private String solidPolymerFormula = "";
+
+    public double solidPolymerMassGrams() {
+        return solidPolymerMassGrams;
+    }
+
+    public String solidPolymerFormula() {
+        return solidPolymerFormula;
+    }
+
+    /**
+     * Checks whether any pressurized alkene monomer inside this steel cylinder spontaneously
+     * polymerizes on the iron wall (the 1938 Roy Plunkett / PTFE effect: gas pressure vanishes
+     * while total cylinder mass is 100% conserved as solid polymer inside the tank!).
+     */
+    public boolean checkSpontaneousPolymerization() {
+        double p = vessel.pressurePascals();
+        if (p < 150_000.0) return false;
+        boolean any = false;
+        for (Molecule mol : new java.util.ArrayList<>(vessel.molecularContents())) {
+            double moles = vessel.molesOf(mol);
+            if (moles <= 0.0) continue;
+            var res = io.github.antonovichkorp.chemmod.core.chemistry.PolymerScienceEngine
+                .evaluateSpontaneousVesselPolymerization(mol, moles, p, vessel.getTemperatureKelvin(), true);
+            if (res.getOccurred()) {
+                vessel.removeMoles(mol, moles);
+                solidPolymerMassGrams += res.getPolymerMassGrams();
+                solidPolymerFormula = "(" + res.getMonomerFormula() + ")n";
+                any = true;
+                io.github.antonovichkorp.chemmod.world.FundamentalScienceLogger.log("VESSEL_POLYMERIZATION",
+                    String.format(java.util.Locale.ROOT,
+                        "Spontaneous polymerization in GasTank at (%d,%d,%d): %.2f mol %s -> %.1f g solid %s (gas pressure dropped!)",
+                        worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(),
+                        moles, res.getMonomerFormula(), res.getPolymerMassGrams(), solidPolymerFormula));
+            }
+        }
+        if (any) setChanged();
+        return any;
+    }
 
     public GasTankBlockEntity(BlockPos pos, BlockState state) {
         super(ChemBlockEntities.GAS_TANK.get(), pos, state);
@@ -97,21 +137,37 @@ public class GasTankBlockEntity extends BlockEntity {
 
     /**
      * Check and activate the pressure relief valve if pressure exceeds the configured threshold.
-     * Releases gas into the world gas field proportionally from all species.
+     * Releases gas into the world gas field proportionally from all species, conserving mass.
      * @return moles actually released, or 0.0 if below threshold
      */
     public double checkPressureRelief() {
         if (level == null || level.isClientSide()) return 0.0;
+        double totalBefore = vessel.totalMoles();
+        if (totalBefore <= 0.0) return 0.0;
+        Map<Molecule, Double> before = new LinkedHashMap<>();
+        for (Molecule molecule : vessel.molecularContents()) {
+            before.put(molecule, vessel.molesOf(molecule));
+        }
         double released = vessel.releaseAtPressure(pressureReliefThresholdPascals);
         if (released > 0.0) {
-            Map<Molecule, Double> contents = new LinkedHashMap<>();
-            for (Molecule molecule : vessel.molecularContents()) {
-                contents.put(molecule, vessel.molesOf(molecule));
+            Map<Molecule, Double> toRelease = new LinkedHashMap<>();
+            for (Map.Entry<Molecule, Double> entry : before.entrySet()) {
+                double fraction = entry.getValue() / totalBefore;
+                toRelease.put(entry.getKey(), released * fraction);
             }
-            level.getData(ChemAttachments.GAS_FIELD.get()).releaseMolecules(worldPosition, contents);
+            level.getData(ChemAttachments.GAS_FIELD.get()).releaseMolecules(worldPosition, toRelease);
             setChanged();
         }
         return released;
+    }
+
+    /**
+     * Depressurize the tank completely into the world gas field (e.g. when the block is broken
+     * or damaged while pressurized). Conserves all molecular species.
+     */
+    public double depressurizeToWorld() {
+        if (level == null || level.isClientSide()) return 0.0;
+        return ventMoles(vessel.totalMoles());
     }
 
     /**
@@ -174,11 +230,17 @@ public class GasTankBlockEntity extends BlockEntity {
             moles.putDouble(witness, vessel.molesOf(molecule));
         }
         tag.put("moles_v2", moles);
+        if (solidPolymerMassGrams > 0.0) {
+            tag.putDouble("solid_polymer_grams", solidPolymerMassGrams);
+            tag.putString("solid_polymer_formula", solidPolymerFormula);
+        }
     }
 
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
+        solidPolymerMassGrams = tag.getDouble("solid_polymer_grams");
+        solidPolymerFormula = tag.getString("solid_polymer_formula");
         int version = tag.getInt("version");
         if (version >= SAVE_VERSION && tag.contains("moles_v2")) {
             // Current format: structuralWitness -> moles
@@ -196,16 +258,15 @@ public class GasTankBlockEntity extends BlockEntity {
                 }
             }
         } else if (tag.contains("moles")) {
-            // Legacy format (version 1 or missing): species name -> moles
-            // Migrate by parsing species as SMILES-like formula
+            // Legacy format (version 1 or missing): species formula/SMILES -> moles
+            // Migrate via ClosedVessel.resolveLegacySpecies so known v1 formulas (H2, N2, CO2, etc.)
+            // and valid SMILES both migrate cleanly to canonical molecular graphs (G1).
             CompoundTag moles = tag.getCompound("moles");
             for (String species : moles.getAllKeys()) {
                 double amount = moles.getDouble(species);
-                try {
-                    vessel.addMoles(Molecule.Companion.fromSMILESlike(species), amount);
-                } catch (Exception e) {
-                    // If parsing fails (e.g., "H2" not valid SMILES), skip - NO_MODEL
-                    // The gas is lost but the save doesn't crash
+                Molecule resolved = ClosedVessel.resolveLegacySpecies(species);
+                if (resolved != null && amount > 0.0) {
+                    vessel.addMoles(resolved, amount);
                 }
             }
         }

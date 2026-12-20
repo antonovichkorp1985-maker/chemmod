@@ -1,0 +1,180 @@
+package io.github.antonovichkorp.chemmod.core.physics
+
+import io.github.antonovichkorp.chemmod.core.model.Element
+import io.github.antonovichkorp.chemmod.core.periodic.ElementFamily
+import io.github.antonovichkorp.chemmod.core.periodic.PeriodicLaw
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.sqrt
+
+data class PhotoelectricResult(
+    val photonEnergyEv: Double,
+    val workFunctionEv: Double,
+    val emitsElectrons: Boolean,
+    val maxKineticEnergyEv: Double,
+    val thresholdWavelengthNm: Double,
+)
+
+data class TunnelingResult(
+    val barrierHeightEv: Double,
+    val particleEnergyEv: Double,
+    val barrierWidthNm: Double,
+    val transmissionProbability: Double,
+    val attenuationKappaPerNm: Double,
+)
+
+/**
+ * First-principles Quantum Physics & Semiconductor Band/Junction engine (ZERO substance tables):
+ *  - de Broglie matter wavelength lambda = h / p & Heisenberg uncertainty Δx·Δp >= hbar/2;
+ *  - Photoelectric effect K_max = h*nu - Phi (work function derived from Periodic Law);
+ *  - Planck blackbody spectral radiance & Compton scattering Δλ = (h / m_e c)(1 - cos θ);
+ *  - Rydberg spectral transitions & Moseley K-alpha X-ray law E = 10.2 * (Z - 1)^2 eV;
+ *  - WKB quantum tunneling through a rectangular potential barrier (α-decay & 3 nm gate leakage);
+ *  - 1D quantum well confinement levels E_n = n^2 h^2 / (8 m L^2);
+ *  - Fermi-Dirac statistics f(E, T) & Shockley p-n junction diode current I(V, T).
+ */
+object QuantumPhysicsEngine {
+    const val PLANCK_H = 6.62607015e-34
+    const val REDUCED_PLANCK_HBAR = PLANCK_H / (2.0 * PI)
+    const val ELEMENTARY_CHARGE = 1.602176634e-19
+    const val ELECTRON_MASS_KG = 9.1093837015e-31
+    const val SPEED_OF_LIGHT = 299_792_458.0
+    const val BOLTZMANN_K = 1.380649e-23
+    const val COMPTON_WAVELENGTH_M = PLANCK_H / (ELECTRON_MASS_KG * SPEED_OF_LIGHT)
+    private const val HC_EV_NM = 1239.841984
+
+    /** de Broglie wavelength lambda = h / (m * v) in meters. */
+    @JvmStatic
+    fun deBroglieWavelengthMeters(massKg: Double, velocityMetersPerSecond: Double): Double {
+        val p = (massKg * kotlin.math.abs(velocityMetersPerSecond)).coerceAtLeast(1.0e-50)
+        return PLANCK_H / p
+    }
+
+    /** Heisenberg minimum momentum uncertainty Δp_min = hbar / (2 * Δx) in kg·m/s. */
+    @JvmStatic
+    fun heisenbergMinDeltaP(deltaXMeters: Double): Double =
+        REDUCED_PLANCK_HBAR / (2.0 * deltaXMeters.coerceAtLeast(1.0e-35))
+
+    /** Estimates metal work function Phi (eV) from Pauling electronegativity & family (Periodic Law). */
+    @JvmStatic
+    fun workFunctionEv(element: Element): Double {
+        val en = element.electronegativity ?: 1.5
+        val fam = PeriodicLaw.family(element)
+        return when (fam) {
+            ElementFamily.ALKALI_METAL -> (1.1 + 1.3 * en).coerceIn(1.9, 3.0) // Cs ~2.13, Na ~2.31, Li ~2.37 eV
+            ElementFamily.ALKALINE_EARTH_METAL -> (1.9 + 1.5 * en).coerceIn(2.5, 4.0)
+            else -> (1.5 + 1.6 * en).coerceIn(3.0, 5.8) // Cu ~4.5, Au/Pt ~5.1-5.6 eV
+        }
+    }
+
+    /** Photoelectric effect: evaluates electron emission for incident light of [wavelengthNm] on [element]. */
+    @JvmStatic
+    fun evaluatePhotoelectric(element: Element, wavelengthNm: Double): PhotoelectricResult {
+        val photonEv = HC_EV_NM / wavelengthNm.coerceAtLeast(1.0e-6)
+        val phi = workFunctionEv(element)
+        val kMax = (photonEv - phi).coerceAtLeast(0.0)
+        return PhotoelectricResult(
+            photonEnergyEv = photonEv,
+            workFunctionEv = phi,
+            emitsElectrons = photonEv >= phi,
+            maxKineticEnergyEv = kMax,
+            thresholdWavelengthNm = HC_EV_NM / phi,
+        )
+    }
+
+    /** Compton wavelength shift Δλ = (h / m_e c) * (1 - cos θ) in picometers (pm). */
+    @JvmStatic
+    fun comptonShiftPicometers(scatteringAngleRadians: Double): Double =
+        COMPTON_WAVELENGTH_M * (1.0 - cos(scatteringAngleRadians)) * 1.0e12
+
+    /** Moseley's Law K-alpha characteristic X-ray photon energy (eV) for element Z >= 2. */
+    @JvmStatic
+    fun moseleyKAlphaEnergyEv(atomicNumberZ: Int): Double {
+        if (atomicNumberZ < 2) return 0.0
+        val zEff = atomicNumberZ - 1.0
+        return 13.605693 * zEff * zEff * (1.0 - 0.25)
+    }
+
+    /** Hydrogen-like Rydberg spectral transition wavelength (nm) from nUpper -> nLower with effective charge zEff. */
+    @JvmStatic
+    fun rydbergTransitionWavelengthNm(zEff: Double, nUpper: Int, nLower: Int): Double {
+        require(nUpper > nLower && nLower >= 1)
+        val deltaEv = 13.605693 * zEff * zEff * (1.0 / (nLower * nLower) - 1.0 / (nUpper * nUpper))
+        return HC_EV_NM / deltaEv.coerceAtLeast(1.0e-9)
+    }
+
+    /**
+     * WKB quantum tunneling transmission probability T ≈ exp(-2 * kappa * L) through a barrier
+     * of height [barrierHeightEv] and width [barrierWidthNm] for a particle of energy [particleEnergyEv].
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateTunneling(
+        barrierHeightEv: Double,
+        particleEnergyEv: Double,
+        barrierWidthNm: Double,
+        particleMassKg: Double = ELECTRON_MASS_KG,
+    ): TunnelingResult {
+        val widthM = barrierWidthNm.coerceAtLeast(0.0) * 1.0e-9
+        if (particleEnergyEv >= barrierHeightEv || widthM <= 0.0) {
+            return TunnelingResult(barrierHeightEv, particleEnergyEv, barrierWidthNm, 1.0, 0.0)
+        }
+        val deltaEJoules = (barrierHeightEv - particleEnergyEv) * ELEMENTARY_CHARGE
+        val kappaPerM = sqrt(2.0 * particleMassKg * deltaEJoules) / REDUCED_PLANCK_HBAR
+        val exponent = (-2.0 * kappaPerM * widthM).coerceAtLeast(-700.0)
+        val prob = exp(exponent).coerceIn(0.0, 1.0)
+        return TunnelingResult(
+            barrierHeightEv = barrierHeightEv,
+            particleEnergyEv = particleEnergyEv,
+            barrierWidthNm = barrierWidthNm,
+            transmissionProbability = prob,
+            attenuationKappaPerNm = kappaPerM * 1.0e-9,
+        )
+    }
+
+    /** 1D infinite quantum well energy level E_n = n^2 * h^2 / (8 * m * L^2) in eV. */
+    @JvmStatic
+    @JvmOverloads
+    fun quantumWellLevelEv(n: Int, widthNm: Double, particleMassKg: Double = ELECTRON_MASS_KG): Double {
+        require(n >= 1)
+        val l = (widthNm * 1.0e-9).coerceAtLeast(1.0e-12)
+        val joules = (n.toDouble().pow(2.0) * PLANCK_H * PLANCK_H) / (8.0 * particleMassKg * l * l)
+        return joules / ELEMENTARY_CHARGE
+    }
+
+    /** Fermi-Dirac occupation probability f(E) = 1 / (exp((E - E_F) / k_B T) + 1). */
+    @JvmStatic
+    fun fermiDiracOccupation(energyEv: Double, fermiLevelEv: Double, temperatureKelvin: Double): Double {
+        val t = temperatureKelvin.coerceAtLeast(0.1)
+        val kT = (BOLTZMANN_K * t) / ELEMENTARY_CHARGE
+        val x = ((energyEv - fermiLevelEv) / kT).coerceIn(-500.0, 500.0)
+        return 1.0 / (exp(x) + 1.0)
+    }
+
+    /** Shockley ideal p-n junction diode equation: I = I_s * (exp(q * V / (n * k_B * T)) - 1). */
+    @JvmStatic
+    @JvmOverloads
+    fun shockleyDiodeCurrentAmps(
+        voltageVolts: Double,
+        temperatureKelvin: Double = 300.0,
+        saturationCurrentAmps: Double = 1.0e-12,
+        idealityFactorN: Double = 1.2,
+    ): Double {
+        val vT = (BOLTZMANN_K * temperatureKelvin.coerceAtLeast(50.0)) / ELEMENTARY_CHARGE
+        val arg = (voltageVolts / (idealityFactorN * vT)).coerceIn(-80.0, 40.0)
+        return saturationCurrentAmps * (exp(arg) - 1.0)
+    }
+
+    /** Planck blackbody spectral radiance B_lambda(T) in W / (sr · m^3) at wavelength [wavelengthNm]. */
+    @JvmStatic
+    fun planckRadianceWPerSrM3(wavelengthNm: Double, temperatureKelvin: Double): Double {
+        val lam = (wavelengthNm * 1.0e-9).coerceAtLeast(1.0e-12)
+        val t = temperatureKelvin.coerceAtLeast(1.0)
+        val c1 = 2.0 * PLANCK_H * SPEED_OF_LIGHT * SPEED_OF_LIGHT
+        val x = ((PLANCK_H * SPEED_OF_LIGHT) / (lam * BOLTZMANN_K * t)).coerceIn(1.0e-6, 700.0)
+        return c1 / (lam.pow(5.0) * (exp(x) - 1.0))
+    }
+}

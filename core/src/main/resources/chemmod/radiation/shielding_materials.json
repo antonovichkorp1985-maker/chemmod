@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "materials": [
+    {
+      "id": "air",
+      "alphaStoppingThicknessCentimetres": 4.0,
+      "betaLinearAttenuationPerCentimetre": 0.002,
+      "gammaLinearAttenuationPerCentimetre": 0.00008,
+      "neutronLinearAttenuationPerCentimetre": 0.00005,
+      "effectiveAtomicNumber": 7.2,
+      "neutronModerationPerCentimetre": 0.0001
+    },
+    {
+      "id": "paper",
+      "alphaStoppingThicknessCentimetres": 0.01,
+      "betaLinearAttenuationPerCentimetre": 0.12,
+      "gammaLinearAttenuationPerCentimetre": 0.005,
+      "neutronLinearAttenuationPerCentimetre": 0.01,
+      "effectiveAtomicNumber": 6.5,
+      "neutronModerationPerCentimetre": 0.04
+    },
+    {
+      "id": "wood",
+      "alphaStoppingThicknessCentimetres": 0.008,
+      "betaLinearAttenuationPerCentimetre": 0.45,
+      "gammaLinearAttenuationPerCentimetre": 0.04,
+      "neutronLinearAttenuationPerCentimetre": 0.05,
+      "effectiveAtomicNumber": 6.5,
+      "neutronModerationPerCentimetre": 0.12
+    },
+    {
+      "id": "polyethylene",
+      "alphaStoppingThicknessCentimetres": 0.005,
+      "betaLinearAttenuationPerCentimetre": 0.85,
+      "gammaLinearAttenuationPerCentimetre": 0.065,
+      "neutronLinearAttenuationPerCentimetre": 0.14,
+      "effectiveAtomicNumber": 5.5,
+      "neutronModerationPerCentimetre": 0.32
+    },
+    {
+      "id": "water",
+      "alphaStoppingThicknessCentimetres": 0.005,
+      "betaLinearAttenuationPerCentimetre": 0.90,
+      "gammaLinearAttenuationPerCentimetre": 0.071,
+      "neutronLinearAttenuationPerCentimetre": 0.11,
+      "effectiveAtomicNumber": 7.4,
+      "neutronModerationPerCentimetre": 0.28
+    },
+    {
+      "id": "graphite",
+      "alphaStoppingThicknessCentimetres": 0.004,
+      "betaLinearAttenuationPerCentimetre": 1.30,
+      "gammaLinearAttenuationPerCentimetre": 0.11,
+      "neutronLinearAttenuationPerCentimetre": 0.04,
+      "effectiveAtomicNumber": 6.0,
+      "neutronModerationPerCentimetre": 0.22
+    },
+    {
+      "id": "glass",
+      "alphaStoppingThicknessCentimetres": 0.003,
+      "betaLinearAttenuationPerCentimetre": 2.0,
+      "gammaLinearAttenuationPerCentimetre": 0.15,
+      "neutronLinearAttenuationPerCentimetre": 0.03,
+      "effectiveAtomicNumber": 11.5,
+      "neutronModerationPerCentimetre": 0.02
+    },
+    {
+      "id": "concrete",
+      "alphaStoppingThicknessCentimetres": 0.003,
+      "betaLinearAttenuationPerCentimetre": 2.1,
+      "gammaLinearAttenuationPerCentimetre": 0.15,
+      "neutronLinearAttenuationPerCentimetre": 0.08,
+      "effectiveAtomicNumber": 13.0,
+      "neutronModerationPerCentimetre": 0.09
+    },
+    {
+      "id": "iron",
+      "alphaStoppingThicknessCentimetres": 0.0015,
+      "betaLinearAttenuationPerCentimetre": 6.5,
+      "gammaLinearAttenuationPerCentimetre": 0.47,
+      "neutronLinearAttenuationPerCentimetre": 0.16,
+      "effectiveAtomicNumber": 26.0,
+      "neutronModerationPerCentimetre": 0.03
+    },
+    {
+      "id": "lead",
+      "alphaStoppingThicknessCentimetres": 0.001,
+      "betaLinearAttenuationPerCentimetre": 10.5,
+      "gammaLinearAttenuationPerCentimetre": 0.77,
+      "neutronLinearAttenuationPerCentimetre": 0.09,
+      "effectiveAtomicNumber": 82.0,
+      "neutronModerationPerCentimetre": 0.01
+    }
+  ]
+}

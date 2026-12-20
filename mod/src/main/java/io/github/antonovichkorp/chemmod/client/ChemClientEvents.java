@@ -1,11 +1,9 @@
 package io.github.antonovichkorp.chemmod.client;
 
 import io.github.antonovichkorp.chemmod.ChemMod;
-import io.github.antonovichkorp.chemmod.content.ChemMenus;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 
 /** Client-only screen registration; the server never loads renderer classes. */
 @EventBusSubscriber(modid = ChemMod.MOD_ID, value = Dist.CLIENT)
@@ -28,7 +26,15 @@ public final class ChemClientEvents {
     private ChemClientEvents() {}
 
     @SubscribeEvent
-    public static void registerMenuScreens(RegisterMenuScreensEvent event) {
-        event.register(ChemMenus.CHEMICAL_REACTOR.get(), ChemicalReactorScreen::new);
+    public static void registerParticles(net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent event) {
+        event.registerSpriteSet(io.github.antonovichkorp.chemmod.content.ChemParticles.BURNING_FRAGMENT.get(),
+            BurningFragmentParticle.Provider::new);
+        event.registerSpriteSet(io.github.antonovichkorp.chemmod.content.ChemParticles.SHOCKWAVE_FLASH.get(),
+            ShockwaveFlashParticle.Provider::new);
+    }
+
+    @SubscribeEvent
+    public static void registerGuiLayers(net.neoforged.neoforge.client.event.RegisterGuiLayersEvent event) {
+        event.registerAboveAll(DosimeterHudOverlay.LAYER_ID, new DosimeterHudOverlay());
     }
 }

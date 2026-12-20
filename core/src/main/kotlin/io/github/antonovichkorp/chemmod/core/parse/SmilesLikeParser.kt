@@ -114,7 +114,7 @@ class SmilesLikeParser(private val elements: ElementTable = ElementTable.default
             '-' -> -match.groupValues[5].ifEmpty { "1" }.toInt()
             else -> 0
         }
-        return Atom(id, element, charge, hydrogens)
+        return Atom(id, element, charge, hydrogens, explicitHydrogenCount = true)
     }
 
     private fun fail(message: String, position: Int): Nothing = throw MoleculeParseException(message, position)

@@ -86,11 +86,6 @@ public final class ChemItems {
         () -> new BlockItem(ChemBlocks.REFRACTORY_FURNACE.get(), new Item.Properties())
     );
 
-    public static final DeferredHolder<Item, BlockItem> CHEMICAL_REACTOR = ITEMS.register(
-        "chemical_reactor",
-        () -> new BlockItem(ChemBlocks.CHEMICAL_REACTOR.get(), new Item.Properties().stacksTo(1))
-    );
-
     public static final DeferredHolder<Item, BlockItem> INGOT_MOLD = ITEMS.register(
         "ingot_mold",
         () -> new BlockItem(ChemBlocks.INGOT_MOLD.get(), new Item.Properties())
@@ -134,6 +129,11 @@ public final class ChemItems {
     public static final DeferredHolder<Item, Item> DRAWPLATE = ITEMS.register(
         "drawplate",
         () -> new Item(new Item.Properties().stacksTo(1))
+    );
+
+    public static final DeferredHolder<Item, GlassBlowpipeItem> GLASS_BLOWPIPE = ITEMS.register(
+        "glass_blowpipe",
+        () -> new GlassBlowpipeItem(new Item.Properties().stacksTo(1))
     );
 
     public static final DeferredHolder<Item, DosimeterItem> DOSIMETER = ITEMS.register(
@@ -183,6 +183,14 @@ public final class ChemItems {
         "telemetry_channel", () -> new BlockItem(ChemBlocks.TELEMETRY_CHANNEL.get(), new Item.Properties().stacksTo(1)));
     public static final DeferredHolder<Item, BlockItem> PLC_CONTROLLER = ITEMS.register(
         "plc_controller", () -> new BlockItem(ChemBlocks.PLC_CONTROLLER.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, BlockItem> WIRE_TRACE = ITEMS.register(
+        "wire_trace", () -> new BlockItem(ChemBlocks.WIRE_TRACE.get(), new Item.Properties().stacksTo(64)));
+    public static final DeferredHolder<Item, BlockItem> OIL_SHALE_DEPOSIT = ITEMS.register(
+        "oil_shale_deposit", () -> new BlockItem(ChemBlocks.OIL_SHALE_DEPOSIT.get(), new Item.Properties().stacksTo(64)));
+    public static final DeferredHolder<Item, BlockItem> NATURAL_GAS_POCKET = ITEMS.register(
+        "natural_gas_pocket", () -> new BlockItem(ChemBlocks.NATURAL_GAS_POCKET.get(), new Item.Properties().stacksTo(64)));
+    public static final DeferredHolder<Item, BlockItem> MINERAL_EVAPORITE_DEPOSIT = ITEMS.register(
+        "mineral_evaporite_deposit", () -> new BlockItem(ChemBlocks.MINERAL_EVAPORITE_DEPOSIT.get(), new Item.Properties().stacksTo(64)));
 
     private static final List<MaterialItemRegistration> MATERIAL_ITEMS = registerMaterialItems();
     private static final List<MoltenItemRegistration> MOLTEN_ITEMS = registerMoltenItems();
@@ -194,48 +202,86 @@ public final class ChemItems {
             .icon(() -> vial("вода"))
             .displayItems((parameters, output) -> {
                 output.accept(new ItemStack(SUBSTANCE_VIAL.get()));
-                output.accept(new ItemStack(STEEL_FLASK.get()));
                 output.accept(new ItemStack(REFERENCE_BOOK.get()));
+                output.accept(new ItemStack(TEST_TUBE_RACK.get()));
+                output.accept(new ItemStack(LABORATORY_TRAY.get()));
+                output.accept(new ItemStack(CERAMIC_CRUCIBLE.get()));
                 // Show only participants in actual applications of authored reaction rules,
-                // plus explicit rule co-reactants and products. The name directory is not the
-                // source of this user-facing list; generic rules are not treated as infinite lists.
+                // plus explicit rule co-reactants and products.
                 ReferenceMoleculeCatalog.INSTANCE.sortedMolecules(ReactionSpeciesCatalog.INSTANCE.all())
                     .forEach(molecule -> output.accept(reactionSample(molecule)));
                 output.accept(mixtureVial("вода", "этанол"));
                 output.accept(new ItemStack(NATIVE_COPPER_ORE.get()));
+                output.accept(new ItemStack(OIL_SHALE_DEPOSIT.get()));
+                output.accept(new ItemStack(NATURAL_GAS_POCKET.get()));
+                output.accept(new ItemStack(MINERAL_EVAPORITE_DEPOSIT.get()));
+                output.accept(new ItemStack(WIRE_TRACE.get()));
                 output.accept(copperStorageBlockStack(CopperStorageBlockEntity.defaultBatch()));
-                output.accept(new ItemStack(STONE_MORTAR.get()));
-                output.accept(new ItemStack(ORE_WASHER.get()));
-                output.accept(new ItemStack(ORE_SEPARATOR.get()));
-                output.accept(new ItemStack(REFRACTORY_FURNACE.get()));
-                output.accept(new ItemStack(CHEMICAL_REACTOR.get()));
-                output.accept(new ItemStack(TEST_TUBE_RACK.get()));
-                output.accept(new ItemStack(LABORATORY_TRAY.get()));
-                output.accept(new ItemStack(INGOT_MOLD.get()));
-                output.accept(new ItemStack(METALWORKING_BENCH.get()));
-                output.accept(new ItemStack(CERAMIC_CRUCIBLE.get()));
-                output.accept(new ItemStack(METALWORKING_HAMMER.get()));
-                output.accept(new ItemStack(METALWORKING_CHISEL.get()));
-                output.accept(new ItemStack(DRAWPLATE.get()));
-                output.accept(new ItemStack(DOSIMETER.get()));
                 output.accept(new ItemStack(THORIUM_232_REFERENCE_SOURCE.get()));
-                output.accept(new ItemStack(GAS_MASK.get()));
-                output.accept(new ItemStack(RESPIRATOR_FILTER.get()));
-                output.accept(new ItemStack(CABLE_TERMINAL_BARE.get()));
-                output.accept(new ItemStack(CABLE_TERMINAL_INSULATED.get()));
-                output.accept(new ItemStack(GALVANIC_BATTERY.get()));
-                output.accept(new ItemStack(DYNAMO_GENERATOR.get()));
-                output.accept(new ItemStack(ELECTRIC_HEATER.get()));
-                output.accept(new ItemStack(GAS_SENSOR.get()));
-                output.accept(new ItemStack(THERMO_SENSOR.get()));
-                output.accept(new ItemStack(FE_POWER_GATEWAY.get()));
-                output.accept(new ItemStack(RELAY_CONTACTOR.get()));
-                output.accept(new ItemStack(ELECTRIC_VALVE.get()));
-                output.accept(new ItemStack(SHIELDED_CABLE_TERMINAL.get()));
-                output.accept(new ItemStack(TELEMETRY_CHANNEL.get()));
-                output.accept(new ItemStack(PLC_CONTROLLER.get()));
                 MATERIAL_ITEMS.forEach(registration -> output.accept(new ItemStack(registration.holder().get())));
                 MOLTEN_ITEMS.forEach(registration -> output.accept(defaultMoltenStack(registration)));
+            })
+            .build()
+    );
+
+    /** Second creative tab exposing the full Periodic Table (all 118 elements) and core inorganic reagents. */
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> PERIODIC_TAB = TABS.register(
+        "periodic_table",
+        () -> CreativeModeTab.builder()
+            .title(Component.translatable("itemGroup.chemmod.periodic_table"))
+            .icon(() -> vialFromStructure("[Na]", 1_000_000L, 1_000_000))
+            .displayItems((parameters, output) -> {
+                for (var element : io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine.periodicTableElements()) {
+                    String smiles = io.github.antonovichkorp.chemmod.core.periodic.PeriodicLaw.elementalFormSmiles(element);
+                    try {
+                        Molecule mol = Molecule.Companion.fromSMILESlike(smiles);
+                        if (mol.validate().isEmpty()) {
+                            ItemStack stack = vialFromStructure(mol.structuralWitness(), 1_000_000L, 1_000_000);
+                            stack.set(DataComponents.CUSTOM_NAME, Component.literal(
+                                element.getAtomicNumber() + " " + element.getSymbol() + " — " + element.getName()
+                                    + " (" + mol.formula() + ")"
+                            ));
+                            output.accept(stack);
+                        }
+                    } catch (IllegalArgumentException ignored) {
+                        // Skip any element whose monatomic form is not accepted by validator
+                    }
+                }
+                // Key inorganic acids, alkalis/bases, oxides (including dehydrating P4O10), colored gases ("fox tail" NO2), and salts
+                String[] reagents = {
+                    // Acids & peroxides
+                    "F", "Cl", "Br", "I", "O=S(=O)(O)O", "O=N(=O)O", "O=P(O)(O)O", "OO",
+                    // Alkalis & bases (canonical ionic forms so trivial names & AcidBaseEngine match cleanly!)
+                    "[Na+].[OH-]", "[K+].[OH-]", "[Li+].[OH-]",
+                    "[Ca+2].[OH-].[OH-]", "[Ba+2].[OH-].[OH-]", "[Mg+2].[OH-].[OH-]", "N",
+                    // Acidic, amphoteric, basic & dehydrating oxides (including P4O10!)
+                    "O=P12OP3(=O)OP(=O)(O1)OP(=O)(O2)O3", // P4O10 — dehydrating phosphorus(V) oxide!
+                    "O=S=O", "O=S(=O)=O", "O=C=O", "[C-]#[O+]",
+                    "[O-][N+](=O)", "[N]=O", "[N-]=[N+]=O", // NO2 ("fox tail"), NO, N2O
+                    "O=[Si]=O", "O=[Ca]", "O=[Mg]", "O=[Cu]", "O=[Zn]",
+                    "O=[Fe]O[Fe]=O", "O=[Al]O[Al]=O", "O=[Mn]=O", "[Na]O[Na]",
+                    // Salts
+                    "[Na+].[Cl-]", "[Na+].[F-]", "[K+].[Cl-]", "[K+].[I-]",
+                    "[K+].[O-][N+](=O)[O-]", "[Na+].[Na+].[O-]S(=O)(=O)[O-]",
+                    "[Na+].[Na+].[O-]C(=O)[O-]", "[Ca+2].[O-]C(=O)[O-]",
+                    "[Cu+2].[O-]S(=O)(=O)[O-]", "[Ag+].[O-][N+](=O)[O-]",
+                    "[Na+].[Na+].[S-2]",
+                    "[Fe+2].[Cl-].[Cl-]", "Cl[Fe](Cl)Cl",
+                    "[Cu+2].[Cl-].[Cl-]", "[Zn+2].[Cl-].[Cl-]",
+                    "Cl[Al](Cl)Cl", "[Mg+2].[Cl-].[Cl-]", "[Ca+2].[Cl-].[Cl-]",
+                    "[Ag+].[Cl-]", "[Pb+2].[I-].[I-]", "[Ba+2].[Cl-].[Cl-]",
+                    // Petroleum refining fractions & polymer monomers
+                    "CCCCC", "CCCCCCC", "CCCCCCCC", "CCCCCCCCCCCC", "CCCCCCCCCCCCCCCC",
+                    "FC(F)=C(F)F"
+                };
+                for (String s : reagents) {
+                    try {
+                        Molecule mol = Molecule.Companion.fromSMILESlike(s);
+                        if (mol.validate().isEmpty()) {
+                            output.accept(reactionSample(mol));
+                        }
+                    } catch (IllegalArgumentException ignored) {}
+                }
             })
             .build()
     );

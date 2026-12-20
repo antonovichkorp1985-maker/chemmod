@@ -6,6 +6,7 @@ import io.github.antonovichkorp.chemmod.core.gas.Atmosphere;
 import io.github.antonovichkorp.chemmod.core.gas.BlastShockwaveModel;
 import io.github.antonovichkorp.chemmod.core.gas.GasAtmosphere;
 import io.github.antonovichkorp.chemmod.core.gas.GasCell;
+import io.github.antonovichkorp.chemmod.core.gas.GasExplosionEngine;
 import io.github.antonovichkorp.chemmod.core.gas.GasField;
 import io.github.antonovichkorp.chemmod.core.gas.GasMolecularAmount;
 import io.github.antonovichkorp.chemmod.core.gas.GasPhase;
@@ -58,8 +59,20 @@ public final class WorldGasField {
     /** Active explosive sources for blast wave computation. */
     private final java.util.List<BlastShockwaveModel.ExplosiveSource> blastSources = new java.util.ArrayList<>();
 
+    /** Active zone radius around players that always runs at full 4^3 1 Hz resolution (metres). */
+    public static final double ACTIVE_ZONE_RADIUS_METRES = 64.0;
+    /** Mid-range LOD radius: cells between 64m and 128m step at 1/4 frequency (never coarsened). */
+    public static final double MID_LOD_RADIUS_METRES = 128.0;
+
     /** Current simulation time (seconds). */
     private double simulationTimeSeconds = 0.0;
+    /** Monotonic advance step counter for distance-based far-LOD throttling. */
+    private long stepCounter = 0L;
+    /** Last advance() wall-clock duration in nanoseconds (G3 profiling telemetry). */
+    private long lastAdvanceNanos = 0L;
+    /** Cells processed at full rate vs throttled on the last step. */
+    private int lastActiveCellCount = 0;
+    private int lastThrottledFarCellCount = 0;
 
     /** Ambient gas API for barometric altitude correction and vacuum queries. */
     public final AmbientGasApi AMBIENT = new AmbientGasApi();
@@ -146,17 +159,46 @@ public final class WorldGasField {
         return total;
     }
 
+    public long lastAdvanceNanos() {
+        return lastAdvanceNanos;
+    }
+
+    public int lastActiveCellCount() {
+        return lastActiveCellCount;
+    }
+
+    public int lastThrottledFarCellCount() {
+        return lastThrottledFarCellCount;
+    }
+
     /**
-     * Advance the field. A cell ventilates when its representative block is loaded and can see the
-     * sky; unloaded cells are left alone rather than assumed open.
+     * Advance the field. Active-zone cells (within 64 m of any player) always run at full 4^3
+     * resolution every step. Far-LOD cells (> 64 m / > 128 m) throttle their update frequency
+     * (1/4 or 1/16) under load rather than coarsening the active zone to 16^3 (plan 4.8 G3).
      */
     public void advance(Level level, double seconds) {
+        java.util.List<BlockPos> playerPositions = new java.util.ArrayList<>();
+        for (var p : level.players()) {
+            playerPositions.add(p.blockPosition());
+        }
+        advance(level, seconds, playerPositions);
+    }
+
+    /**
+     * Advance the field using explicit observer positions for distance-based far-LOD throttling.
+     * Active-zone cells (within 64 m of any observer) always run at full 4^3 1 Hz resolution.
+     */
+    public void advance(Level level, double seconds, java.util.List<BlockPos> observerPositions) {
+        long startNs = System.nanoTime();
+        stepCounter++;
         simulationTimeSeconds += seconds;
         cloudManager.advanceAll(seconds, Atmosphere.EARTH, 0.0, 0.0);
-        WorldCellFeatures cellFeatures = scanCellFeatures(level);
+
+        java.util.Set<GasCell> activeThisStep = selectActiveCellsForStep(observerPositions);
+        WorldCellFeatures cellFeatures = scanCellFeatures(level, activeThisStep);
 
         // Handle directional exhaust: move gas from intake to exhaust before diffusion/ventilation
-        applyDirectionalExhaust(level, seconds, cellFeatures);
+        applyDirectionalExhaust(seconds, cellFeatures);
 
         field.advance(
             seconds,
@@ -168,7 +210,11 @@ public final class WorldGasField {
             OPEN_AIR_EXCHANGES_PER_SECOND,
             (cell, species) -> cellFeatures.exhaustRatesPerSecond().getOrDefault(cell, 0.0D),
             (cell, species) -> 0.0D,
-            GasField.DEFAULT_BUOYANT_DRIFT_METRES_PER_SECOND);
+            GasField.DEFAULT_BUOYANT_DRIFT_METRES_PER_SECOND,
+            activeThisStep::contains);
+
+        // 4.3 (C2): Check ignited cells for flammable-envelope explosions (e.g. H2 within LEL..UEL)
+        applyIgnitedExplosions(level, cellFeatures);
 
         field.applyEnvironmentalReactions(seconds, (cell, contents) -> {
             if (!cellFeatures.ignitedCells().contains(cell)) return null;
@@ -179,127 +225,218 @@ public final class WorldGasField {
                 IGNITED_CELL_TEMPERATURE_KELVIN / (CELL_SIZE_METRES * CELL_SIZE_METRES * CELL_SIZE_METRES * 1000.0);
             return new ReactionEnvironment(IGNITED_CELL_TEMPERATURE_KELVIN, pressureKilopascals);
         });
+        lastAdvanceNanos = System.nanoTime() - startNs;
+    }
+
+    private java.util.Set<GasCell> selectActiveCellsForStep(java.util.List<BlockPos> playerPositions) {
+        java.util.Set<GasCell> occupied = field.occupiedCells();
+        if (playerPositions.isEmpty()) {
+            lastActiveCellCount = occupied.size();
+            lastThrottledFarCellCount = 0;
+            return occupied;
+        }
+        double activeSq = ACTIVE_ZONE_RADIUS_METRES * ACTIVE_ZONE_RADIUS_METRES;
+        double midSq = MID_LOD_RADIUS_METRES * MID_LOD_RADIUS_METRES;
+        java.util.Set<GasCell> active = new java.util.HashSet<>(occupied.size());
+        int throttled = 0;
+        for (GasCell cell : occupied) {
+            BlockPos corner = representativeBlock(cell);
+            double cx = corner.getX() + CELL_SIZE_METRES / 2.0;
+            double cy = corner.getY() + CELL_SIZE_METRES / 2.0;
+            double cz = corner.getZ() + CELL_SIZE_METRES / 2.0;
+            double minDistSq = Double.POSITIVE_INFINITY;
+            for (BlockPos p : playerPositions) {
+                double dx = cx - p.getX();
+                double dy = cy - p.getY();
+                double dz = cz - p.getZ();
+                double d2 = dx * dx + dy * dy + dz * dz;
+                if (d2 < minDistSq) minDistSq = d2;
+            }
+            if (minDistSq <= activeSq) {
+                active.add(cell);
+            } else if (minDistSq <= midSq) {
+                if ((stepCounter & 3L) == 0L) active.add(cell); else throttled++;
+            } else {
+                if ((stepCounter & 15L) == 0L) active.add(cell); else throttled++;
+            }
+        }
+        lastActiveCellCount = active.size();
+        lastThrottledFarCellCount = throttled;
+        return active;
     }
 
     /**
-     * Apply directional exhaust: for each GasExhaustSource with different intake/exhaust positions,
-     * move gas from intake cell to exhaust cell at the fan's volumetric flow rate.
-     * This conserves mass and creates directed flow.
+     * 4.3 (C2): Evaluate ignited cells against validated LEL/UEL flammability bounds.
+     * Inside the envelope, consumes fuel & O2 stoichiometrically (e.g. 2 H2 + O2 -> 2 H2O),
+     * deposits steam/combustion products into the cell, records the blast shockwave source,
+     * and triggers a volume-scaled, budget-capped world explosion. Outside [LEL, UEL]: nothing.
      */
-    private void applyDirectionalExhaust(Level level, double seconds, WorldCellFeatures cellFeatures) {
-        // Re-scan to get the actual exhaust sources with positions
-        // We need to iterate over all loaded blocks in occupied cells
-        int size = (int) CELL_SIZE_METRES;
-        for (GasCell cell : field.occupiedCells()) {
-            BlockPos corner = representativeBlock(cell);
-            for (int dx = 0; dx < size; dx++) {
-                for (int dy = 0; dy < size; dy++) {
-                    for (int dz = 0; dz < size; dz++) {
-                        BlockPos pos = corner.offset(dx, dy, dz);
-                        if (!level.isLoaded(pos)) continue;
-                        var state = level.getBlockState(pos);
-                        if (state.hasBlockEntity()
-                            && level.getBlockEntity(pos) instanceof GasExhaustSource source) {
-                            double rate = source.gasRemovalRatePerSecond();
-                            if (Double.isFinite(rate) && rate > 0.0D) {
-                                BlockPos intakePos = source.intakePosition();
-                                BlockPos exhaustPos = source.exhaustPosition();
-                                // Only apply directional flow if intake and exhaust are different
-                                if (!intakePos.equals(exhaustPos)) {
-                                    GasCell intakeCell = cellOf(intakePos);
-                                    GasCell exhaustCell = cellOf(exhaustPos);
-                                    // Fraction of gas moved per second (first-order rate)
-                                    double fraction = 1.0 - Math.exp(-rate * seconds);
-                                    // Move each species from intake to exhaust
-                                    for (String species : field.speciesIn(intakeCell)) {
-                                        double moles = field.molesOf(intakeCell, species);
-                                        if (moles > 0.0) {
-                                            double moved = moles * fraction;
-                                            if (moved > 0.0) {
-                                                double adsorbed = 0.0D;
-                                                if (source instanceof io.github.antonovichkorp.chemmod.integration.create.ScrubberBlockEntity scrubber) {
-                                                    adsorbed = scrubber.recordAdsorption(species, moved);
-                                                }
-                                                // Intake cell loses total outflow = moved moles
-                                                field.setMoles(intakeCell, species, moles - moved);
-                                                // Exhaust gains only the non-adsorbed portion
-                                                field.addMoles(exhaustCell, species, moved - adsorbed);
-                                            }
-                                        }
-                                    }
-                                    // Also move molecular (graph-identified) gases
-                                    for (GasMolecularAmount amount : field.molecularContents(intakeCell)) {
-                                        double moles = amount.getMoles();
-                                        if (moles > 0.0) {
-                                            double moved = moles * fraction;
-                                            if (moved > 0.0) {
-                                                double adsorbed = 0.0D;
-                                                if (source instanceof io.github.antonovichkorp.chemmod.integration.create.ScrubberBlockEntity scrubber) {
-                                                    adsorbed = scrubber.recordAdsorption(amount.getMolecule().formula(), moved);
-                                                }
-                                                // Intake cell loses total outflow = moved moles
-                                                field.setMoles(intakeCell, amount.getMolecule(), moles - moved);
-                                                // Exhaust gains only the non-adsorbed portion
-                                                field.addMoles(exhaustCell, amount.getMolecule(), moved - adsorbed);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+    private void applyIgnitedExplosions(Level level, WorldCellFeatures cellFeatures) {
+        if (cellFeatures.ignitedCells().isEmpty()) return;
+        double cellVolume = CELL_SIZE_METRES * CELL_SIZE_METRES * CELL_SIZE_METRES;
+        Molecule oxygenMolecule = Molecule.Companion.fromSMILESlike("O=O");
+
+        for (GasCell cell : cellFeatures.ignitedCells()) {
+            java.util.List<GasMolecularAmount> contents = field.molecularContents(cell);
+            if (contents.isEmpty()) continue;
+
+            GasExplosionEngine.CellExplosionPlan plan = GasExplosionEngine.INSTANCE.evaluateCell(
+                contents,
+                cellVolume,
+                AMBIENT_TEMPERATURE_KELVIN,
+                GasAtmosphere.STANDARD_PRESSURE_PASCALS,
+                true
+            );
+            if (plan == null) continue;
+
+            // Consume fuel and explicit O2 (if present), add stoichiometrically balanced products
+            double currentFuel = field.molesOf(cell, plan.getFuelMolecule());
+            field.setMoles(cell, plan.getFuelMolecule(), Math.max(0.0, currentFuel - plan.getFuelMolesBurned()));
+
+            double explicitO2 = field.molesOf(cell, oxygenMolecule);
+            if (explicitO2 > 0.0) {
+                field.setMoles(cell, oxygenMolecule, Math.max(0.0, explicitO2 - plan.getOxygenMolesConsumed()));
+            }
+            for (Map.Entry<Molecule, Double> product : plan.getProductsProduced().entrySet()) {
+                field.addMoles(cell, product.getKey(), product.getValue());
+            }
+
+            blastSources.add(plan.getBlastSource());
+            if (!level.isClientSide()) {
+                BlockPos corner = representativeBlock(cell);
+                double cx = corner.getX() + CELL_SIZE_METRES / 2.0;
+                double cy = corner.getY() + CELL_SIZE_METRES / 2.0;
+                double cz = corner.getZ() + CELL_SIZE_METRES / 2.0;
+                level.explode(
+                    null,
+                    cx, cy, cz,
+                    plan.getExplosionPower(),
+                    Level.ExplosionInteraction.BLOCK
+                );
             }
         }
     }
 
     /**
-     * Scan the loaded portion of each occupied gas cell for environmental ignition and kinetic
-     * ventilation. This deliberately never force-loads neighbouring chunks. The common gas-field
-     * code sees only the small GasExhaustSource contract, not Create's optional kinetic API.
+     * Apply directional exhaust using the sources already discovered in {@link #scanCellFeatures}
+     * (single-pass scan, zero duplicate block iteration). Moves legacy formula entries and
+     * graph-identified molecular entries ONCE each without double-moving "mol:" keys.
      */
-    private WorldCellFeatures scanCellFeatures(Level level) {
+    private void applyDirectionalExhaust(double seconds, WorldCellFeatures cellFeatures) {
+        for (GasExhaustSource source : cellFeatures.directionalExhausts()) {
+            double rate = source.gasRemovalRatePerSecond();
+            if (!Double.isFinite(rate) || rate <= 0.0D) continue;
+            BlockPos intakePos = source.intakePosition();
+            BlockPos exhaustPos = source.exhaustPosition();
+            if (intakePos.equals(exhaustPos)) continue;
+
+            GasCell intakeCell = cellOf(intakePos);
+            GasCell exhaustCell = cellOf(exhaustPos);
+            double fraction = 1.0 - Math.exp(-rate * seconds);
+
+            // 1. Legacy non-molecular formula entries only (skip "mol:" keys handled below)
+            for (String species : field.speciesIn(intakeCell)) {
+                if (species.startsWith("mol:")) continue;
+                double moles = field.molesOf(intakeCell, species);
+                if (moles <= 0.0) continue;
+                double moved = moles * fraction;
+                if (moved <= 0.0) continue;
+                double adsorbed = 0.0D;
+                if (source instanceof io.github.antonovichkorp.chemmod.integration.create.ScrubberBlockEntity scrubber) {
+                    adsorbed = scrubber.recordAdsorption(species, moved);
+                }
+                field.setMoles(intakeCell, species, moles - moved);
+                field.addMoles(exhaustCell, species, moved - adsorbed);
+            }
+
+            // 2. Graph-identified molecular gases (moved once, preserving canonical identity)
+            for (GasMolecularAmount amount : field.molecularContents(intakeCell)) {
+                double moles = amount.getMoles();
+                if (moles <= 0.0) continue;
+                double moved = moles * fraction;
+                if (moved <= 0.0) continue;
+                double adsorbed = 0.0D;
+                if (source instanceof io.github.antonovichkorp.chemmod.integration.create.ScrubberBlockEntity scrubber) {
+                    adsorbed = scrubber.recordAdsorption(amount.getMolecule().formula(), moved);
+                }
+                field.setMoles(intakeCell, amount.getMolecule(), moles - moved);
+                field.addMoles(exhaustCell, amount.getMolecule(), moved - adsorbed);
+            }
+        }
+    }
+
+    /**
+     * Scan the loaded portion of each occupied gas cell ONCE for environmental ignition,
+     * non-directional exhaust sinks, and directional exhaust/scrubber sources.
+     */
+    private WorldCellFeatures scanCellFeatures(Level level, java.util.Set<GasCell> activeCells) {
         Set<GasCell> ignitedCells = new LinkedHashSet<>();
         Map<GasCell, Double> exhaustRatesPerSecond = new LinkedHashMap<>();
+        java.util.List<GasExhaustSource> directionalExhausts = new java.util.ArrayList<>();
         int size = (int) CELL_SIZE_METRES;
+        int minBuildHeight = level.getMinBuildHeight();
+        int maxBuildHeight = level.getMaxBuildHeight();
 
-        for (GasCell cell : field.occupiedCells()) {
-            BlockPos corner = representativeBlock(cell);
+        for (GasCell cell : activeCells) {
+            int baseX = cell.getX() * size;
+            int baseY = cell.getY() * size;
+            int baseZ = cell.getZ() * size;
+            if (baseY + size <= minBuildHeight || baseY >= maxBuildHeight) continue;
+            int chunkX = baseX >> 4;
+            int chunkZ = baseZ >> 4;
+            if (!level.hasChunk(chunkX, chunkZ)) continue;
+
+            var chunk = level.getChunk(chunkX, chunkZ);
+            int sectionIndex = chunk.getSectionIndex(baseY);
+            if (sectionIndex < 0 || sectionIndex >= chunk.getSectionsCount()) continue;
+            var section = chunk.getSection(sectionIndex);
+            // Fast path: 4x4x4 cells are aligned inside one 16x16x16 section; pure-air sections
+            // contain no fire, lava, or exhaust block entities -> skip all 64 block checks in O(1).
+            if (section.hasOnlyAir()) continue;
+
             boolean ignited = false;
-            double exhaustRate = 0.0D;
-            for (int dx = 0; dx < size; dx++) {
-                for (int dy = 0; dy < size; dy++) {
-                    for (int dz = 0; dz < size; dz++) {
-                        BlockPos pos = corner.offset(dx, dy, dz);
-                        if (!level.isLoaded(pos)) continue;
-                        var state = level.getBlockState(pos);
+            BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+            int localX = baseX & 15;
+            int localY = baseY & 15;
+            int localZ = baseZ & 15;
+            for (int dy = 0; dy < size; dy++) {
+                int sy = localY + dy;
+                for (int dz = 0; dz < size; dz++) {
+                    int sz = localZ + dz;
+                    for (int dx = 0; dx < size; dx++) {
+                        var state = section.getBlockState(localX + dx, sy, sz);
+                        if (state.isAir()) continue;
                         if (state.is(Blocks.FIRE) || state.is(Blocks.SOUL_FIRE) || state.is(Blocks.LAVA)) {
                             ignited = true;
                         }
-                        if (state.hasBlockEntity()
-                            && level.getBlockEntity(pos) instanceof GasExhaustSource source) {
-                            double rate = source.gasRemovalRatePerSecond();
-                            if (Double.isFinite(rate) && rate > 0.0D) {
-                                // Non-directional exhaust (intake == exhaust): sink at the block's cell
-                                BlockPos intakePos = source.intakePosition();
-                                BlockPos exhaustPos = source.exhaustPosition();
-                                if (intakePos.equals(exhaustPos)) {
-                                    GasCell intakeCell = cellOf(intakePos);
-                                    exhaustRatesPerSecond.merge(intakeCell, rate, Double::sum);
+                        if (state.hasBlockEntity()) {
+                            cursor.set(baseX + dx, baseY + dy, baseZ + dz);
+                            if (level.getBlockEntity(cursor) instanceof GasExhaustSource source) {
+                                double rate = source.gasRemovalRatePerSecond();
+                                if (Double.isFinite(rate) && rate > 0.0D) {
+                                    BlockPos intakePos = source.intakePosition();
+                                    BlockPos exhaustPos = source.exhaustPosition();
+                                    if (intakePos.equals(exhaustPos)) {
+                                        exhaustRatesPerSecond.merge(cellOf(intakePos), rate, Double::sum);
+                                    } else {
+                                        directionalExhausts.add(source);
+                                    }
                                 }
-                                // Directional exhaust (intake != exhaust) is handled in applyDirectionalExhaust
                             }
                         }
                     }
                 }
             }
             if (ignited) ignitedCells.add(cell);
-            if (exhaustRate > 0.0D) exhaustRatesPerSecond.put(cell, exhaustRate);
         }
-        return new WorldCellFeatures(ignitedCells, exhaustRatesPerSecond);
+        return new WorldCellFeatures(ignitedCells, exhaustRatesPerSecond, directionalExhausts);
     }
 
-    private record WorldCellFeatures(Set<GasCell> ignitedCells, Map<GasCell, Double> exhaustRatesPerSecond) {}
+    private record WorldCellFeatures(
+        Set<GasCell> ignitedCells,
+        Map<GasCell, Double> exhaustRatesPerSecond,
+        java.util.List<GasExhaustSource> directionalExhausts
+    ) {}
 
     /** The block at the minimum corner of a cell; cell coordinates are in cells, not blocks. */
     public static BlockPos representativeBlock(GasCell cell) {

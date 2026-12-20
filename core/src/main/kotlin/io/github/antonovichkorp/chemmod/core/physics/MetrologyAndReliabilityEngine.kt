@@ -1,0 +1,119 @@
+package io.github.antonovichkorp.chemmod.core.physics
+
+import kotlin.math.exp
+import kotlin.math.pow
+import kotlin.math.sqrt
+
+data class SensorMeasurementResult(
+    val indicatedValue: Double,
+    val combinedStandardUncertainty: Double,
+    val expandedUncertainty95: Double,
+    val isSaturated: Boolean,
+)
+
+data class WeibullReliabilityResult(
+    val reliabilityAtTime: Double,
+    val failureProbabilityAtTime: Double,
+    val hazardRatePerHour: Double,
+    val lifecyclePhase: String,
+    val seriesSystemReliability: Double,
+    val parallelRedundantReliability: Double,
+)
+
+/**
+ * First-principles Metrology (GUM Uncertainty Budget, Sensor Bias/Drift/Hysteresis/Lag/Saturation)
+ * and Systems Reliability (Weibull Bathtub Curve & Series/Parallel Redundancy) engine.
+ *
+ * ZERO hardcoded instrument tables.
+ */
+object MetrologyAndReliabilityEngine {
+
+    /**
+     * Models a realistic physical sensor reading vs true measurand:
+     * 1st-order dynamic lag (tau), systematic bias, thermal drift, directional hysteresis,
+     * range saturation, and GUM combined/expanded uncertainty u_c = sqrt(sum(u_i^2)).
+     */
+    @JvmStatic
+    fun evaluateSensorReading(
+        trueValue: Double,
+        previousIndicatedValue: Double,
+        dtSeconds: Double,
+        sensorTimeConstantSeconds: Double,
+        systematicBias: Double,
+        thermalDriftPerK: Double,
+        tempDeltaFromCalibrationK: Double,
+        hysteresisHalfBand: Double,
+        minRange: Double,
+        maxRange: Double,
+        typeARepeatabilityStd: Double,
+        typeBCalibrationStd: Double,
+        quantizationResolutionStep: Double,
+    ): SensorMeasurementResult {
+        val alpha = if (sensorTimeConstantSeconds > 1.0e-9) {
+            1.0 - exp(-dtSeconds.coerceAtLeast(0.0) / sensorTimeConstantSeconds)
+        } else {
+            1.0
+        }
+        val laggedTrue = previousIndicatedValue + alpha * (trueValue - previousIndicatedValue)
+        val hystSign = if (trueValue >= previousIndicatedValue) -1.0 else 1.0
+        val raw = laggedTrue + systematicBias + thermalDriftPerK * tempDeltaFromCalibrationK +
+            hystSign * hysteresisHalfBand.coerceAtLeast(0.0)
+
+        val saturated = raw < minRange || raw > maxRange
+        val indicated = raw.coerceIn(minRange, maxRange)
+
+        // GUM rectangular distribution for resolution step: u_res = step / sqrt(12)
+        val uRes = quantizationResolutionStep.coerceAtLeast(0.0) / sqrt(12.0)
+        val uCombined = sqrt(
+            typeARepeatabilityStd.pow(2.0) +
+                typeBCalibrationStd.pow(2.0) +
+                uRes.pow(2.0)
+        )
+
+        return SensorMeasurementResult(
+            indicatedValue = indicated,
+            combinedStandardUncertainty = uCombined,
+            expandedUncertainty95 = 2.0 * uCombined,
+            isSaturated = saturated,
+        )
+    }
+
+    /**
+     * Weibull reliability R(t) = exp(-(t / eta)^beta), hazard rate h(t), bathtub-curve phase
+     * (beta < 1 infant mortality, beta == 1 random, beta > 1 wear-out), and N-component series vs parallel redundancy.
+     */
+    @JvmStatic
+    fun evaluateWeibullReliability(
+        operatingHours: Double,
+        scaleLifeEtaHours: Double,
+        shapeBeta: Double,
+        componentCountN: Int = 2,
+    ): WeibullReliabilityResult {
+        val t = operatingHours.coerceAtLeast(0.0)
+        val eta = scaleLifeEtaHours.coerceAtLeast(1.0e-3)
+        val beta = shapeBeta.coerceAtLeast(0.1)
+        val n = componentCountN.coerceAtLeast(1)
+
+        val r = exp(-(t / eta).pow(beta))
+        val f = 1.0 - r
+        val h = if (t > 0.0) (beta / eta) * (t / eta).pow(beta - 1.0) else 0.0
+
+        val phase = when {
+            beta < 0.95 -> "INFANT_MORTALITY"
+            beta <= 1.05 -> "RANDOM_CONSTANT_FAILURE"
+            else -> "WEAR_OUT_AGING"
+        }
+
+        val rSeries = r.pow(n.toDouble())
+        val rParallel = 1.0 - f.pow(n.toDouble())
+
+        return WeibullReliabilityResult(
+            reliabilityAtTime = r,
+            failureProbabilityAtTime = f,
+            hazardRatePerHour = h,
+            lifecyclePhase = phase,
+            seriesSystemReliability = rSeries,
+            parallelRedundantReliability = rParallel,
+        )
+    }
+}

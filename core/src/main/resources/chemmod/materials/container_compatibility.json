@@ -1,12 +1,83 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
+  "thermalLimits": [
+    {
+      "containerMaterial": "POLYETHYLENE",
+      "maxSafeTemperatureKelvin": 353.15,
+      "effect": "DESTROY",
+      "failureTimeSeconds": 15
+    },
+    {
+      "containerMaterial": "PLASTIC",
+      "maxSafeTemperatureKelvin": 353.15,
+      "effect": "DESTROY",
+      "failureTimeSeconds": 15
+    },
+    {
+      "containerMaterial": "PTFE",
+      "maxSafeTemperatureKelvin": 533.15,
+      "effect": "DESTROY",
+      "failureTimeSeconds": 25
+    },
+    {
+      "containerMaterial": "GLASS",
+      "maxSafeTemperatureKelvin": 773.15,
+      "effect": "DESTROY",
+      "failureTimeSeconds": 10
+    },
+    {
+      "containerMaterial": "STEEL",
+      "maxSafeTemperatureKelvin": 1273.15,
+      "effect": "DESTROY",
+      "failureTimeSeconds": 30
+    },
+    {
+      "containerMaterial": "CERAMIC",
+      "maxSafeTemperatureKelvin": 1773.15,
+      "effect": "DESTROY",
+      "failureTimeSeconds": 40
+    }
+  ],
   "rules": [
     {
-      "id": "chemmod:glass_hf_destruction",
+      "id": "chemmod:glass_fluorinated_acid_etch",
       "containerMaterial": "GLASS",
-      "substanceCanonicalKey": "81bd7e0c4db6b0e3033c5cdd2246d9ce5165d690790769ea72d024d1b5ff8571",
+      "hazardClass": "FLUORINATED_ACID",
+      "minTemperatureKelvin": 200.0,
       "effect": "DESTROY",
       "timeSeconds": 30
+    },
+    {
+      "id": "chemmod:glass_hot_alkali_etch",
+      "containerMaterial": "GLASS",
+      "hazardClass": "STRONG_ALKALI",
+      "minTemperatureKelvin": 333.15,
+      "effect": "CORRODE",
+      "timeSeconds": 120
+    },
+    {
+      "id": "chemmod:steel_mineral_acid_corrosion",
+      "containerMaterial": "STEEL",
+      "hazardClass": "STRONG_MINERAL_ACID",
+      "minTemperatureKelvin": 250.0,
+      "effect": "CORRODE",
+      "timeSeconds": 90
+    },
+    {
+      "id": "chemmod:steel_fluorinated_acid_corrosion",
+      "containerMaterial": "STEEL",
+      "hazardClass": "FLUORINATED_ACID",
+      "minTemperatureKelvin": 250.0,
+      "effect": "CORRODE",
+      "timeSeconds": 60
+    },
+    {
+      "id": "chemmod:ceramic_fluorinated_acid_etch",
+      "containerMaterial": "CERAMIC",
+      "hazardClass": "FLUORINATED_ACID",
+      "minTemperatureKelvin": 250.0,
+      "effect": "CORRODE",
+      "timeSeconds": 60
     }
   ]
 }

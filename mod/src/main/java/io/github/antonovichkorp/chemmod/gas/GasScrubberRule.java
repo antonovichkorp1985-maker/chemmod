@@ -1,23 +1,27 @@
 package io.github.antonovichkorp.chemmod.gas;
 
 import io.github.antonovichkorp.chemmod.core.Molecule;
+import io.github.antonovichkorp.chemmod.core.model.Element;
 import io.github.antonovichkorp.chemmod.core.model.ElementTable;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Property-based gas scrubber selectivity rule.
  *
- * <p>No substance lookup tables. Selectivity is derived from computed molecular properties:
- * acid-gas behavior (proton donation / Lewis acidity), toxicity classification, and reactivity.
- * Unknown species return {@code null} (no model) rather than a guessed boolean.
+ * <p>No substance lookup tables. Selectivity is derived strictly from element properties in
+ * {@link ElementTable} (valences, valence electrons, electronegativity) and molecular composition:
+ * noble gases and non-polar diatomics/hydrocarbons pass through; halogens, reactive chalcogen
+ * allotropes, acidic/basic/pnictide hydrides, non-metal oxides, and reactive halides/cyanides
+ * are absorbed. Unknown species return {@code null} (NO_MODEL) rather than a guessed boolean.
  */
 public final class GasScrubberRule {
     private static final ElementTable ELEMENTS = ElementTable.defaultTable();
 
-    /** Cached results for known species formulas. */
+    /** Cached results for evaluated species formulas. */
     private final Map<String, Boolean> cache = new LinkedHashMap<>();
 
     /** Default instance using built-in property model. */
@@ -30,8 +34,7 @@ public final class GasScrubberRule {
      * pass through, and {@code null} if the model has no opinion (unknown chemistry).
      */
     public Boolean shouldAbsorb(String formula) {
-        Boolean cached = cache.get(formula);
-        if (cached != null) return cached;
+        if (cache.containsKey(formula)) return cache.get(formula);
 
         Boolean result = computeAbsorption(formula);
         cache.put(formula, result);
@@ -54,79 +57,81 @@ public final class GasScrubberRule {
             return null;
         }
 
-        // Noble gases: never absorbed (inert)
-        if (composition.size() == 1) {
-            String element = composition.keySet().iterator().next();
-            if (Set.of("He", "Ne", "Ar", "Kr", "Xe", "Rn", "Og").contains(element)) {
-                return false;
-            }
-            // Diatomic homonuclear: N2, O2, H2, F2, Cl2 (Cl2 is reactive, handled below)
-            if (composition.get(element) == 2 && Set.of("N", "O", "H").contains(element)) {
-                return false;
-            }
+        List<Element> elements = new ArrayList<>(composition.size());
+        for (String symbol : composition.keySet()) {
+            Element element = ELEMENTS.find(symbol);
+            if (element == null) return null;
+            elements.add(element);
         }
 
-        // Acid gases: proton donors or Lewis acids that react with basic scrubber media
-        // CO2, SO2, H2S, HCl, HF, NO2, NO, CO (weak), HCN, etc.
+        // Single-element gases: derived from valence count and periodic group (valence electrons)
+        if (elements.size() == 1) {
+            Element element = elements.get(0);
+            int count = composition.get(element.getSymbol());
+            // Noble gases (only valence 0) are chemically inert
+            if (element.getValences().size() == 1 && element.getValences().get(0) == 0) {
+                return false;
+            }
+            // Group 17 diatomic/polyatomic halogens are strong oxidizers
+            if (element.getValenceElectrons() == 7) {
+                return true;
+            }
+            // Non-polar homonuclear diatomics (H2, N2, O2) pass through
+            if (count == 2) {
+                return false;
+            }
+            // Polyatomic reactive chalcogen allotropes (e.g. O3) are strong oxidizers
+            if (count >= 3 && element.getValenceElectrons() == 6) {
+                return true;
+            }
+            return null;
+        }
+
         boolean hasH = composition.containsKey("H");
         boolean hasO = composition.containsKey("O");
-        boolean hasS = composition.containsKey("S");
-        boolean hasCl = composition.containsKey("Cl");
-        boolean hasF = composition.containsKey("F");
-        boolean hasN = composition.containsKey("N");
         boolean hasC = composition.containsKey("C");
-        boolean hasP = composition.containsKey("P");
+        boolean hasN = composition.containsKey("N");
 
-        // Strong acid gases (always absorbed)
-        if (formula.equals("HCl") || formula.equals("HF") || formula.equals("HBr") || formula.equals("HI")) {
-            return true;
-        }
-        if (formula.equals("SO2") || formula.equals("SO3")) {
-            return true;
-        }
-        if (formula.equals("H2S") || formula.equals("H2Se") || formula.equals("H2Te")) {
-            return true;
-        }
-        if (formula.equals("CO2")) {
-            return true;
-        }
-        if (formula.equals("NO2") || formula.equals("NO")) {
-            return true;
-        }
-        if (formula.equals("Cl2") || formula.equals("F2")) {
-            return true; // Strong oxidizers, react with scrubber media
-        }
-        if (formula.equals("NH3")) {
-            return true; // Basic gas, absorbed by acid scrubbers
-        }
-        if (formula.equals("O3")) {
-            return true; // Strong oxidizer
-        }
-        if (formula.equals("PH3") || formula.equals("AsH3")) {
-            return true; // Toxic hydrides
-        }
-        if (formula.equals("HCN")) {
-            return true; // Weak acid, toxic
-        }
-        if (formula.equals("CO")) {
-            return true; // Weakly reactive, but typically scrubbed in safety contexts
+        // Pure hydrocarbons (C + H only): non-polar, not absorbed by acid/base scrubbers
+        boolean onlyCarbonHydrogen = elements.stream()
+            .allMatch(e -> e.getAtomicNumber() == 1 || e.getAtomicNumber() == 6);
+        if (onlyCarbonHydrogen) {
+            return false;
         }
 
-        // Heuristic: acidic oxides (non-metal + oxygen, no H)
-        if (hasO && !hasH && (hasC || hasS || hasN || hasP)) {
-            // CO2, SO2, SO3, NO2, N2O3, N2O5, P4O10, etc.
-            // But exclude things like H2O (has H), O2 (only O)
-            if (composition.size() >= 2) {
+        // Neutral water vapour (H2O) does not react with scrubber media
+        if (elements.size() == 2 && hasH && hasO && composition.get("H") == 2 && composition.get("O") == 1) {
+            return false;
+        }
+
+        // Binary reactive hydrides of group 15-17 non-metals (HX, H2S/H2Se, NH3/PH3/AsH3)
+        if (elements.size() == 2 && hasH) {
+            Element partner = elements.stream().filter(e -> e.getAtomicNumber() != 1).findFirst().orElse(null);
+            if (partner != null && partner.getValenceElectrons() >= 5 && partner.getValenceElectrons() <= 7) {
                 return true;
             }
         }
 
-        // Heuristic: halogen-containing reactive gases (ClF, ClF3, BrF3, etc.)
-        if ((hasCl || hasF || composition.containsKey("Br") || composition.containsKey("I")) && composition.size() >= 2) {
-            // Exclude simple diatomic halogens already handled
-            if (!(composition.size() == 1 && composition.values().iterator().next() == 2)) {
+        // Non-metal oxides (no H, contains O and at least one other electronegative non-metal)
+        if (hasO && !hasH) {
+            boolean allNonMetal = elements.stream().allMatch(e -> {
+                Double en = e.getElectronegativity();
+                return en != null && en >= 1.8;
+            });
+            if (allNonMetal) {
                 return true;
             }
+        }
+
+        // Reactive halogen-bearing compounds (acid halides, interhalogens, hydrolyzing halides)
+        boolean hasHalogen = elements.stream().anyMatch(e -> e.getValenceElectrons() == 7);
+        if (hasHalogen) {
+            return true;
+        }
+
+        // Volatile cyanides / nitriles (H + C + N)
+        if (hasH && hasC && hasN && elements.size() == 3) {
+            return true;
         }
 
         // Default: no model for this species

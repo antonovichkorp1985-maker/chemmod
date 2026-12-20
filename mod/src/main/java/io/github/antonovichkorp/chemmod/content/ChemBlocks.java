@@ -118,19 +118,6 @@ public final class ChemBlocks {
         )
     );
 
-    /** M3 vessel: actual vial slots, data-rule environment checks, and 1 Hz processing. */
-    public static final DeferredHolder<Block, ChemicalReactorBlock> CHEMICAL_REACTOR = BLOCKS.register(
-        "chemical_reactor",
-        () -> new ChemicalReactorBlock(
-            BlockBehaviour.Properties.of()
-                .mapColor(MapColor.COLOR_LIGHT_GRAY)
-                .requiresCorrectToolForDrops()
-                .strength(4.0F, 6.0F)
-                .sound(SoundType.METAL)
-                .noOcclusion()
-        )
-    );
-
     public static final DeferredHolder<Block, IngotMoldBlock> INGOT_MOLD = BLOCKS.register(
         "ingot_mold",
         () -> new IngotMoldBlock(
@@ -330,6 +317,57 @@ public final class ChemBlocks {
     public static final DeferredHolder<Block, ScrubberBlock> SCRUBBER = BLOCKS.register(
         "scrubber",
         () -> new ScrubberBlock()
+    );
+
+    /** Sub-block 16x16 pixel-grid conductive wire & nanoscale chip interconnect surface. */
+    public static final DeferredHolder<Block, WireTraceBlock> WIRE_TRACE = BLOCKS.register(
+        "wire_trace",
+        () -> new WireTraceBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .strength(0.8F, 2.0F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+        )
+    );
+
+    /** Natural underground crude oil reservoir seam (generates in Overworld strata). */
+    public static final DeferredHolder<Block, GeologicalDepositBlock> OIL_SHALE_DEPOSIT = BLOCKS.register(
+        "oil_shale_deposit",
+        () -> new GeologicalDepositBlock(
+            GeologicalDepositBlock.DepositKind.CRUDE_OIL,
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.COLOR_BLACK)
+                .requiresCorrectToolForDrops()
+                .strength(3.0F, 3.0F)
+                .sound(SoundType.DEEPSLATE)
+        )
+    );
+
+    /** Pressurized underground natural gas pocket (vents CH4/C2H6/H2S into WorldGasField when tapped or mined). */
+    public static final DeferredHolder<Block, GeologicalDepositBlock> NATURAL_GAS_POCKET = BLOCKS.register(
+        "natural_gas_pocket",
+        () -> new GeologicalDepositBlock(
+            GeologicalDepositBlock.DepositKind.NATURAL_GAS,
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.STONE)
+                .requiresCorrectToolForDrops()
+                .strength(2.5F, 2.5F)
+                .sound(SoundType.TUFF)
+        )
+    );
+
+    /** Subsurface chemical mineral & evaporite deposit (halite, sylvite, calcite, sulfur, pyrolusite, quartz). */
+    public static final DeferredHolder<Block, GeologicalDepositBlock> MINERAL_EVAPORITE_DEPOSIT = BLOCKS.register(
+        "mineral_evaporite_deposit",
+        () -> new GeologicalDepositBlock(
+            GeologicalDepositBlock.DepositKind.MINERAL_EVAPORITE,
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.QUARTZ)
+                .requiresCorrectToolForDrops()
+                .strength(2.8F, 3.0F)
+                .sound(SoundType.CALCITE)
+        )
     );
 
     private ChemBlocks() {}
