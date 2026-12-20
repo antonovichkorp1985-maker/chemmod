@@ -101,4 +101,25 @@ object SuperconductivityAndPlasmaEngine {
         val stages = max(1, kotlin.math.ceil(ln(ratio) / ln(alpha.coerceAtLeast(1.00001))).toInt())
         return IsotopeEnrichmentResult(alpha, stages, f1)
     }
+
+    /** Magnetic flux quantum Phi_0 = h / (2e) ≈ 2.067833848e-15 Wb. */
+    const val MAGNETIC_FLUX_QUANTUM_WB = 2.067833848e-15
+
+    /**
+     * DC SQUID (Superconducting Quantum Interference Device) Josephson junction critical current:
+     *   I_c(Phi) = 2 * I_0 * |cos(pi * Phi / Phi_0)|
+     * Returns Pair(fluxInQuanta, modulatedCriticalCurrentAmps).
+     */
+    @JvmStatic
+    fun evaluateSquidJosephson(
+        appliedMagneticFieldTesla: Double,
+        loopAreaM2: Double,
+        singleJunctionCriticalCurrentAmps: Double,
+    ): Pair<Double, Double> {
+        val fluxWb = appliedMagneticFieldTesla * loopAreaM2.coerceAtLeast(0.0)
+        val fluxQuanta = fluxWb / MAGNETIC_FLUX_QUANTUM_WB
+        val ic = 2.0 * singleJunctionCriticalCurrentAmps.coerceAtLeast(0.0) *
+            kotlin.math.abs(kotlin.math.cos(PI * fluxQuanta))
+        return fluxQuanta to ic
+    }
 }

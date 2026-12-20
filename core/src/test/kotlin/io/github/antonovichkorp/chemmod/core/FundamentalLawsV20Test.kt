@@ -16,6 +16,7 @@ import io.github.antonovichkorp.chemmod.core.physics.PhotonicsAndSemiconductorDe
 import io.github.antonovichkorp.chemmod.core.physics.PorousMembraneAndGranularEngine
 import io.github.antonovichkorp.chemmod.core.physics.QuantumPhysicsEngine
 import io.github.antonovichkorp.chemmod.core.physics.SolidStateAllotropyAndCryoVacuumEngine
+import io.github.antonovichkorp.chemmod.core.physics.SuperconductivityAndPlasmaEngine
 import io.github.antonovichkorp.chemmod.core.physics.WaveOpticsAndLaserEngine
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -437,5 +438,18 @@ class FundamentalLawsV20Test {
         assertTrue(lcls.felPhotonEnergyKeV in 5.0..12.0)
         assertTrue(lcls.saseMicrobunchingSaturated)
         assertTrue(lcls.coherentBrillianceBoostFactor > 1.0e6)
+
+        // Heart biomagnetic dipole (~5e-7 A*m^2): ~100 pT at 10 cm (detectable), ~1e-19 T at 1 km (impossible!)
+        val heartClose = QuantumPhysicsEngine.evaluateNvDiamondMagnetometryAndDipole(5.0e-7, 0.10)
+        val heart1Km = QuantumPhysicsEngine.evaluateNvDiamondMagnetometryAndDipole(5.0e-7, 1_000.0)
+        assertTrue(heartClose.detectableAboveNoise)
+        assertFalse(heart1Km.detectableAboveNoise)
+        assertTrue(heartClose.nvZeemanSplittingHz > 1.0)
+
+        // DC SQUID Josephson interference: at Phi = 0.5 Phi_0, critical current drops to 0!
+        val halfFluxField = (0.5 * SuperconductivityAndPlasmaEngine.MAGNETIC_FLUX_QUANTUM_WB) / 1.0e-6
+        val (quanta, icMin) = SuperconductivityAndPlasmaEngine.evaluateSquidJosephson(halfFluxField, 1.0e-6, 1.0e-5)
+        assertTrue(kotlin.math.abs(quanta - 0.5) < 1.0e-6)
+        assertTrue(icMin < 1.0e-12)
     }
 }

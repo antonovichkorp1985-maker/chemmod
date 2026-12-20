@@ -195,4 +195,44 @@ object QuantumPhysicsEngine {
     @JvmStatic
     fun casimirForceNewtons(plateAreaM2: Double, plateGapMeters: Double): Double =
         casimirPressurePa(plateGapMeters) * plateAreaM2.coerceAtLeast(0.0)
+
+    data class QuantumMagnetometryResult(
+        val dipoleFieldAtDistanceTesla: Double,
+        val nvZeemanSplittingHz: Double,
+        val lowerResonanceGHz: Double,
+        val upperResonanceGHz: Double,
+        val snrAgainstNoiseFloor: Double,
+        val detectableAboveNoise: Boolean,
+    )
+
+    /**
+     * Magnetic Dipole 1/r^3 Falloff & Room-Temperature NV-Center Diamond Quantum Magnetometry (Zeeman ODMR):
+     * - Axial dipole field: B(r) = (mu_0 * m) / (2 * pi * r^3)
+     * - NV- center zero-field splitting D = 2.87 GHz; Zeeman splitting delta_f = 2 * gamma_e * B (gamma_e ≈ 28 GHz/T).
+     * Explains why a human heart (~1e-10 T at 10 cm) is detectable up close with NV-diamond or SQUID sensors,
+     * yet drops by 10^9 at 1 km (far below femto-Tesla quantum & geomagnetic noise floors).
+     */
+    @JvmStatic
+    fun evaluateNvDiamondMagnetometryAndDipole(
+        sourceMagneticMomentAm2: Double,
+        distanceMeters: Double,
+        sensorNoiseFloorTesla: Double = 1.0e-12, // ~1 pT room-temp NV-diamond sensitivity
+    ): QuantumMagnetometryResult {
+        val mu0 = 4.0 * PI * 1.0e-7
+        val r = distanceMeters.coerceAtLeast(1.0e-4)
+        val bTesla = (mu0 * kotlin.math.abs(sourceMagneticMomentAm2)) / (2.0 * PI * r.pow(3.0))
+        val gammaEHzPerT = 28.02495e9
+        val splittingHz = 2.0 * gammaEHzPerT * bTesla
+        val dGHz = 2.87
+        val halfGHz = 0.5 * splittingHz / 1.0e9
+        val snr = bTesla / sensorNoiseFloorTesla.coerceAtLeast(1.0e-20)
+        return QuantumMagnetometryResult(
+            dipoleFieldAtDistanceTesla = bTesla,
+            nvZeemanSplittingHz = splittingHz,
+            lowerResonanceGHz = dGHz - halfGHz,
+            upperResonanceGHz = dGHz + halfGHz,
+            snrAgainstNoiseFloor = snr,
+            detectableAboveNoise = snr >= 3.0,
+        )
+    }
 }
