@@ -14,6 +14,8 @@ import io.github.antonovichkorp.chemmod.core.gas.IsoProcessType;
 import io.github.antonovichkorp.chemmod.core.periodic.LiveInorganicReaction;
 import io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine;
 import io.github.antonovichkorp.chemmod.core.periodic.PeriodicLaw;
+import io.github.antonovichkorp.chemmod.core.physics.FlameTestProfile;
+import io.github.antonovichkorp.chemmod.core.physics.LuminescenceEngine;
 import io.github.antonovichkorp.chemmod.gas.ChemAttachments;
 import io.github.antonovichkorp.chemmod.gas.WorldGasField;
 import io.github.antonovichkorp.chemmod.network.ChemicalReactionEffectPayload;
@@ -91,6 +93,19 @@ public final class WorldChemistryEvents {
             return;
         }
 
+        // Live Atomic Emission Flame Test: throwing any metal/boron salt vial into fire, campfire, or lava
+        // thermally excites valence electrons -> vivid colored flame plume (Li red, Na yellow, K lilac, Ba green, Cu teal, etc.)!
+        if (!itemEntity.isInWater() && (itemEntity.isOnFire() || nearHeat)) {
+            FlameTestProfile flame = LuminescenceEngine.evaluateFlameTest(contents.molecule());
+            if (flame != null) {
+                emitColoredFlamePlume(level, itemEntity.getX(), itemEntity.getY() + 0.15, itemEntity.getZ(), flame, formula);
+                if (itemEntity.tickCount >= 40) {
+                    itemEntity.discard();
+                }
+                return;
+            }
+        }
+
         if (!itemEntity.isInWater()) return;
         LiveInorganicReaction outcome = PeriodicInorganicEngine.reactWithWater(contents.molecule(), moles, 298.15);
         if (outcome == null) return;
@@ -106,10 +121,53 @@ public final class WorldChemistryEvents {
     public static void onIgniteUse(PlayerInteractEvent.RightClickBlock event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         ItemStack stack = event.getItemStack();
+        // Right-clicking fire, campfire, or lava with a substance vial performs a live Bunsen/flame test!
+        if (stack.is(ChemItems.SUBSTANCE_VIAL.get())) {
+            BlockState clicked = level.getBlockState(event.getPos());
+            BlockPos above = event.getPos().above();
+            boolean isFlameSource = clicked.is(Blocks.FIRE) || clicked.is(Blocks.SOUL_FIRE)
+                || clicked.is(Blocks.CAMPFIRE) || clicked.is(Blocks.SOUL_CAMPFIRE)
+                || clicked.is(Blocks.LAVA) || level.getBlockState(above).is(Blocks.FIRE);
+            if (isFlameSource) {
+                SubstanceContents contents = stack.get(ChemComponents.SUBSTANCE.get());
+                if (contents != null) {
+                    FlameTestProfile flame = LuminescenceEngine.evaluateFlameTest(contents.molecule());
+                    if (flame != null) {
+                        BlockPos pos = event.getPos();
+                        emitColoredFlamePlume(level, pos.getX() + 0.5, pos.getY() + 0.85, pos.getZ() + 0.5, flame, contents.molecule().formula());
+                        event.getEntity().displayClientMessage(
+                            net.minecraft.network.chat.Component.literal(String.format(
+                                java.util.Locale.ROOT,
+                                "Flame test [%s]: %s — %s (%.1f nm, %.2f eV)",
+                                contents.molecule().formula(), flame.getEmittingElementSymbol(),
+                                flame.getColorName(), flame.getWavelengthNm(), flame.getPhotonEnergyEv()
+                            )),
+                            true
+                        );
+                        event.setCanceled(true);
+                        return;
+                    }
+                }
+            }
+        }
         if (!stack.is(Items.FLINT_AND_STEEL) && !stack.is(Items.FIRE_CHARGE)) return;
         BlockPos target = event.getPos().relative(event.getFace() != null ? event.getFace() : net.minecraft.core.Direction.UP);
         WorldGasField gas = level.getData(ChemAttachments.GAS_FIELD.get());
         checkAndExplodeCell(level, gas, target);
+    }
+
+    private static void emitColoredFlamePlume(ServerLevel level, double x, double y, double z, FlameTestProfile flame, String formula) {
+        int rgb = flame.getFlameRgb();
+        float r = ((rgb >> 16) & 0xFF) / 255.0F;
+        float g = ((rgb >> 8) & 0xFF) / 255.0F;
+        float b = (rgb & 0xFF) / 255.0F;
+        DustParticleOptions coloredFlame = new DustParticleOptions(new Vector3f(r, g, b), 1.6F);
+        level.sendParticles(coloredFlame, x, y + 0.35, z, 24, 0.14, 0.45, 0.14, 0.02);
+        level.sendParticles(ParticleTypes.SMOKE, x, y + 0.65, z, 4, 0.10, 0.25, 0.10, 0.01);
+        level.playSound(null, BlockPos.containing(x, y, z), SoundEvents.FIRE_AMBIENT, SoundSource.BLOCKS, 0.5F, 1.4F);
+        FundamentalScienceLogger.log("FLAME_TEST", String.format(java.util.Locale.ROOT,
+            "%s -> %s emission: %s (%.1f nm, %.2f eV) at (%.1f,%.1f,%.1f)",
+            formula, flame.getEmittingElementSymbol(), flame.getColorName(), flame.getWavelengthNm(), flame.getPhotonEnergyEv(), x, y, z));
     }
 
     /** Executes a Periodic Law water reaction live in the world at (x, y, z). */

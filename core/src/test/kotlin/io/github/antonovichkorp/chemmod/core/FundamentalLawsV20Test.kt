@@ -6,6 +6,7 @@ import io.github.antonovichkorp.chemmod.core.physics.ContactWearAndFatigueEngine
 import io.github.antonovichkorp.chemmod.core.physics.DielectricsAndVacuumElectronicsEngine
 import io.github.antonovichkorp.chemmod.core.physics.EddyCurrentAndElectricalBreakdownEngine
 import io.github.antonovichkorp.chemmod.core.physics.EngineTribologyHydraulicsAndGeomechanicsEngine
+import io.github.antonovichkorp.chemmod.core.physics.LuminescenceEngine
 import io.github.antonovichkorp.chemmod.core.physics.MetrologyAndReliabilityEngine
 import io.github.antonovichkorp.chemmod.core.physics.NuclearPhysicsEngine
 import io.github.antonovichkorp.chemmod.core.physics.PhotonicsAndSemiconductorDeviceEngine
@@ -257,5 +258,21 @@ class FundamentalLawsV20Test {
         assertTrue(cherenkovWater.emitsCherenkovRadiation)
         assertTrue(cherenkovWater.cherenkovConeAngleDeg in 35.0..42.0)
         assertFalse(NuclearPhysicsEngine.evaluateCherenkovRadiation(0.50, 1.333).emitsCherenkovRadiation)
+    }
+
+    @Test
+    fun `atomic emission flame test colors for metal salts without substance tables`() {
+        val na = LuminescenceEngine.evaluateFlameTest(Molecule.fromSMILESlike("[Na+].[Cl-]"))!!
+        val k = LuminescenceEngine.evaluateFlameTest(Molecule.fromSMILESlike("[K+].[Cl-]"))!!
+        val cu = LuminescenceEngine.evaluateFlameTest(Molecule.fromSMILESlike("[Cu+2].[Cl-].[Cl-]"))!!
+        val ba = LuminescenceEngine.evaluateFlameTest(Molecule.fromSMILESlike("[Ba+2].[Cl-].[Cl-]"))!!
+        val li = LuminescenceEngine.evaluateFlameTest(Molecule.fromSMILESlike("[Li+].[Cl-]"))!!
+        assertEquals("Golden Yellow", na.colorName)
+        assertEquals("Lilac Violet", k.colorName)
+        assertEquals("Blue-Green", cu.colorName)
+        assertEquals("Apple Green", ba.colorName)
+        assertEquals("Crimson Red", li.colorName)
+        assertTrue(na.wavelengthNm in 585.0..595.0)
+        assertEquals(null, LuminescenceEngine.evaluateFlameTest(Molecule.fromSMILESlike("O")))
     }
 }

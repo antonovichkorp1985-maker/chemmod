@@ -25,6 +25,14 @@ data class LuminescenceProfile(
     val intensity: Double,
 )
 
+data class FlameTestProfile(
+    val emittingElementSymbol: String,
+    val wavelengthNm: Double,
+    val flameRgb: Int,
+    val colorName: String,
+    val photonEnergyEv: Double,
+)
+
 /**
  * First-principles Luminescence, Fluorescence, Radioluminescence & Incandescence engine
  * (ZERO substance tables).
@@ -124,6 +132,42 @@ object LuminescenceEngine {
         }
 
         return LuminescenceProfile(LuminescenceMechanism.NONE, null, null, 0.0)
+    }
+
+    /**
+     * Atomic Emission Flame Test (thermal excitation of valence electrons in a flame -> radiative relaxation
+     * E = h*c / lambda). Derived strictly from the emitting element's atomic number in the molecular graph,
+     * so ANY salt, oxide, hydroxide, or pure sample of that element (e.g. NaCl, Na2SO4, CuSO4, BaCl2, Li2CO3)
+     * automatically produces its characteristic flame color without any per-substance table!
+     */
+    @JvmStatic
+    fun evaluateFlameTest(molecule: Molecule): FlameTestProfile? {
+        // Priority: strong visible atomic emitters (alkali, alkaline-earth, Cu, B, Tl, Pb, Zn, In)
+        val atoms = molecule.graph.atoms
+        val candidates = atoms.mapNotNull { atom ->
+            val z = atom.element.atomicNumber
+            val sym = atom.element.symbol
+            when (z) {
+                3 -> FlameTestProfile(sym, 670.8, 0xE11D48, "Crimson Red", 1239.84 / 670.8)        // Li+
+                11 -> FlameTestProfile(sym, 589.3, 0xFACC15, "Golden Yellow", 1239.84 / 589.3)     // Na+ (D-doublet)
+                19 -> FlameTestProfile(sym, 404.4, 0xC084FC, "Lilac Violet", 1239.84 / 404.4)      // K+
+                37 -> FlameTestProfile(sym, 420.2, 0xA855F7, "Red-Violet", 1239.84 / 420.2)        // Rb+
+                55 -> FlameTestProfile(sym, 455.5, 0x38BDF8, "Sky Blue", 1239.84 / 455.5)          // Cs+
+                20 -> FlameTestProfile(sym, 622.0, 0xEA580C, "Brick Red", 1239.84 / 622.0)         // Ca2+
+                38 -> FlameTestProfile(sym, 650.0, 0xDC2626, "Carmine Red", 1239.84 / 650.0)       // Sr2+
+                56 -> FlameTestProfile(sym, 524.2, 0x84CC16, "Apple Green", 1239.84 / 524.2)       // Ba2+
+                29 -> FlameTestProfile(sym, 510.6, 0x14B8A6, "Blue-Green", 1239.84 / 510.6)        // Cu2+
+                5 -> FlameTestProfile(sym, 546.0, 0x22C55E, "Bright Green", 1239.84 / 546.0)       // B (borates)
+                81 -> FlameTestProfile(sym, 535.0, 0x60A5FA, "Pale Blue-Green", 1239.84 / 535.0)   // Tl+
+                82 -> FlameTestProfile(sym, 540.0, 0xA3E635, "Yellow-Green", 1239.84 / 540.0)      // Pb2+
+                30 -> FlameTestProfile(sym, 481.0, 0xE0F2FE, "Bluish White", 1239.84 / 481.0)      // Zn2+
+                49 -> FlameTestProfile(sym, 451.1, 0x4F46E5, "Indigo Blue", 1239.84 / 451.1)       // In3+
+                else -> null
+            }
+        }
+        if (candidates.isEmpty()) return null
+        // Na+ D-line dominates mixtures visually (classic analytical chemistry interference!), otherwise first emitter
+        return candidates.firstOrNull { it.emittingElementSymbol == "Na" } ?: candidates.first()
     }
 
     private fun wavelengthToRgb(wlNm: Double): Int = when {
