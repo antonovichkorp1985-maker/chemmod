@@ -177,4 +177,22 @@ object QuantumPhysicsEngine {
         val x = ((PLANCK_H * SPEED_OF_LIGHT) / (lam * BOLTZMANN_K * t)).coerceIn(1.0e-6, 700.0)
         return c1 / (lam.pow(5.0) * (exp(x) - 1.0))
     }
+
+    /**
+     * Casimir vacuum-fluctuation attractive pressure between two uncharged conducting plates
+     * separated by gap [plateGapMeters] in vacuum:
+     *   P_Casimir = -(pi^2 * hbar * c) / (240 * d^4)  [Pa, negative = attractive]
+     * Drives nanoscale MEMS stiction (~13 Pa at 100 nm, ~130 kPa at 10 nm);
+     * being an internal pairwise force, net center-of-mass thrust on a closed system remains strictly 0 N.
+     */
+    @JvmStatic
+    fun casimirPressurePa(plateGapMeters: Double): Double {
+        val d = plateGapMeters.coerceAtLeast(1.0e-11)
+        return -(PI * PI * REDUCED_PLANCK_HBAR * SPEED_OF_LIGHT) / (240.0 * d.pow(4.0))
+    }
+
+    /** Casimir attractive force (Newtons, negative = attractive) for plates of area [plateAreaM2] at gap [plateGapMeters]. */
+    @JvmStatic
+    fun casimirForceNewtons(plateAreaM2: Double, plateGapMeters: Double): Double =
+        casimirPressurePa(plateGapMeters) * plateAreaM2.coerceAtLeast(0.0)
 }

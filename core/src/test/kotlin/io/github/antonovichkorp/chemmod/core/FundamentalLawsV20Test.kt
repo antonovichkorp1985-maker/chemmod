@@ -12,6 +12,7 @@ import io.github.antonovichkorp.chemmod.core.physics.MetrologyAndReliabilityEngi
 import io.github.antonovichkorp.chemmod.core.physics.NuclearPhysicsEngine
 import io.github.antonovichkorp.chemmod.core.physics.PhotonicsAndSemiconductorDeviceEngine
 import io.github.antonovichkorp.chemmod.core.physics.PorousMembraneAndGranularEngine
+import io.github.antonovichkorp.chemmod.core.physics.QuantumPhysicsEngine
 import io.github.antonovichkorp.chemmod.core.physics.SolidStateAllotropyAndCryoVacuumEngine
 import io.github.antonovichkorp.chemmod.core.physics.WaveOpticsAndLaserEngine
 import kotlin.test.Test
@@ -334,5 +335,11 @@ class FundamentalLawsV20Test {
         assertTrue(ionAir.ehdIonicWindThrustNewtons > 0.1)
         assertEquals(0.0, ionVac.ehdIonicWindThrustNewtons)
         assertEquals(0.0, ionVac.vacuumPropellantlessThrustNewtons)
+
+        // Casimir effect: attractive vacuum fluctuation pressure (~ -130 kPa at 10 nm, ~ -0.013 Pa at 1 um)
+        val p10nm = QuantumPhysicsEngine.casimirPressurePa(10.0e-9)
+        val p100nm = QuantumPhysicsEngine.casimirPressurePa(100.0e-9)
+        assertTrue(p10nm < -100_000.0 && p10nm > -150_000.0, "Casimir at 10 nm should be ~ -130 kPa, got $p10nm")
+        assertTrue(kotlin.math.abs(p10nm / p100nm - 10_000.0) < 1.0, "Casimir scales strictly as 1/d^4")
     }
 }
