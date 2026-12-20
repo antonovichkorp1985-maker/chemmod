@@ -451,5 +451,13 @@ class FundamentalLawsV20Test {
         val (quanta, icMin) = SuperconductivityAndPlasmaEngine.evaluateSquidJosephson(halfFluxField, 1.0e-6, 1.0e-5)
         assertTrue(kotlin.math.abs(quanta - 0.5) < 1.0e-6)
         assertTrue(icMin < 1.0e-12)
+
+        // Planar vs FinFET vs GAA @ 12 nm gate + 8 cm^2 monolith vs 4-chiplet CoWoS
+        val planar = PhotonicsAndSemiconductorDeviceEngine.evaluateTransistorGateElectrostaticsAndChiplets(12.0, 6.0, 1.0, 1, 8.0, 4, 0.25)
+        val gaa = PhotonicsAndSemiconductorDeviceEngine.evaluateTransistorGateElectrostaticsAndChiplets(12.0, 6.0, 1.0, 4, 8.0, 4, 0.25)
+        assertTrue(planar.shortChannelDiblSevere)
+        assertFalse(gaa.shortChannelDiblSevere)
+        assertTrue(gaa.subthresholdSwingMvPerDec < planar.subthresholdSwingMvPerDec)
+        assertTrue(gaa.chipletYieldAdvantageFactor > 3.0)
     }
 }

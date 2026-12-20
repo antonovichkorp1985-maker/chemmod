@@ -59,6 +59,15 @@ data class ProcessorArchitectureResult(
     val gopsPerWatt: Double,
 )
 
+data class TransistorAndChipletResult(
+    val naturalScreeningLengthNm: Double,
+    val subthresholdSwingMvPerDec: Double,
+    val shortChannelDiblSevere: Boolean,
+    val monolithicDieYield: Double,
+    val chipletEffectiveYield: Double,
+    val chipletYieldAdvantageFactor: Double,
+)
+
 /**
  * First-principles Photonics, Nonlinear Optics (Pockels chi(2), Kerr chi(3), SHG),
  * Mach–Zehnder Interferometer Modulators, E/O ADC/DAC Bottleneck,
@@ -370,6 +379,51 @@ object PhotonicsAndSemiconductorDeviceEngine {
             estimatedThroughputGops = throughputGops,
             dynamicPowerWatts = powerWatts,
             gopsPerWatt = throughputGops / powerWatts,
+        )
+    }
+
+    /**
+     * Gate Electrostatic Control (Planar MOSFET -> FinFET -> GAA Nanosheet) & Chiplet/CoWoS Yield Physics:
+     * - Natural screening length lambda_nat = sqrt((eps_Si / (N_gate_sides * eps_ox)) * t_Si * t_ox)
+     *   (N_gate_sides = 1 planar, 3 FinFET, 4 Gate-All-Around nanosheet).
+     *   Short-channel DIBL / subthreshold leakage blows up unless L_gate >= 4 * lambda_nat!
+     * - Splitting a large monolithic area A into M chiplets on a 2.5D silicon interposer (CoWoS)
+     *   boosts known-good-die yield from exp(-D0*A) to exp(-D0*A/M) * Y_interposer.
+     */
+    @JvmStatic
+    fun evaluateTransistorGateElectrostaticsAndChiplets(
+        gateLengthNm: Double,
+        channelThicknessNm: Double,
+        equivalentOxideThicknessNm: Double,
+        gateWrappedSides: Int, // 1 = Planar, 3 = FinFET, 4 = GAA Nanosheet
+        totalSiliconAreaCm2: Double,
+        chipletCountM: Int,
+        defectDensityPerCm2: Double,
+        interposerAssemblyYield: Double = 0.94,
+        epsSiOverEpsOx: Double = 3.0, // Si (11.7) / SiO2 (3.9) ≈ 3.0
+    ): TransistorAndChipletResult {
+        val sides = gateWrappedSides.coerceIn(1, 4)
+        val lambdaNat = kotlin.math.sqrt((epsSiOverEpsOx / sides.toDouble()) *
+            channelThicknessNm.coerceAtLeast(0.5) * equivalentOxideThicknessNm.coerceAtLeast(0.3))
+        val ratio = gateLengthNm.coerceAtLeast(1.0) / lambdaNat.coerceAtLeast(0.1)
+        // Ideal room-temp Boltzmann subthreshold swing = 60 mV/dec; degrades sharply when L_gate < 4 * lambda_nat
+        val ssMvPerDec = 60.0 * (1.0 + 1.8 * exp(-0.45 * ratio))
+        val diblSevere = ratio < 3.5
+
+        val d0 = defectDensityPerCm2.coerceAtLeast(0.0)
+        val a = totalSiliconAreaCm2.coerceAtLeast(0.01)
+        val m = chipletCountM.coerceAtLeast(1)
+        val monoYield = exp(-d0 * a)
+        val chipletYield = exp(-d0 * (a / m.toDouble())) * (if (m > 1) interposerAssemblyYield.coerceIn(0.5, 1.0) else 1.0)
+        val advantage = chipletYield / monoYield.coerceAtLeast(1.0e-12)
+
+        return TransistorAndChipletResult(
+            naturalScreeningLengthNm = lambdaNat,
+            subthresholdSwingMvPerDec = ssMvPerDec,
+            shortChannelDiblSevere = diblSevere,
+            monolithicDieYield = monoYield,
+            chipletEffectiveYield = chipletYield,
+            chipletYieldAdvantageFactor = advantage,
         )
     }
 }
