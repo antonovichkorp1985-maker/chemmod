@@ -353,4 +353,69 @@ class FundamentalLawsV20Test {
         assertTrue(chiLox > 0.002 && chiLox < 0.006, "Liquid O2 chi should be ~3.5e-3, got $chiLox")
         assertTrue(chiLox > chiGasO2 * 2_000.0)
     }
+
+    @Test
+    fun `custom CPU architecture physics (x86 vs RISC-V vs reversible ternary) and contact material transfer (writing, scratching, footprints)`() {
+        val x86Like = PhotonicsAndSemiconductorDeviceEngine.evaluateProcessorArchitecture(
+            temperatureKelvin = 330.0,
+            variableLengthInstructionSpanBytes = 15,
+            architecturalRegisterCount = 16,
+            pipelineStages = 19,
+        )
+        val riscVLike = PhotonicsAndSemiconductorDeviceEngine.evaluateProcessorArchitecture(
+            temperatureKelvin = 330.0,
+            variableLengthInstructionSpanBytes = 1,
+            architecturalRegisterCount = 31,
+            pipelineStages = 10,
+        )
+        val customReversibleTernary = PhotonicsAndSemiconductorDeviceEngine.evaluateProcessorArchitecture(
+            temperatureKelvin = 330.0,
+            variableLengthInstructionSpanBytes = 1,
+            architecturalRegisterCount = 64,
+            pipelineStages = 8,
+            reversibleLogic = true,
+            radixBase = 3,
+        )
+        assertTrue(x86Like.decoderAreaOverheadFactor > riscVLike.decoderAreaOverheadFactor * 2.0)
+        assertTrue(riscVLike.gopsPerWatt > x86Like.gopsPerWatt * 2.0)
+        assertTrue(customReversibleTernary.gopsPerWatt > riscVLike.gopsPerWatt * 4.0)
+        assertEquals(0.0, customReversibleTernary.landauerMinBitEnergyJoules)
+        assertTrue(riscVLike.landauerMinBitEnergyJoules > 2.0e-21)
+
+        val pencil = ContactWearAndFatigueEngine.evaluateContactMaterialTransfer(
+            toolMohsHardness = 1.5, // graphite
+            substrateMohsHardness = 3.0, // fibrous paper/slate
+            toolDensityKgPerM3 = 2_260.0,
+            normalForceNewtons = 2.0,
+            strokeLengthMeters = 0.25,
+        )
+        val diamond = ContactWearAndFatigueEngine.evaluateContactMaterialTransfer(
+            toolMohsHardness = 10.0,
+            substrateMohsHardness = 5.5, // glass
+            toolDensityKgPerM3 = 3_510.0,
+            normalForceNewtons = 3.0,
+            strokeLengthMeters = 0.1,
+        )
+        val marker = ContactWearAndFatigueEngine.evaluateContactMaterialTransfer(
+            toolMohsHardness = 1.0,
+            substrateMohsHardness = 5.5,
+            toolDensityKgPerM3 = 1_000.0,
+            normalForceNewtons = 0.5,
+            strokeLengthMeters = 0.2,
+            isLiquidInkWetting = true,
+            wettingContactAngleDeg = 25.0,
+        )
+        assertEquals("ADHESIVE_WRITING_TRANSFER", pencil.transferMode)
+        assertTrue(pencil.leavesVisibleMark)
+        assertEquals("ABRASIVE_SCRATCH_ENGRAVING", diamond.transferMode)
+        assertTrue(diamond.scratchesSubstrate)
+        assertEquals("LIQUID_WETTING_MARK", marker.transferMode)
+        assertTrue(marker.leavesVisibleMark)
+
+        val step1 = ContactWearAndFatigueEngine.evaluateFootprintStepDecay(2.0, 1)
+        val step12 = ContactWearAndFatigueEngine.evaluateFootprintStepDecay(2.0, 12)
+        assertTrue(step1.footprintVisible)
+        assertFalse(step12.footprintVisible)
+        assertTrue(step1.depositedMassGrams > step12.depositedMassGrams * 20.0)
+    }
 }

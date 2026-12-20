@@ -20,6 +20,19 @@ data class FatigueAndCrackGrowthResult(
     val parisCrackGrowthPerCycleMeters: Double,
 )
 
+data class ContactMaterialTransferResult(
+    val transferMode: String,
+    val transferredMassGrams: Double,
+    val leavesVisibleMark: Boolean,
+    val scratchesSubstrate: Boolean,
+)
+
+data class FootprintTransferStepResult(
+    val depositedMassGrams: Double,
+    val remainingCarriedMassGrams: Double,
+    val footprintVisible: Boolean,
+)
+
 /**
  * First-principles Contact Mechanics (Hertz), Adhesive/Abrasive Wear (Archard),
  * Cyclic Fatigue (Wöhler/Basquin S–N & Palmgren–Miner), and Fatigue Crack Propagation (Paris' Law).
@@ -104,6 +117,93 @@ object ContactWearAndFatigueEngine {
             minerCumulativeDamage = totalDamage,
             fatigueFailurePredicted = totalDamage >= 1.0,
             parisCrackGrowthPerCycleMeters = daDn,
+        )
+    }
+
+    /**
+     * Unified Contact Material Transfer law (explains graphite pencil on paper, chalk on slate,
+     * ink/marker wetting, and diamond/steel scratching glass — ZERO hardcoded tool items):
+     * - If liquid ink/pigment wets the surface (contactAngle < 90°): leaves a continuous wetted mark.
+     * - If solid tool hardness H_tool < substrate hardness H_sub (e.g. graphite/chalk on paper/board):
+     *   Archard micro-wear transfers a visible layer of the tool onto the substrate (writing!).
+     * - If H_tool > H_sub * 1.15 (e.g. diamond/quartz on glass/metal): tool scores/scratches the substrate.
+     */
+    @JvmStatic
+    fun evaluateContactMaterialTransfer(
+        toolMohsHardness: Double,
+        substrateMohsHardness: Double,
+        toolDensityKgPerM3: Double,
+        normalForceNewtons: Double,
+        strokeLengthMeters: Double,
+        substrateRoughnessFactor: Double = 1.0,
+        isLiquidInkWetting: Boolean = false,
+        wettingContactAngleDeg: Double = 30.0,
+    ): ContactMaterialTransferResult {
+        if (isLiquidInkWetting && wettingContactAngleDeg < 90.0) {
+            val inkGrams = (0.002 * strokeLengthMeters.coerceAtLeast(0.0) * (1.0 - wettingContactAngleDeg / 120.0))
+                .coerceAtLeast(0.0)
+            return ContactMaterialTransferResult(
+                transferMode = "LIQUID_WETTING_MARK",
+                transferredMassGrams = inkGrams,
+                leavesVisibleMark = inkGrams >= 1.0e-5,
+                scratchesSubstrate = false,
+            )
+        }
+
+        val hToolPa = (toolMohsHardness.coerceAtLeast(0.5).pow(3.0) * 1.0e7)
+        val rough = substrateRoughnessFactor.coerceIn(0.05, 5.0)
+        return when {
+            toolMohsHardness < substrateMohsHardness -> {
+                // Soft solid transfers onto rougher/harder surface (pencil graphite, chalk, talc)
+                val wearVolM3 = (5.0e-3 * rough * normalForceNewtons.coerceAtLeast(0.0) * strokeLengthMeters.coerceAtLeast(0.0)) / hToolPa
+                val massGrams = wearVolM3 * toolDensityKgPerM3.coerceAtLeast(500.0) * 1_000.0
+                ContactMaterialTransferResult(
+                    transferMode = "ADHESIVE_WRITING_TRANSFER",
+                    transferredMassGrams = massGrams,
+                    leavesVisibleMark = massGrams >= 1.0e-5,
+                    scratchesSubstrate = false,
+                )
+            }
+            toolMohsHardness > substrateMohsHardness * 1.15 -> {
+                ContactMaterialTransferResult(
+                    transferMode = "ABRASIVE_SCRATCH_ENGRAVING",
+                    transferredMassGrams = 0.0,
+                    leavesVisibleMark = normalForceNewtons >= 0.5 && strokeLengthMeters > 0.0,
+                    scratchesSubstrate = true,
+                )
+            }
+            else -> ContactMaterialTransferResult(
+                transferMode = "NO_SIGNIFICANT_TRANSFER",
+                transferredMassGrams = 0.0,
+                leavesVisibleMark = false,
+                scratchesSubstrate = false,
+            )
+        }
+    }
+
+    /**
+     * Multi-step contact pickup & deposition decay (footprints tracking sand, mud, snow, chalk dust,
+     * or chemical/radioactive powder indoors):
+     * Each step deposits fraction f_dep of carried mass onto the floor:
+     *   deposited(k) = m_0 * f_dep * (1 - f_dep)^(k - 1), remaining(k) = m_0 * (1 - f_dep)^k.
+     */
+    @JvmStatic
+    fun evaluateFootprintStepDecay(
+        initialCarriedMassGrams: Double,
+        stepNumberK: Int,
+        depositFractionPerStep: Double = 0.28,
+        visibilityThresholdGrams: Double = 0.05,
+    ): FootprintTransferStepResult {
+        val k = stepNumberK.coerceAtLeast(1)
+        val f = depositFractionPerStep.coerceIn(0.01, 0.99)
+        val m0 = initialCarriedMassGrams.coerceAtLeast(0.0)
+        val remainingBefore = m0 * (1.0 - f).pow((k - 1).toDouble())
+        val deposited = remainingBefore * f
+        val remainingAfter = remainingBefore - deposited
+        return FootprintTransferStepResult(
+            depositedMassGrams = deposited,
+            remainingCarriedMassGrams = remainingAfter,
+            footprintVisible = deposited >= visibilityThresholdGrams,
         )
     }
 }

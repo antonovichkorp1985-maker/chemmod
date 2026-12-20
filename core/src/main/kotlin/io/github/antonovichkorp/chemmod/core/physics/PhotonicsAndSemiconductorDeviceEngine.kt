@@ -48,6 +48,17 @@ data class WaferYieldResult(
     val offChipEnergyPenaltyFactor: Double,
 )
 
+data class ProcessorArchitectureResult(
+    val landauerMinBitEnergyJoules: Double,
+    val decoderAreaOverheadFactor: Double,
+    val effectiveCpi: Double,
+    val amatCycles: Double,
+    val pollackPerformanceIndex: Double,
+    val estimatedThroughputGops: Double,
+    val dynamicPowerWatts: Double,
+    val gopsPerWatt: Double,
+)
+
 /**
  * First-principles Photonics, Nonlinear Optics (Pockels chi(2), Kerr chi(3), SHG),
  * Mach–Zehnder Interferometer Modulators, E/O ADC/DAC Bottleneck,
@@ -290,6 +301,75 @@ object PhotonicsAndSemiconductorDeviceEngine {
             poissonDieYield = poisson,
             redundantWaferScaleYield = waferScaleYield.coerceIn(0.0, 1.0),
             offChipEnergyPenaltyFactor = memPenalty,
+        )
+    }
+
+    /**
+     * First-principles Computer Architecture Physics (supports ANY player-designed ISA:
+     * CISC/x86-like, RISC/ARM/RISC-V-like, VLIW, dataflow, ternary, or reversible computing):
+     * - Landauer thermodynamic limit: E_min = k_B * T * ln(2) per irreversible bit erasure (0 for reversible logic)
+     * - Decoder overhead from variable-length vs fixed-length instruction encoding
+     * - Pipeline CPI with branch misprediction penalty: CPI = CPI_base + f_branch * p_miss * N_stages + mem_stalls
+     * - Memory hierarchy AMAT = t_L1 + m_L1 * (t_L2 + m_L2 * t_DRAM) (larger register file cuts memory traffic)
+     * - Pollack's Rule: single-core perf scales as sqrt(Area) while power scales linearly with Area * V^2 * f.
+     */
+    @JvmStatic
+    fun evaluateProcessorArchitecture(
+        temperatureKelvin: Double,
+        variableLengthInstructionSpanBytes: Int, // 1 for fixed 32-bit RISC-V/ARM, up to 15 for x86 CISC
+        architecturalRegisterCount: Int,         // e.g. 16 (x86), 31 (ARM/RISC-V), 64+ (custom)
+        pipelineStages: Int,
+        branchFraction: Double = 0.18,
+        branchMispredictRate: Double = 0.03,
+        l1MissRate: Double = 0.04,
+        l2MissRate: Double = 0.15,
+        l1LatencyCycles: Double = 3.0,
+        l2LatencyCycles: Double = 12.0,
+        dramLatencyCycles: Double = 140.0,
+        clockFrequencyGHz: Double = 3.5,
+        coreAreaMm2: Double = 12.0,
+        supplyVoltageVolts: Double = 0.9,
+        reversibleLogic: Boolean = false,
+        radixBase: Int = 2, // 2 = binary, 3 = ternary (higher info density per wire: ln(3)/ln(2))
+    ): ProcessorArchitectureResult {
+        val t = temperatureKelvin.coerceAtLeast(0.01)
+        val landauerJ = if (reversibleLogic) 0.0 else BOLTZMANN_J_K * t * kotlin.math.ln(radixBase.coerceAtLeast(2).toDouble())
+
+        // Variable-length instruction decoding (e.g. 1..15 bytes in x86) requires parallel prefix decoders + uop cache
+        val span = variableLengthInstructionSpanBytes.coerceAtLeast(1)
+        val decoderOverhead = 1.0 + 0.14 * (span - 1).toDouble()
+
+        // More architectural registers reduce load/store memory spill traffic (~1 / sqrt(regs / 16))
+        val regTrafficFactor = kotlin.math.sqrt(16.0 / architecturalRegisterCount.coerceAtLeast(4).toDouble()).coerceIn(0.4, 2.0)
+        val amat = l1LatencyCycles + l1MissRate.coerceIn(0.0, 1.0) *
+            (l2LatencyCycles + l2MissRate.coerceIn(0.0, 1.0) * dramLatencyCycles)
+
+        val stages = pipelineStages.coerceAtLeast(1)
+        val branchPenalty = branchFraction.coerceIn(0.0, 0.5) * branchMispredictRate.coerceIn(0.0, 1.0) * stages
+        val memStallCycles = 0.25 * regTrafficFactor * (amat - l1LatencyCycles).coerceAtLeast(0.0) * 0.15
+        val baseCpi = (1.0 / (kotlin.math.sqrt(coreAreaMm2.coerceAtLeast(0.5)) / 2.0)).coerceIn(0.25, 2.5)
+        val effectiveCpi = baseCpi + branchPenalty + memStallCycles
+
+        val radixDensityBonus = kotlin.math.ln(radixBase.coerceAtLeast(2).toDouble()) / kotlin.math.ln(2.0)
+        val ipc = (1.0 / effectiveCpi) * radixDensityBonus
+        val throughputGops = clockFrequencyGHz.coerceAtLeast(0.001) * ipc
+
+        // Pollack's Rule: useful perf ~ sqrt(A), while switching power ~ A * decoderOverhead * V^2 * f
+        val pollackIdx = kotlin.math.sqrt(coreAreaMm2.coerceAtLeast(0.1)) / decoderOverhead
+        val revPowerScale = if (reversibleLogic) 0.15 else 1.0
+        val powerWatts = (0.35 * coreAreaMm2.coerceAtLeast(0.1) * decoderOverhead *
+            supplyVoltageVolts.coerceAtLeast(0.2).pow(2.0) * clockFrequencyGHz.coerceAtLeast(0.001) * revPowerScale)
+            .coerceAtLeast(1.0e-6)
+
+        return ProcessorArchitectureResult(
+            landauerMinBitEnergyJoules = landauerJ,
+            decoderAreaOverheadFactor = decoderOverhead,
+            effectiveCpi = effectiveCpi,
+            amatCycles = amat,
+            pollackPerformanceIndex = pollackIdx,
+            estimatedThroughputGops = throughputGops,
+            dynamicPowerWatts = powerWatts,
+            gopsPerWatt = throughputGops / powerWatts,
         )
     }
 }
