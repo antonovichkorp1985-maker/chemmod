@@ -332,4 +332,50 @@ object NuclearPhysicsEngine {
         val sin2 = (1.0 - cosTheta * cosTheta).coerceAtLeast(0.0)
         return CherenkovRadiationResult(betaThresh, true, thetaDeg, sin2)
     }
+
+    data class IcfImplosionAndAlphaHeatingResult(
+        val atwoodNumber: Double,
+        val rayleighTaylorGrowthRatePerSec: Double,
+        val ablationPressureGPa: Double,
+        val hotspotArealDensityGPerCm2: Double,
+        val alphaSelfHeatingBootstrapIgnition: Boolean,
+    )
+
+    /**
+     * Inertial Confinement Fusion (ICF / NIF) hydrodynamics & ignition physics:
+     * - Rayleigh–Taylor instability growth rate: gamma_RT = sqrt(A * g * k), Atwood A = (rho2 - rho1)/(rho2 + rho1)
+     * - Laser/X-ray ablation rocket pressure P_abl (GPa)
+     * - Hotspot areal density rho*R (g/cm^2): >= 0.3 g/cm^2 stops 3.5 MeV He-4 alpha particles inside the core,
+     *   triggering runaway alpha-particle self-heating (bootstrap ignition & burn wave).
+     */
+    @JvmStatic
+    fun evaluateIcfImplosionAndAlphaHeating(
+        heavyDensityKgPerM3: Double,
+        lightDensityKgPerM3: Double,
+        implosionAccelerationMPerS2: Double,
+        perturbationWavelengthMeters: Double,
+        absorbedIntensityWPerCm2: Double,
+        hotspotDensityGPerCm3: Double,
+        hotspotRadiusCm: Double,
+        hotspotTempKeV: Double,
+    ): IcfImplosionAndAlphaHeatingResult {
+        val rho2 = heavyDensityKgPerM3.coerceAtLeast(1.0e-6)
+        val rho1 = lightDensityKgPerM3.coerceAtLeast(0.0)
+        val atwood = ((rho2 - rho1) / (rho2 + rho1)).coerceIn(-1.0, 1.0)
+        val k = (2.0 * kotlin.math.PI) / perturbationWavelengthMeters.coerceAtLeast(1.0e-9)
+        val gammaRt = if (atwood > 0.0) sqrt(atwood * implosionAccelerationMPerS2.coerceAtLeast(0.0) * k) else 0.0
+
+        // Standard ICF ablation pressure scaling: P_abl(GPa) ≈ 1200 * (I / 1e14 W/cm^2)^(2/3)
+        val pAblGPa = 1_200.0 * (absorbedIntensityWPerCm2.coerceAtLeast(0.0) / 1.0e14).pow(2.0 / 3.0)
+        val rhoR = hotspotDensityGPerCm3.coerceAtLeast(0.0) * hotspotRadiusCm.coerceAtLeast(0.0)
+        val bootstrapIgnition = rhoR >= 0.30 && hotspotTempKeV >= 4.0
+
+        return IcfImplosionAndAlphaHeatingResult(
+            atwoodNumber = atwood,
+            rayleighTaylorGrowthRatePerSec = gammaRt,
+            ablationPressureGPa = pAblGPa,
+            hotspotArealDensityGPerCm2 = rhoR,
+            alphaSelfHeatingBootstrapIgnition = bootstrapIgnition,
+        )
+    }
 }

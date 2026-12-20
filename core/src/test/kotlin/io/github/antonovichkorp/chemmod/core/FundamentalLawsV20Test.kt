@@ -286,4 +286,53 @@ class FundamentalLawsV20Test {
         val recoveredE = BlastShockwaveModel.estimateEnergyFromSedovRadius(trinity.shockRadiusMeters, 1.225, 0.016, 1.4)
         assertTrue(kotlin.math.abs(recoveredE - 8.4e13) / 8.4e13 < 1.0e-6)
     }
+
+    @Test
+    fun `v2_2 deep laws TIS roughness, immersion NA, anomalous dispersion, HHG attosecond, RTI alpha-heating, streak camera, and ionocraft`() {
+        val euvSmooth = WaveOpticsAndLaserEngine.evaluateSurfaceRoughnessTisAndImmersion(13.5, 0.1, 0.0, 1.44, 1.2)
+        val euvRough = WaveOpticsAndLaserEngine.evaluateSurfaceRoughnessTisAndImmersion(13.5, 1.5, 0.0, 1.44, 1.2)
+        assertTrue(euvSmooth.specularRetentionFraction > 0.98)
+        assertTrue(euvRough.totalIntegratedScatterFraction > 0.80, "1.5 nm roughness ruins 13.5 nm EUV mirror")
+        assertTrue(euvSmooth.immersionNumericalAperture > 1.3)
+
+        val anomalous = WaveOpticsAndLaserEngine.evaluateDispersionAndVelocities(1.0, -1.5)
+        assertTrue(anomalous.anomalousDispersion)
+        assertTrue(anomalous.apparentSuperluminalGroupPeak)
+        assertEquals(299_792_458.0, anomalous.signalFrontSpeedLimitMPerS)
+
+        val hhg = WaveOpticsAndLaserEngine.evaluateAttosecondHhg(1.0e-16, 21.56, 3.0e14, 0.8)
+        assertTrue(hhg.hhgCutoffPhotonEnergyEv > 50.0)
+        assertTrue(hhg.canSupportAttosecondPulse)
+
+        val nifCore = NuclearPhysicsEngine.evaluateIcfImplosionAndAlphaHeating(
+            heavyDensityKgPerM3 = 1_000.0,
+            lightDensityKgPerM3 = 100.0,
+            implosionAccelerationMPerS2 = 1.0e14,
+            perturbationWavelengthMeters = 1.0e-5,
+            absorbedIntensityWPerCm2 = 5.0e14,
+            hotspotDensityGPerCm3 = 100.0,
+            hotspotRadiusCm = 0.0035, // rho*R = 0.35 g/cm^2 >= 0.30!
+            hotspotTempKeV = 5.5,
+        )
+        assertTrue(nifCore.rayleighTaylorGrowthRatePerSec > 1.0e9)
+        assertTrue(nifCore.alphaSelfHeatingBootstrapIgnition)
+
+        val streak = DielectricsAndVacuumElectronicsEngine.evaluateStreakDeflectionAndApparentSpeed(
+            deflectionFieldVPerM = 5.0e5,
+            plateLengthMeters = 0.05,
+            electronSpeedMPerS = 5.0e7,
+            sweepSpeedMPerS = 1.0e8,
+            spatialPixelPitchMeters = 1.0e-5,
+            emitterBetaOverC = 0.98,
+            viewingAngleRad = 0.2,
+        )
+        assertTrue(streak.electronDeflectionMeters > 0.0)
+        assertTrue(streak.appearsSuperluminal)
+
+        val ionAir = DielectricsAndVacuumElectronicsEngine.evaluateIonocraftAndElectret(0.002, 0.03, 101_325.0)
+        val ionVac = DielectricsAndVacuumElectronicsEngine.evaluateIonocraftAndElectret(0.002, 0.03, 1.0e-4)
+        assertTrue(ionAir.ehdIonicWindThrustNewtons > 0.1)
+        assertEquals(0.0, ionVac.ehdIonicWindThrustNewtons)
+        assertEquals(0.0, ionVac.vacuumPropellantlessThrustNewtons)
+    }
 }

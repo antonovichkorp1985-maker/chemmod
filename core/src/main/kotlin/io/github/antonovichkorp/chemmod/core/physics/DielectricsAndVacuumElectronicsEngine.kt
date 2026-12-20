@@ -19,6 +19,19 @@ data class VacuumTubeEmissionResult(
     val operatingRegime: String,
 )
 
+data class StreakCameraAndRelativisticOpticsResult(
+    val electronDeflectionMeters: Double,
+    val temporalResolutionSeconds: Double,
+    val apparentTransverseSpeedOverC: Double,
+    val appearsSuperluminal: Boolean,
+)
+
+data class IonocraftAndElectretResult(
+    val ehdIonicWindThrustNewtons: Double,
+    val vacuumPropellantlessThrustNewtons: Double,
+    val electretSurfaceFieldVPerM: Double,
+)
+
 /**
  * First-principles Electrostatics in Matter (Dielectric Polarization, Breakdown, Triboelectric ESD)
  * and Vacuum Electronics (Richardson–Dushman Thermionic Emission & Child–Langmuir 3/2-Power Law).
@@ -98,6 +111,68 @@ object DielectricsAndVacuumElectronicsEngine {
             childLangmuirSpaceChargeLimitAPerM2 = jChild,
             actualCurrentDensityAPerM2 = actual,
             operatingRegime = regime,
+        )
+    }
+
+    /**
+     * Streak-camera / CRT transverse electrostatic beam deflection:
+     *   y = (e * E * L^2) / (2 * m_e * v_0^2)
+     * Converts femtosecond/picosecond time into spatial screen position, plus relativistic
+     * apparent superluminal transverse velocity: beta_app = beta * sin(theta) / (1 - beta * cos(theta)).
+     */
+    @JvmStatic
+    fun evaluateStreakDeflectionAndApparentSpeed(
+        deflectionFieldVPerM: Double,
+        plateLengthMeters: Double,
+        electronSpeedMPerS: Double,
+        sweepSpeedMPerS: Double,
+        spatialPixelPitchMeters: Double,
+        emitterBetaOverC: Double,
+        viewingAngleRad: Double,
+    ): StreakCameraAndRelativisticOpticsResult {
+        val v0 = electronSpeedMPerS.coerceAtLeast(1.0e4)
+        val l = plateLengthMeters.coerceAtLeast(0.0)
+        val y = (ELEMENTARY_CHARGE_C * kotlin.math.abs(deflectionFieldVPerM) * l * l) / (2.0 * ELECTRON_MASS_KG * v0 * v0)
+        val dtRes = spatialPixelPitchMeters.coerceAtLeast(1.0e-9) / sweepSpeedMPerS.coerceAtLeast(1.0)
+
+        val beta = emitterBetaOverC.coerceIn(0.0, 0.999999)
+        val betaApp = (beta * kotlin.math.sin(viewingAngleRad)) /
+            (1.0 - beta * kotlin.math.cos(viewingAngleRad)).coerceAtLeast(1.0e-9)
+
+        return StreakCameraAndRelativisticOpticsResult(
+            electronDeflectionMeters = y,
+            temporalResolutionSeconds = dtRes,
+            apparentTransverseSpeedOverC = betaApp,
+            appearsSuperluminal = betaApp > 1.0,
+        )
+    }
+
+    /**
+     * Electrohydrodynamic (EHD) ionic wind thrust (Biefeld–Brown ionocraft in air: F = I * d / mu_ion)
+     * vs momentum conservation in hard vacuum (propellantless thrust = 0.0 N),
+     * plus quasi-permanent electret polarization surface field E = sigma / eps_0.
+     */
+    @JvmStatic
+    fun evaluateIonocraftAndElectret(
+        coronaCurrentAmps: Double,
+        electrodeGapMeters: Double,
+        ambientPressurePa: Double,
+        ionMobilityM2PerVsAt1Atm: Double = 2.0e-4,
+        electretSurfaceChargeCPerM2: Double = 1.0e-4,
+    ): IonocraftAndElectretResult {
+        val pFrac = (ambientPressurePa.coerceAtLeast(0.0) / 101_325.0).coerceIn(0.0, 10.0)
+        // In air, EHD thrust scales with I * d / mu; in hard vacuum (p -> 0), no ions exist -> thrust -> 0
+        val ehdThrust = if (pFrac < 1.0e-4) {
+            0.0
+        } else {
+            (coronaCurrentAmps.coerceAtLeast(0.0) * electrodeGapMeters.coerceAtLeast(0.0) /
+                ionMobilityM2PerVsAt1Atm.coerceAtLeast(1.0e-6)) * minOf(1.0, pFrac)
+        }
+        val electretField = kotlin.math.abs(electretSurfaceChargeCPerM2) / EPSILON_0
+        return IonocraftAndElectretResult(
+            ehdIonicWindThrustNewtons = ehdThrust,
+            vacuumPropellantlessThrustNewtons = 0.0,
+            electretSurfaceFieldVPerM = electretField,
         )
     }
 }

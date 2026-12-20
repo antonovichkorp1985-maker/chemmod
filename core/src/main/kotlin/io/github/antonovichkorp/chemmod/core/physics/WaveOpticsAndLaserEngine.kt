@@ -50,6 +50,29 @@ data class ExcitedStateShadowResult(
     val castsLaserShadow: Boolean,
 )
 
+data class SurfaceScatterAndImmersionResult(
+    val totalIntegratedScatterFraction: Double,
+    val specularRetentionFraction: Double,
+    val immersionNumericalAperture: Double,
+    val rayleighMinFeatureNm: Double,
+)
+
+data class WaveDispersionResult(
+    val phaseVelocityMPerS: Double,
+    val groupVelocityMPerS: Double,
+    val anomalousDispersion: Boolean,
+    val apparentSuperluminalGroupPeak: Boolean,
+    val signalFrontSpeedLimitMPerS: Double,
+)
+
+data class AttosecondHhgResult(
+    val minRequiredBandwidthEv: Double,
+    val ponderomotiveEnergyEv: Double,
+    val hhgCutoffPhotonEnergyEv: Double,
+    val hhgShortestWavelengthNm: Double,
+    val canSupportAttosecondPulse: Boolean,
+)
+
 /**
  * First-principles Wave Optics & Laser Physics engine (ZERO substance tables).
  *
@@ -284,6 +307,77 @@ object WaveOpticsAndLaserEngine {
             probeTransmissionWithPumpOn = tOn,
             shadowContrastFraction = contrast,
             castsLaserShadow = excitedStateCrossSectionM2 > groundStateCrossSectionM2 && contrast >= 0.15,
+        )
+    }
+
+    /**
+     * Total Integrated Scatter (TIS) from surface micro-roughness sigma_rms:
+     *   TIS = 1 - exp(-(4*pi * sigma_rms * cos(theta) / lambda)^2)
+     * Explains why 13.5 nm EUV mirrors demand atomic-scale smoothness (< 0.1 nm RMS),
+     * plus immersion lithography numerical aperture NA = n_medium * sin(theta_max) (e.g. water n=1.44 @ 193 nm).
+     */
+    @JvmStatic
+    fun evaluateSurfaceRoughnessTisAndImmersion(
+        wavelengthNm: Double,
+        rmsRoughnessNm: Double,
+        incidenceAngleRad: Double = 0.0,
+        mediumRefractiveIndex: Double = 1.0,
+        lensHalfAngleRad: Double = 1.2,
+        processFactorK1: Double = 0.30,
+    ): SurfaceScatterAndImmersionResult {
+        val lam = wavelengthNm.coerceAtLeast(0.1)
+        val arg = (4.0 * PI * rmsRoughnessNm.coerceAtLeast(0.0) * kotlin.math.cos(incidenceAngleRad)) / lam
+        val specular = kotlin.math.exp(-arg * arg)
+        val tis = (1.0 - specular).coerceIn(0.0, 1.0)
+        val na = mediumRefractiveIndex.coerceAtLeast(1.0) * sin(lensHalfAngleRad.coerceIn(0.05, PI / 2.0))
+        val cdNm = (processFactorK1.coerceAtLeast(0.25) * lam) / na.coerceAtLeast(0.05)
+        return SurfaceScatterAndImmersionResult(tis, specular, na, cdNm)
+    }
+
+    /**
+     * Phase velocity v_p = c / n vs Group velocity v_g = c / (n + omega * dn/domega).
+     * In anomalous dispersion (dn/domega < 0), v_g can exceed c or become negative,
+     * yet the information/signal front velocity strictly remains <= c (Einstein causality).
+     */
+    @JvmStatic
+    fun evaluateDispersionAndVelocities(
+        refractiveIndexN: Double,
+        omegaDnDOmega: Double,
+    ): WaveDispersionResult {
+        val c = 299_792_458.0
+        val n = refractiveIndexN.coerceAtLeast(0.1)
+        val vp = c / n
+        val nGroup = n + omegaDnDOmega
+        val vg = if (kotlin.math.abs(nGroup) < 1.0e-6) c * 1.0e6 else c / nGroup
+        val anomalous = omegaDnDOmega < 0.0
+        val superluminalPeak = kotlin.math.abs(vg) > c || vg < 0.0
+        return WaveDispersionResult(vp, vg, anomalous, superluminalPeak, c)
+    }
+
+    /**
+     * Heisenberg time-energy uncertainty limit (Delta_E * Delta_t >= hbar / 2) and
+     * High-Harmonic Generation (HHG) three-step cutoff: E_max = I_p + 3.17 * U_p,
+     * where ponderomotive energy U_p (eV) ≈ 9.33e-14 * I(W/cm^2) * lambda(um)^2.
+     */
+    @JvmStatic
+    fun evaluateAttosecondHhg(
+        targetPulseDurationSeconds: Double,
+        ionizationPotentialEv: Double,
+        laserIntensityWPerCm2: Double,
+        drivingWavelengthMicrons: Double = 0.8,
+    ): AttosecondHhgResult {
+        val hbarEvS = 6.582119569e-16
+        val minBwEv = hbarEvS / (2.0 * targetPulseDurationSeconds.coerceAtLeast(1.0e-20))
+        val upEv = 9.33e-14 * laserIntensityWPerCm2.coerceAtLeast(0.0) *
+            drivingWavelengthMicrons.coerceAtLeast(0.05) * drivingWavelengthMicrons.coerceAtLeast(0.05)
+        val eCutoff = ionizationPotentialEv.coerceAtLeast(1.0) + 3.17 * upEv
+        val minLamNm = 1239.84 / eCutoff.coerceAtLeast(0.1)
+        return AttosecondHhgResult(
+            minRequiredBandwidthEv = minBwEv,
+            ponderomotiveEnergyEv = upEv,
+            hhgCutoffPhotonEnergyEv = eCutoff,
+            hhgShortestWavelengthNm = minLamNm,
+            canSupportAttosecondPulse = eCutoff >= minBwEv,
         )
     }
 }
