@@ -220,4 +220,26 @@ object SolidStateAllotropyAndCryoVacuumEngine {
             ultimatePressurePa = ultimateP,
         )
     }
+
+    /**
+     * Czochralski crystal pulling & multi-pass Zone Refining (Scheil segregation equation):
+     * C_s(f_s) = k * C_0 * (1 - f_s)^(k - 1), where segregation coefficient k = C_solid / C_liquid < 1
+     * pushes impurities into the molten tail, achieving 9N–11N electronic-grade silicon when crucible leaching is low.
+     */
+    @JvmStatic
+    fun evaluateZoneRefiningSegregation(
+        initialImpurityFraction: Double,
+        segregationCoeffK: Double,
+        solidifiedFraction: Double,
+        zonePasses: Int = 1,
+        crucibleLeachingFloorFraction: Double = 1.0e-11,
+    ): Double {
+        val c0 = initialImpurityFraction.coerceIn(0.0, 1.0)
+        val k = segregationCoeffK.coerceIn(1.0e-5, 0.99)
+        val fs = solidifiedFraction.coerceIn(0.0, 0.98)
+        val passes = zonePasses.coerceAtLeast(1)
+        val singlePass = k * c0 * (1.0 - fs).pow(k - 1.0)
+        val refined = if (passes == 1) singlePass else c0 * k.pow(passes.toDouble()) * (1.0 - fs).pow(k - 1.0)
+        return maxOf(refined, crucibleLeachingFloorFraction).coerceIn(0.0, 1.0)
+    }
 }

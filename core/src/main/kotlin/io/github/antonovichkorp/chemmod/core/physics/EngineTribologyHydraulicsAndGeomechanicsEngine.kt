@@ -338,4 +338,18 @@ object EngineTribologyHydraulicsAndGeomechanicsEngine {
         val kL = (effectiveLengthFactorK.coerceAtLeast(0.5) * columnLengthMeters.coerceAtLeast(1.0e-3))
         return (PI * PI * youngsModulusPa.coerceAtLeast(1.0) * iArea) / (kL * kL)
     }
+
+    /**
+     * V-Twin shared-crankpin firing cadence kinematics (e.g. 45-deg Harley V-Twin):
+     * A 4-stroke cycle is 720 deg; with two cylinders on one crankpin at bank angle alpha,
+     * firing intervals are (360 - alpha) deg and (360 + alpha) deg (e.g. 315° / 405° -> "potato-potato" rhythm).
+     */
+    @JvmStatic
+    fun evaluateVTwinFiringCadence(bankAngleDegrees: Double): Triple<Double, Double, Boolean> {
+        val alpha = bankAngleDegrees.coerceIn(0.0, 180.0)
+        val interval1 = 360.0 - alpha
+        val interval2 = 360.0 + alpha
+        val unevenPotatoCadence = kotlin.math.abs(interval2 - interval1) >= 40.0
+        return Triple(interval1, interval2, unevenPotatoCadence)
+    }
 }

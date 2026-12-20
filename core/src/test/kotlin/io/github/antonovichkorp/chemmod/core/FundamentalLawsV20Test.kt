@@ -4,8 +4,14 @@ import io.github.antonovichkorp.chemmod.core.chemistry.CombustionAndReactiveFlow
 import io.github.antonovichkorp.chemmod.core.chemistry.InterfacialCapillarityAndSurfactantEngine
 import io.github.antonovichkorp.chemmod.core.physics.ContactWearAndFatigueEngine
 import io.github.antonovichkorp.chemmod.core.physics.DielectricsAndVacuumElectronicsEngine
+import io.github.antonovichkorp.chemmod.core.physics.EddyCurrentAndElectricalBreakdownEngine
+import io.github.antonovichkorp.chemmod.core.physics.EngineTribologyHydraulicsAndGeomechanicsEngine
 import io.github.antonovichkorp.chemmod.core.physics.MetrologyAndReliabilityEngine
+import io.github.antonovichkorp.chemmod.core.physics.NuclearPhysicsEngine
+import io.github.antonovichkorp.chemmod.core.physics.PhotonicsAndSemiconductorDeviceEngine
 import io.github.antonovichkorp.chemmod.core.physics.PorousMembraneAndGranularEngine
+import io.github.antonovichkorp.chemmod.core.physics.SolidStateAllotropyAndCryoVacuumEngine
+import io.github.antonovichkorp.chemmod.core.physics.WaveOpticsAndLaserEngine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -205,5 +211,51 @@ class FundamentalLawsV20Test {
         assertEquals("WEAR_OUT_AGING", wearout.lifecyclePhase)
         assertTrue(wearout.parallelRedundantReliability > wearout.reliabilityAtTime)
         assertTrue(wearout.seriesSystemReliability < wearout.reliabilityAtTime)
+    }
+
+    @Test
+    fun `v2_1 laws Zener, wafer yield, lightning fractal, Harley V-twin, Scheil silicon, EUV Bragg, laser shadow, NIF Q, and Cherenkov`() {
+        val zener3v3 = PhotonicsAndSemiconductorDeviceEngine.evaluateZenerBreakdown(12.0, 3.3, 470.0)
+        val avalanche12v = PhotonicsAndSemiconductorDeviceEngine.evaluateZenerBreakdown(24.0, 12.0, 470.0)
+        assertEquals("ZENER_TUNNELING", zener3v3.mechanism)
+        assertTrue(zener3v3.tempCoeffMvPerK < 0.0)
+        assertEquals("AVALANCHE_MULTIPLICATION", avalanche12v.mechanism)
+        assertTrue(avalanche12v.tempCoeffMvPerK > 0.0)
+
+        val wafer = PhotonicsAndSemiconductorDeviceEngine.evaluateWaferYieldAndMemoryWall(460.0, 0.08)
+        assertTrue(wafer.poissonDieYield < 1.0e-10, "Monolithic 460 cm2 wafer has ~0 Poisson yield without redundancy")
+        assertTrue(wafer.redundantWaferScaleYield > 0.5)
+        assertTrue(wafer.offChipEnergyPenaltyFactor >= 20.0)
+
+        val lightning = EddyCurrentAndElectricalBreakdownEngine.evaluateLightningLeaderAndStroke(1.0e8, 2_000.0)
+        assertTrue(lightning.fractalDimensionD in 1.5..1.85)
+        assertTrue(lightning.expectedBranchCount >= 5)
+        assertTrue(lightning.returnStrokePeakCurrentAmps >= 20_000.0)
+
+        val (int1, int2, potato) = EngineTribologyHydraulicsAndGeomechanicsEngine.evaluateVTwinFiringCadence(45.0)
+        assertEquals(315.0, int1)
+        assertEquals(405.0, int2)
+        assertTrue(potato)
+
+        val refinedSi = SolidStateAllotropyAndCryoVacuumEngine.evaluateZoneRefiningSegregation(1.0e-4, 0.05, 0.2, zonePasses = 4)
+        assertTrue(refinedSi < 1.0e-8, "4 zone-refining passes purify silicon past 8N")
+
+        val euvMirror = WaveOpticsAndLaserEngine.evaluateBraggMultilayerMirror(6.9, kotlin.math.PI / 2.0, 40)
+        assertTrue(euvMirror.braggWavelengthNm in 13.0..14.0)
+        assertTrue(euvMirror.peakReflectivity in 0.60..0.73)
+        assertTrue(euvMirror.vacuumRequiredForEuv)
+
+        val shadow = WaveOpticsAndLaserEngine.evaluateExcitedStateLaserShadow(1.0e-24, 2.0e-23, 1.5e25, 0.4, 0.01)
+        assertTrue(shadow.castsLaserShadow)
+        assertTrue(shadow.probeTransmissionWithPumpOn < shadow.probeTransmissionWithPumpOff)
+
+        val nif = NuclearPhysicsEngine.evaluateFusionGainAndBremsstrahlung(3.15e6, 2.05e6, 0.008, 0.4, 1.0e31, 10.0)
+        assertTrue(nif.targetScientificQ > 1.5)
+        assertFalse(nif.netElectricityPositive, "NIF wall-plug Q is still << 1 despite target Q > 1.5")
+
+        val cherenkovWater = NuclearPhysicsEngine.evaluateCherenkovRadiation(0.95, 1.333)
+        assertTrue(cherenkovWater.emitsCherenkovRadiation)
+        assertTrue(cherenkovWater.cherenkovConeAngleDeg in 35.0..42.0)
+        assertFalse(NuclearPhysicsEngine.evaluateCherenkovRadiation(0.50, 1.333).emitsCherenkovRadiation)
     }
 }

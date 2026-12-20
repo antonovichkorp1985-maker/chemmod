@@ -268,4 +268,68 @@ object NuclearPhysicsEngine {
     @JvmStatic
     fun mevPerEventToGigajoulesPerMol(mev: Double): Double =
         mev * MEV_TO_JOULES * 6.02214076e23 / 1.0e9
+
+    data class FusionBremsstrahlungAndQResult(
+        val bremsstrahlungLossWPerM3: Double,
+        val targetScientificQ: Double,
+        val wallPlugEngineeringQ: Double,
+        val netElectricityPositive: Boolean,
+    )
+
+    /**
+     * Evaluates plasma Bremsstrahlung radiation loss (P_brem = 5.35e-37 * Z_eff * n_e^2 * sqrt(T_keV))
+     * and the critical distinction between scientific target gain Q_target = E_fus / E_delivered
+     * (e.g. NIF Q_target > 1.5) vs engineering wall-plug gain Q_wall = Q_target * eta_driver * eta_thermal.
+     */
+    @JvmStatic
+    fun evaluateFusionGainAndBremsstrahlung(
+        fusionOutputEnergyJoules: Double,
+        deliveredDriverEnergyJoules: Double,
+        driverWallPlugEfficiency: Double,
+        thermalToElectricEfficiency: Double,
+        electronDensityPerM3: Double,
+        plasmaTempKeV: Double,
+        effectiveChargeZEff: Double = 1.0,
+    ): FusionBremsstrahlungAndQResult {
+        val pBrem = 5.35e-37 * effectiveChargeZEff.coerceAtLeast(1.0) *
+            electronDensityPerM3.coerceAtLeast(0.0).pow(2.0) * sqrt(plasmaTempKeV.coerceAtLeast(0.01))
+        val qTarget = fusionOutputEnergyJoules.coerceAtLeast(0.0) / deliveredDriverEnergyJoules.coerceAtLeast(1.0e-6)
+        val qWall = qTarget * driverWallPlugEfficiency.coerceIn(0.001, 1.0) * thermalToElectricEfficiency.coerceIn(0.05, 0.8)
+        return FusionBremsstrahlungAndQResult(
+            bremsstrahlungLossWPerM3 = pBrem,
+            targetScientificQ = qTarget,
+            wallPlugEngineeringQ = qWall,
+            netElectricityPositive = qWall > 1.0,
+        )
+    }
+
+    data class CherenkovRadiationResult(
+        val thresholdBeta: Double,
+        val emitsCherenkovRadiation: Boolean,
+        val cherenkovConeAngleDeg: Double,
+        val frankTammRelativeYield: Double,
+    )
+
+    /**
+     * Vavilov–Cherenkov radiation (blue glow in water-moderated nuclear reactors):
+     * Emitted when a charged particle travels faster than the phase velocity of light in a medium
+     * (beta > 1 / n, while still beta < 1 in vacuum). Cone angle: cos(theta_C) = 1 / (beta * n).
+     * Frank–Tamm photon yield per unit path length scales as sin^2(theta_C) = 1 - 1 / (beta^2 * n^2).
+     */
+    @JvmStatic
+    fun evaluateCherenkovRadiation(
+        particleBetaOverC: Double,
+        mediumRefractiveIndex: Double,
+    ): CherenkovRadiationResult {
+        val n = mediumRefractiveIndex.coerceAtLeast(1.0)
+        val beta = particleBetaOverC.coerceIn(0.0, 0.9999999)
+        val betaThresh = 1.0 / n
+        if (beta <= betaThresh) {
+            return CherenkovRadiationResult(betaThresh, false, 0.0, 0.0)
+        }
+        val cosTheta = (1.0 / (beta * n)).coerceIn(-1.0, 1.0)
+        val thetaDeg = Math.toDegrees(kotlin.math.acos(cosTheta))
+        val sin2 = (1.0 - cosTheta * cosTheta).coerceAtLeast(0.0)
+        return CherenkovRadiationResult(betaThresh, true, thetaDeg, sin2)
+    }
 }

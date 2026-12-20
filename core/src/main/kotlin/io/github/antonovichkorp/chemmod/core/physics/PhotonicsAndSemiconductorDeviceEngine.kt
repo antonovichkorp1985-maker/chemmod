@@ -33,6 +33,21 @@ data class RadiationHardeningResult(
     val tmrEffectiveErrorProbability: Double,
 )
 
+data class ZenerBreakdownResult(
+    val mechanism: String,
+    val tempCoeffMvPerK: Double,
+    val clampedVoltageVolts: Double,
+    val zenerCurrentAmps: Double,
+    val zenerPowerWatts: Double,
+    val overheatsWithoutSeriesResistor: Boolean,
+)
+
+data class WaferYieldResult(
+    val poissonDieYield: Double,
+    val redundantWaferScaleYield: Double,
+    val offChipEnergyPenaltyFactor: Double,
+)
+
 /**
  * First-principles Photonics, Nonlinear Optics (Pockels chi(2), Kerr chi(3), SHG),
  * Mach–Zehnder Interferometer Modulators, E/O ADC/DAC Bottleneck,
@@ -209,6 +224,72 @@ object PhotonicsAndSemiconductorDeviceEngine {
             singleEventLatchupRisk = selRisk,
             tidThresholdShiftVolts = vthShift,
             tmrEffectiveErrorProbability = tmrProb,
+        )
+    }
+
+    /**
+     * Reverse p-n junction breakdown (Zener vs Avalanche voltage regulation):
+     * - V_z < 5.6 V: quantum Zener tunneling (negative tempco).
+     * - V_z > 5.6 V: impact-ionization avalanche breakdown (positive tempco).
+     * - Around ~5.6 V: near-zero tempco sweet spot.
+     */
+    @JvmStatic
+    fun evaluateZenerBreakdown(
+        supplyVoltageVolts: Double,
+        zenerVoltageVolts: Double,
+        seriesResistorOhm: Double,
+        maxRatedPowerWatts: Double = 0.5,
+        dynamicZenerResistanceOhm: Double = 8.0,
+    ): ZenerBreakdownResult {
+        val vz = zenerVoltageVolts.coerceAtLeast(1.8)
+        val (mech, tempco) = when {
+            vz < 5.1 -> "ZENER_TUNNELING" to -2.0
+            vz <= 6.2 -> "MIXED_ZERO_TEMPCO" to 0.0
+            else -> "AVALANCHE_MULTIPLICATION" to (0.6 * (vz - 5.6))
+        }
+        val rSeries = seriesResistorOhm.coerceAtLeast(0.01)
+        val conducting = supplyVoltageVolts > vz
+        val iZ = if (conducting) (supplyVoltageVolts - vz) / (rSeries + dynamicZenerResistanceOhm) else 0.0
+        val vClamp = if (conducting) vz + iZ * dynamicZenerResistanceOhm else supplyVoltageVolts
+        val pZ = vClamp * iZ
+        return ZenerBreakdownResult(
+            mechanism = mech,
+            tempCoeffMvPerK = tempco,
+            clampedVoltageVolts = vClamp,
+            zenerCurrentAmps = iZ,
+            zenerPowerWatts = pZ,
+            overheatsWithoutSeriesResistor = pZ > maxRatedPowerWatts,
+        )
+    }
+
+    /**
+     * Poisson semiconductor die yield Y = exp(-D_0 * A) vs Wafer-Scale redundant-core routing
+     * and memory-wall energy penalty (on-wafer SRAM ~0.5 pJ/bit vs off-chip DRAM ~20 pJ/bit).
+     */
+    @JvmStatic
+    fun evaluateWaferYieldAndMemoryWall(
+        dieAreaCm2: Double,
+        defectDensityPerCm2: Double,
+        spareCoreRedundancyFraction: Double = 0.02,
+        onWaferSramAccessEnergyPjPerBit: Double = 0.5,
+        offChipDramAccessEnergyPjPerBit: Double = 20.0,
+    ): WaferYieldResult {
+        val d0 = defectDensityPerCm2.coerceAtLeast(0.0)
+        val a = dieAreaCm2.coerceAtLeast(0.01)
+        val poisson = exp(-d0 * a)
+        // With hardware spare cores & fault-tolerant fabric, local defects are bypassed unless defects exceed spare pool
+        val expectedDefects = d0 * a
+        val maxBypassable = (a * 20.0 * spareCoreRedundancyFraction.coerceIn(0.0, 0.25)).coerceAtLeast(1.0)
+        val waferScaleYield = if (expectedDefects <= maxBypassable) {
+            exp(-(expectedDefects / maxBypassable).pow(3.0) * 0.2)
+        } else {
+            poisson
+        }
+        val memPenalty = offChipDramAccessEnergyPjPerBit / onWaferSramAccessEnergyPjPerBit.coerceAtLeast(0.01)
+        return WaferYieldResult(
+            poissonDieYield = poisson,
+            redundantWaferScaleYield = waferScaleYield.coerceIn(0.0, 1.0),
+            offChipEnergyPenaltyFactor = memPenalty,
         )
     }
 }

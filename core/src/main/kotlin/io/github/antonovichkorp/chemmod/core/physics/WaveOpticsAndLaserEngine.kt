@@ -37,6 +37,19 @@ data class GaussianBeamPropagationResult(
     val peakIntensityWPerM2: Double,
 )
 
+data class BraggMirrorResult(
+    val braggWavelengthNm: Double,
+    val peakReflectivity: Double,
+    val vacuumRequiredForEuv: Boolean,
+)
+
+data class ExcitedStateShadowResult(
+    val probeTransmissionWithPumpOff: Double,
+    val probeTransmissionWithPumpOn: Double,
+    val shadowContrastFraction: Double,
+    val castsLaserShadow: Boolean,
+)
+
 /**
  * First-principles Wave Optics & Laser Physics engine (ZERO substance tables).
  *
@@ -216,6 +229,61 @@ object WaveOpticsAndLaserEngine {
             beamRadiusAtDistanceMeters = wz,
             spotAreaM2 = area,
             peakIntensityWPerM2 = peakI,
+        )
+    }
+
+    /**
+     * Bragg multilayer mirror (e.g. 40 Mo/Si bilayers for 13.5 nm EUV lithography):
+     * Bragg condition: m * lambda = 2 * d * sin(theta).
+     * Peak reflectivity grows with bilayer count N and index contrast Delta_n, capped by EUV absorption (~70%).
+     */
+    @JvmStatic
+    fun evaluateBraggMultilayerMirror(
+        bilayerPeriodNm: Double,
+        grazingAngleRad: Double,
+        bilayerPairsN: Int,
+        indexContrastDeltaN: Double = 0.08,
+        orderM: Int = 1,
+    ): BraggMirrorResult {
+        val lambdaNm = (2.0 * bilayerPeriodNm.coerceAtLeast(0.5) * sin(grazingAngleRad)) / orderM.coerceAtLeast(1)
+        val n = bilayerPairsN.coerceAtLeast(1)
+        val x = n * indexContrastDeltaN.coerceAtLeast(1.0e-4) * 0.65
+        val rawRefl = kotlin.math.tanh(x) * kotlin.math.tanh(x)
+        // EUV (< 120 nm) suffers intrinsic photoabsorption in all solids & gases (~0.72 ceiling for Mo/Si at 13.5 nm)
+        val ceiling = if (lambdaNm < 120.0) 0.72 else 0.999
+        return BraggMirrorResult(
+            braggWavelengthNm = lambdaNm,
+            peakReflectivity = (rawRefl * ceiling).coerceIn(0.0, ceiling),
+            vacuumRequiredForEuv = lambdaNm < 190.0,
+        )
+    }
+
+    /**
+     * Reverse Saturable Absorption / Excited-State Absorption ("laser shadow" in doped ruby):
+     * When a pump beam populates an excited state whose absorption cross-section sigma_ESA exceeds
+     * the ground-state cross-section sigma_GSA at the probe wavelength, the pump beam blocks the probe
+     * and casts a physical shadow inside the crystal.
+     */
+    @JvmStatic
+    fun evaluateExcitedStateLaserShadow(
+        groundStateCrossSectionM2: Double,
+        excitedStateCrossSectionM2: Double,
+        activeIonDensityPerM3: Double,
+        excitedPopulationFraction: Double,
+        crystalThicknessMeters: Double,
+    ): ExcitedStateShadowResult {
+        val nTot = activeIonDensityPerM3.coerceAtLeast(0.0)
+        val fExc = excitedPopulationFraction.coerceIn(0.0, 1.0)
+        val l = crystalThicknessMeters.coerceAtLeast(0.0)
+        val tOff = kotlin.math.exp(-nTot * groundStateCrossSectionM2.coerceAtLeast(0.0) * l)
+        val alphaOn = nTot * ((1.0 - fExc) * groundStateCrossSectionM2 + fExc * excitedStateCrossSectionM2)
+        val tOn = kotlin.math.exp(-alphaOn.coerceAtLeast(0.0) * l)
+        val contrast = if (tOff > 1.0e-9) ((tOff - tOn) / tOff).coerceIn(-1.0, 1.0) else 0.0
+        return ExcitedStateShadowResult(
+            probeTransmissionWithPumpOff = tOff,
+            probeTransmissionWithPumpOn = tOn,
+            shadowContrastFraction = contrast,
+            castsLaserShadow = excitedStateCrossSectionM2 > groundStateCrossSectionM2 && contrast >= 0.15,
         )
     }
 }

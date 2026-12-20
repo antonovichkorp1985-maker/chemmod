@@ -22,6 +22,14 @@ data class ElectricalBreakdownResult(
     val coronaDischargeOnset: Boolean,
 )
 
+data class LightningLeaderResult(
+    val fractalDimensionD: Double,
+    val stepLengthMeters: Double,
+    val expectedBranchCount: Int,
+    val returnStrokePeakCurrentAmps: Double,
+    val channelPeakTempKelvin: Double,
+)
+
 /**
  * First-principles Eddy Currents, Skin Depth, Magnetic Braking (Arago's disk / speedometer),
  * Induction Heating, Paschen Gas Breakdown, Electric Arc (6 kV short circuit / Jacob's ladder),
@@ -148,6 +156,38 @@ object EddyCurrentAndElectricalBreakdownEngine {
             busbarElectrodynamicForceNPerM = busbarForce,
             arcFlashVaporizesConductor = breaks && arcEnergy >= conductorVaporizationEnergyJoules,
             coronaDischargeOnset = corona,
+        )
+    }
+
+    /**
+     * Niemeyer–Pietronero dielectric breakdown model for fractal lightning stepped-leader branching:
+     * Growth probability P ~ E^eta in heterogeneous humid air produces branched Lichtenberg channels
+     * (fractal dimension D ≈ 1.7 for eta ≈ 1), followed by a ~30 kA / ~30,000 K return stroke upon attachment.
+     */
+    @JvmStatic
+    fun evaluateLightningLeaderAndStroke(
+        cloudPotentialVolts: Double,
+        cloudBaseAltitudeMeters: Double,
+        dielectricGrowthExponentEta: Double = 1.0,
+        airHumidityHeterogeneity: Double = 0.6,
+    ): LightningLeaderResult {
+        val eta = dielectricGrowthExponentEta.coerceIn(0.2, 4.0)
+        // Niemeyer–Pietronero empirical fractal dimension scaling: D ≈ 1 + 1 / (1 + 0.45 * eta)
+        val fractalD = (1.0 + 1.0 / (1.0 + 0.45 * eta)).coerceIn(1.05, 1.95)
+        val stepMeters = (30.0 + 25.0 * (cloudBaseAltitudeMeters / 2_000.0)).coerceIn(15.0, 100.0)
+        val steps = (cloudBaseAltitudeMeters.coerceAtLeast(100.0) / stepMeters)
+        val branches = (steps * 0.25 * airHumidityHeterogeneity.coerceIn(0.1, 1.0) * (2.0 / eta)).toInt().coerceAtLeast(1)
+
+        // Return-stroke peak current scales with cloud potential (~30 kA for ~100 MV)
+        val peakCurrent = (30_000.0 * (kotlin.math.abs(cloudPotentialVolts) / 1.0e8)).coerceIn(2_000.0, 250_000.0)
+        val channelTemp = (20_000.0 + 10_000.0 * sqrt(peakCurrent / 30_000.0)).coerceAtMost(50_000.0)
+
+        return LightningLeaderResult(
+            fractalDimensionD = fractalD,
+            stepLengthMeters = stepMeters,
+            expectedBranchCount = branches,
+            returnStrokePeakCurrentAmps = peakCurrent,
+            channelPeakTempKelvin = channelTemp,
         )
     }
 }
