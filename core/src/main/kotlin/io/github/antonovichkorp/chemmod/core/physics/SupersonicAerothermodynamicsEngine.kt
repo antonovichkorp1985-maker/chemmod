@@ -326,4 +326,33 @@ object SupersonicAerothermodynamicsEngine {
             sealComplianceRetained = !brittle,
         )
     }
+
+    data class TurbineBladeSurvivalResult(
+        val effectiveMetalTempKelvin: Double,
+        val survivesAboveMeltingGas: Boolean,
+        val relativeCreepLifeMultiplier: Double,
+    )
+
+    /**
+     * Jet-Engine High-Pressure Turbine Blade Thermal Survival (why blades survive 1,500 °C gas when alloy melts at 1,250 °C):
+     * - Film cooling effectiveness eta_film drops boundary-layer gas temp toward compressor bleed air T_cool.
+     * - Thermal Barrier Coating (TBC, e.g. YSZ ceramic) adds conductive thermal resistance drop.
+     * - Single-crystal superalloy eliminates grain-boundary (Coble) creep at T/Tm > 0.7 -> ~15x creep life!
+     */
+    @JvmStatic
+    fun evaluateTurbineBladeThermalSurvival(
+        hotGasTempKelvin: Double,
+        coolantAirTempKelvin: Double,
+        alloyMeltingPointKelvin: Double,
+        filmCoolingEffectiveness: Double = 0.45,
+        tbcTempDropKelvin: Double = 140.0,
+        isSingleCrystal: Boolean = true,
+    ): TurbineBladeSurvivalResult {
+        val eta = filmCoolingEffectiveness.coerceIn(0.0, 0.85)
+        val tFilm = hotGasTempKelvin - eta * (hotGasTempKelvin - coolantAirTempKelvin).coerceAtLeast(0.0)
+        val tMetal = (tFilm - tbcTempDropKelvin.coerceAtLeast(0.0)).coerceAtLeast(coolantAirTempKelvin)
+        val survives = tMetal < alloyMeltingPointKelvin * 0.92
+        val creepLifeMult = if (isSingleCrystal) 15.0 else 1.0
+        return TurbineBladeSurvivalResult(tMetal, survives, creepLifeMult)
+    }
 }

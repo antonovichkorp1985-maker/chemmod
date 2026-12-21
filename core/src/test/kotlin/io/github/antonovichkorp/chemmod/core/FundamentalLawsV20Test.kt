@@ -460,4 +460,37 @@ class FundamentalLawsV20Test {
         assertTrue(gaa.subthresholdSwingMvPerDec < planar.subthresholdSwingMvPerDec)
         assertTrue(gaa.chipletYieldAdvantageFactor > 3.0)
     }
+
+    @Test
+    fun `v2_4 laws radiation pressure, Kibble balance, enclosed 6kV arc pressure, fiber-PFAS persistence, power-law, and single-crystal turbine cooling`() {
+        val mirrorForce = WaveOpticsAndLaserEngine.radiationPressureForceNewtons(1.0, 1.0)
+        val absorberForce = WaveOpticsAndLaserEngine.radiationPressureForceNewtons(1.0, 0.0)
+        assertTrue(kotlin.math.abs(mirrorForce / absorberForce - 2.0) < 1.0e-6)
+        assertTrue(absorberForce in 3.3e-9..3.4e-9)
+
+        val massKg = MetrologyAndReliabilityEngine.kibbleBalanceMassKg(1.0, 0.980665, 0.1, 9.80665)
+        assertTrue(kotlin.math.abs(massKg - 1.0) < 1.0e-6)
+
+        val cabinetDp = EddyCurrentAndElectricalBreakdownEngine.evaluateEnclosedArcPressurePa(1_000_000.0, 0.2, 1.0)
+        assertTrue(cabinetDp > 30_000.0, "1 MW 0.2 s arc in 1 m^3 cabinet produces >30 kPa blast pressure")
+
+        val (asbestosHazard, pfasFlag) = io.github.antonovichkorp.chemmod.core.chemistry.OrganicElectronicsAndRingStrainEngine
+            .evaluateFiberAndPfasPersistence(15.0, 0.5, Molecule.fromSMILESlike("FC(F)(F)C(F)(F)F").graph)
+        assertTrue(asbestosHazard)
+        assertTrue(pfasFlag)
+
+        assertTrue(PorousMembraneAndGranularEngine.powerLawExceedanceProbability(100.0, 1.0, 1.5) in 0.09..0.11)
+
+        val blade = io.github.antonovichkorp.chemmod.core.physics.SupersonicAerothermodynamicsEngine
+            .evaluateTurbineBladeThermalSurvival(
+                hotGasTempKelvin = 1_773.15, // 1500 C gas
+                coolantAirTempKelvin = 873.15, // 600 C compressor bleed air
+                alloyMeltingPointKelvin = 1_523.15, // 1250 C Ni-superalloy melt
+                filmCoolingEffectiveness = 0.45,
+                tbcTempDropKelvin = 140.0,
+                isSingleCrystal = true,
+            )
+        assertTrue(blade.survivesAboveMeltingGas, "Film-cooled TBC single-crystal blade survives 1500 C gas!")
+        assertTrue(blade.relativeCreepLifeMultiplier > 10.0)
+    }
 }

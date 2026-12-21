@@ -14,6 +14,8 @@ import io.github.antonovichkorp.chemmod.core.gas.IsoProcessType;
 import io.github.antonovichkorp.chemmod.core.periodic.LiveInorganicReaction;
 import io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine;
 import io.github.antonovichkorp.chemmod.core.periodic.PeriodicLaw;
+import io.github.antonovichkorp.chemmod.core.physics.EddyCurrentAndElectricalBreakdownEngine;
+import io.github.antonovichkorp.chemmod.core.physics.ElectricalBreakdownResult;
 import io.github.antonovichkorp.chemmod.core.physics.FlameTestProfile;
 import io.github.antonovichkorp.chemmod.core.physics.LuminescenceEngine;
 import io.github.antonovichkorp.chemmod.gas.ChemAttachments;
@@ -352,6 +354,63 @@ public final class WorldChemistryEvents {
                 : SoundEvents.FIREWORK_ROCKET_LARGE_BLAST)
         );
         return true;
+    }
+
+    /**
+     * Live high-voltage electrical arc flash & enclosed switchgear overpressure blast (e.g. 6 kV substation fault):
+     * Computes Paschen breakdown, Ayrton arc power, electrodynamic busbar force, and confined cabinet delta_P,
+     * then renders a blinding blue-white plasma flash, spraying incandescent molten metal sparks, thunderous crack,
+     * and scaled shockwave/fire when the conductor vaporizes or the arc is confined.
+     */
+    public static ElectricalBreakdownResult triggerLiveArcFlash(
+        ServerLevel level,
+        BlockPos pos,
+        double voltageVolts,
+        double faultCurrentAmps,
+        double gapMeters
+    ) {
+        ElectricalBreakdownResult arc = EddyCurrentAndElectricalBreakdownEngine.evaluateArcAndShortCircuit(
+            voltageVolts, faultCurrentAmps, gapMeters, 101_325.0, 0.15, 0.005, 0.25, 50_000.0
+        );
+        if (!arc.getBreakdownOccurs()) {
+            return arc;
+        }
+        double cx = pos.getX() + 0.5;
+        double cy = pos.getY() + 0.5;
+        double cz = pos.getZ() + 0.5;
+        double confinement = measureConfinementFactor(level, pos);
+        double enclosureVolumeM3 = Math.max(0.5, 4.0 * (1.0 - 0.75 * confinement));
+        double cabinetDeltaP = EddyCurrentAndElectricalBreakdownEngine.evaluateEnclosedArcPressurePa(
+            arc.getArcPowerWatts(), 0.25, enclosureVolumeM3, 0.5, 1.4
+        );
+
+        // Blinding blue-white plasma arc flash + electric sparks + molten copper/steel droplets
+        level.sendParticles(io.github.antonovichkorp.chemmod.content.ChemParticles.SHOCKWAVE_FLASH.get(), cx, cy, cz, 4, 0.15, 0.15, 0.15, 0.0);
+        level.sendParticles(ParticleTypes.FLASH, cx, cy + 0.2, cz, 3, 0.2, 0.2, 0.2, 0.0);
+        DustParticleOptions plasmaCore = new DustParticleOptions(rgbVec(0xE0F2FE), 2.4F);
+        DustParticleOptions arcBlue = new DustParticleOptions(rgbVec(0x38BDF8), 2.0F);
+        level.sendParticles(plasmaCore, cx, cy + 0.2, cz, 45, 0.35, 0.45, 0.35, 0.04);
+        level.sendParticles(arcBlue, cx, cy + 0.3, cz, 55, 0.65, 0.65, 0.65, 0.06);
+        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, cx, cy + 0.2, cz, 80, 0.6, 0.6, 0.6, 0.45);
+        level.sendParticles(ParticleTypes.LAVA, cx, cy + 0.2, cz, 35, 0.4, 0.4, 0.4, 0.35);
+        level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, cx, cy + 0.7, cz, 18, 0.4, 0.6, 0.4, 0.04);
+
+        level.playSound(null, pos, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.BLOCKS, 2.0F, 1.35F);
+        level.playSound(null, pos, SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.BLOCKS, 1.8F, 1.1F);
+
+        if (arc.getArcFlashVaporizesConductor() || cabinetDeltaP >= 25_000.0) {
+            float blastPower = (float) Math.max(1.2, Math.min(5.0, Math.log10(Math.max(10.0, arc.getArcPowerWatts() / 1_000.0)) * (0.9 + 0.8 * confinement)));
+            level.explode(null, null, null, cx, cy, cz, blastPower, true, Level.ExplosionInteraction.TNT,
+                io.github.antonovichkorp.chemmod.content.ChemParticles.SHOCKWAVE_FLASH.get(),
+                ParticleTypes.FLASH, Holder.direct(SoundEvents.GENERIC_EXPLODE.value()));
+        }
+
+        FundamentalScienceLogger.log("ARC_FLASH", String.format(java.util.Locale.ROOT,
+            "%.0f V / %.0f A arc flash: P_arc=%.1f kW, busbar=%.1f N/m, cabinet_dP=%.1f kPa (confinement=%.2f) at (%d,%d,%d)",
+            voltageVolts, faultCurrentAmps, arc.getArcPowerWatts() / 1_000.0,
+            arc.getBusbarElectrodynamicForceNPerM(), cabinetDeltaP / 1_000.0, confinement,
+            pos.getX(), pos.getY(), pos.getZ()));
+        return arc;
     }
 
     /** True if an open ignition source (fire, lava, torch, campfire) exists within 2 blocks of [pos]. */

@@ -129,4 +129,15 @@ object PorousMembraneAndGranularEngine {
             hopperArchingClogRisk = clogs,
         )
     }
+
+    /**
+     * Self-Organized Criticality & Power-Law Avalanche Distribution: P(s) = (s / s_min)^(-tau).
+     * Governs granular sandpile avalanches, Gutenberg–Richter earthquakes, and cascade failures.
+     */
+    @JvmStatic
+    fun powerLawExceedanceProbability(eventSize: Double, minSize: Double = 1.0, exponentTau: Double = 1.5): Double {
+        val sMin = minSize.coerceAtLeast(1.0e-9)
+        if (eventSize <= sMin) return 1.0
+        return (eventSize / sMin).pow(-(exponentTau.coerceAtLeast(1.01) - 1.0)).coerceIn(0.0, 1.0)
+    }
 }

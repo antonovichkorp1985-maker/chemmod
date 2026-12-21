@@ -9,6 +9,8 @@ import io.github.antonovichkorp.chemmod.core.CommonSubstance;
 import io.github.antonovichkorp.chemmod.core.CommonSubstances;
 import io.github.antonovichkorp.chemmod.core.Molecule;
 import io.github.antonovichkorp.chemmod.core.gas.GasMolecularAmount;
+import io.github.antonovichkorp.chemmod.core.physics.ElectricalBreakdownResult;
+import io.github.antonovichkorp.chemmod.world.WorldChemistryEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -54,7 +56,35 @@ public final class ChemGasCommands {
                     .then(Commands.argument("player", EntityArgument.player())
                         .executes(context -> inspect(
                             context.getSource(), EntityArgument.getPlayer(context, "player")
+                        )))))
+            .then(Commands.literal("arc")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.argument("volts", DoubleArgumentType.doubleArg(100.0, 1_000_000.0))
+                    .then(Commands.argument("amps", DoubleArgumentType.doubleArg(1.0, 200_000.0))
+                        .executes(context -> triggerArc(
+                            context.getSource(),
+                            DoubleArgumentType.getDouble(context, "volts"),
+                            DoubleArgumentType.getDouble(context, "amps")
                         ))))));
+    }
+
+    private static int triggerArc(CommandSourceStack source, double volts, double amps) {
+        net.minecraft.server.level.ServerLevel level = source.getLevel();
+        net.minecraft.world.phys.Vec3 pos = source.getPosition();
+        net.minecraft.world.entity.Entity entity = source.getEntity();
+        net.minecraft.core.BlockPos target = entity != null
+            ? net.minecraft.core.BlockPos.containing(entity.getEyePosition().add(entity.getLookAngle().scale(4.0)))
+            : net.minecraft.core.BlockPos.containing(pos);
+        ElectricalBreakdownResult res = WorldChemistryEvents.triggerLiveArcFlash(level, target, volts, amps, 0.0015);
+        if (!res.getBreakdownOccurs()) {
+            source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT,
+                "No breakdown at %.0f V (Paschen threshold: %.0f V)", volts, res.getPaschenBreakdownVolts())), false);
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT,
+            "ARC FLASH! %.0f V / %.0f A -> %.1f kW plasma arc, busbar force %.1f N/m",
+            volts, amps, res.getArcPowerWatts() / 1_000.0, res.getBusbarElectrodynamicForceNPerM())), true);
+        return 1;
     }
 
     private static int release(CommandSourceStack source, ServerPlayer target, String name, double moles)

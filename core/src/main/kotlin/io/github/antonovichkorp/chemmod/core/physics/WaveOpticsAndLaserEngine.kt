@@ -380,4 +380,13 @@ object WaveOpticsAndLaserEngine {
             canSupportAttosecondPulse = eCutoff >= minBwEv,
         )
     }
+
+    /**
+     * Radiation pressure force (Lebedev / Maxwell): F = (P / c) * (1 + R),
+     * where R in [0, 1] is surface reflectivity (R = 0 black absorber -> P/c; R = 1 mirror -> 2P/c).
+     * Drives solar sails and NIST femto-Newton optical force metrology.
+     */
+    @JvmStatic
+    fun radiationPressureForceNewtons(beamPowerWatts: Double, surfaceReflectivityR: Double): Double =
+        (beamPowerWatts.coerceAtLeast(0.0) / 299_792_458.0) * (1.0 + surfaceReflectivityR.coerceIn(0.0, 1.0))
 }

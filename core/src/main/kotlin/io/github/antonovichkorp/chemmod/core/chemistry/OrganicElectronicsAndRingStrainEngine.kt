@@ -244,6 +244,28 @@ object OrganicElectronicsAndRingStrainEngine {
         return finalMn to fragmentsIntoMicroplastic
     }
 
+    /**
+     * Insoluble Microfiber Biopersistence (WHO / Stanton criterion: L > 5 um, aspect ratio L/d > 3,
+     * e.g. asbestos, carbon nanotubes -> frustrated macrophage phagocytosis) &
+     * C–F Bond Persistence (PFAS / PFOA: ~485 kJ/mol C–F bond resists enzymatic/UV breakdown -> multi-year bioaccumulation).
+     */
+    @JvmStatic
+    fun evaluateFiberAndPfasPersistence(
+        fiberLengthMicrons: Double,
+        fiberDiameterMicrons: Double,
+        graph: MoleculeGraph? = null,
+    ): Pair<Boolean, Boolean> {
+        val d = fiberDiameterMicrons.coerceAtLeast(0.001)
+        val frustratedPhagocytosis = fiberLengthMicrons > 5.0 && (fiberLengthMicrons / d) > 3.0 && d < 3.0
+        val cfBonds = graph?.bonds?.count { b ->
+            val s1 = graph.atom(b.first).element.symbol
+            val s2 = graph.atom(b.second).element.symbol
+            (s1 == "C" && s2 == "F") || (s1 == "F" && s2 == "C")
+        } ?: 0
+        val isPersistentPfas = cfBonds >= 4
+        return frustratedPhagocytosis to isPersistentPfas
+    }
+
     private fun findSmallestRingSize(graph: MoleculeGraph): Int? {
         var best = Int.MAX_VALUE
         for (bond in graph.bonds) {

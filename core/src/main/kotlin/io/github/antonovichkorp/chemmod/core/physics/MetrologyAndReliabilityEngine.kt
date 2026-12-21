@@ -116,4 +116,17 @@ object MetrologyAndReliabilityEngine {
             parallelRedundantReliability = rParallel,
         )
     }
+
+    /**
+     * Kibble (Watt) Balance fundamental mass realization: m * g * v = U * I -> m = (U * I) / (g * v).
+     * Links macroscopic mass directly to Planck's constant h via Josephson voltage & Quantum Hall resistance.
+     */
+    @JvmStatic
+    fun kibbleBalanceMassKg(
+        inducedVoltageVolts: Double,
+        weighingCurrentAmps: Double,
+        coilVelocityMPerS: Double,
+        localGravityMPerS2: Double = 9.80665,
+    ): Double = (kotlin.math.abs(inducedVoltageVolts) * kotlin.math.abs(weighingCurrentAmps)) /
+        (localGravityMPerS2.coerceAtLeast(0.01) * kotlin.math.abs(coilVelocityMPerS).coerceAtLeast(1.0e-9))
 }

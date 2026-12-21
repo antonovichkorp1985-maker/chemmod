@@ -190,4 +190,23 @@ object EddyCurrentAndElectricalBreakdownEngine {
             channelPeakTempKelvin = channelTemp,
         )
     }
+
+    /**
+     * Enclosed switchgear cabinet arc-flash pressure rise:
+     *   Delta_P = ((gamma - 1) * E_arc_thermal) / V_enclosure
+     * Explains why a 6 kV substation arc fault blows steel switchgear doors off their hinges!
+     * Also scales dielectric strength for SF6 (~2.8x air) or vacuum interrupters (~10x air).
+     */
+    @JvmStatic
+    fun evaluateEnclosedArcPressurePa(
+        arcPowerWatts: Double,
+        faultDurationSeconds: Double,
+        enclosureVolumeM3: Double,
+        thermalTransferFraction: Double = 0.50,
+        gamma: Double = 1.4,
+    ): Double {
+        val eThermal = arcPowerWatts.coerceAtLeast(0.0) * faultDurationSeconds.coerceAtLeast(0.0) *
+            thermalTransferFraction.coerceIn(0.05, 1.0)
+        return ((gamma - 1.0) * eThermal) / enclosureVolumeM3.coerceAtLeast(0.01)
+    }
 }
