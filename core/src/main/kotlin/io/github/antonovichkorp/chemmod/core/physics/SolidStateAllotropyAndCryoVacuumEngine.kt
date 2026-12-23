@@ -22,6 +22,19 @@ data class TwoDMaterialResult(
     val carrierMobilityCm2PerVs: Double,
 )
 
+data class VanDerWaalsInteractionResult(
+    val londonDispersionEnergyEv: Double,
+    val keesomDipoleEnergyEv: Double,
+    val debyeInductionEnergyEv: Double,
+    val totalAttractiveC6J_M6: Double,
+    val lennardJonesWellDepthEv: Double,
+    val equilibriumDistanceAngstroms: Double,
+    val potentialEnergyEv: Double,
+    val intermolecularForcePiconewtons: Double,
+    val hamakerAdhesionPressurePa: Double,
+    val interlayerCleavageEnergyJPerM2: Double,
+)
+
 data class CryogenicStateResult(
     val carnotCop: Double,
     val jouleThomsonCoeffKPerPa: Double,
@@ -130,6 +143,83 @@ object SolidStateAllotropyAndCryoVacuumEngine {
             zeroBandgapSemimetal = isMonolayer,
             inPlaneThermalConductivityWPerMK = kThermal,
             carrierMobilityCm2PerVs = mobility,
+        )
+    }
+
+    /**
+     * Explicit microscopic & macroscopic van der Waals forces (ZERO substance tables):
+     * - London dispersion: C6_London = (3/2) * alpha1' * alpha2' * I1 * I2 / (I1 + I2)
+     * - Keesom dipole-dipole orientation: C6_Keesom = (2 / (3 k_B T)) * (mu1 * mu2 / (4 pi eps_0))^2
+     * - Debye dipole-induced dipole: C6_Debye = (mu1^2 * alpha2' + mu2^2 * alpha1') / (4 pi eps_0)
+     * - Lennard-Jones 12-6 potential U(r) = 4*eps*[(sigma/r)^12 - (sigma/r)^6], r_min = 2^(1/6)*sigma
+     * - Macroscopic Hamaker adhesion pressure P = -A_H / (6*pi*d^3) and interlayer cleavage energy
+     *   gamma = A_H / (12*pi*d^2) (graphite/2D layer cohesion, gecko setae, powder clumping).
+     */
+    @JvmStatic
+    fun evaluateVanDerWaalsInteraction(
+        polarizability1CubicAngstroms: Double,
+        polarizability2CubicAngstroms: Double,
+        ionizationEnergy1Ev: Double,
+        ionizationEnergy2Ev: Double,
+        separationAngstroms: Double,
+        collisionDiameterSigmaAngstroms: Double,
+        dipole1Debye: Double = 0.0,
+        dipole2Debye: Double = 0.0,
+        temperatureKelvin: Double = 298.15,
+        hamakerConstantJoules: Double = 2.6e-19,
+        macroscopicGapNm: Double = 0.335,
+    ): VanDerWaalsInteractionResult {
+        val eVToJ = 1.602176634e-19
+        val fourPiEps0 = 4.0 * PI * 8.8541878128e-12
+        val debyeToCm = 3.33564e-30
+        val t = temperatureKelvin.coerceAtLeast(1.0)
+
+        val alpha1M3 = polarizability1CubicAngstroms.coerceAtLeast(1.0e-4) * 1.0e-30
+        val alpha2M3 = polarizability2CubicAngstroms.coerceAtLeast(1.0e-4) * 1.0e-30
+        val i1J = ionizationEnergy1Ev.coerceAtLeast(0.5) * eVToJ
+        val i2J = ionizationEnergy2Ev.coerceAtLeast(0.5) * eVToJ
+        val mu1 = dipole1Debye.coerceAtLeast(0.0) * debyeToCm
+        val mu2 = dipole2Debye.coerceAtLeast(0.0) * debyeToCm
+
+        val c6London = 1.5 * alpha1M3 * alpha2M3 * (i1J * i2J) / (i1J + i2J)
+        val c6Keesom = (2.0 / (3.0 * BOLTZMANN_J_K * t)) * ((mu1 * mu2) / fourPiEps0).pow(2.0)
+        val c6Debye = (mu1 * mu1 * alpha2M3 + mu2 * mu2 * alpha1M3) / fourPiEps0
+        val c6Total = c6London + c6Keesom + c6Debye
+
+        val rM = separationAngstroms.coerceAtLeast(0.5) * 1.0e-10
+        val sigmaM = collisionDiameterSigmaAngstroms.coerceAtLeast(0.5) * 1.0e-10
+        val r6 = rM.pow(6.0)
+
+        val uLondonEv = if (c6London == 0.0) 0.0 else -(c6London / r6) / eVToJ
+        val uKeesomEv = if (c6Keesom == 0.0) 0.0 else -(c6Keesom / r6) / eVToJ
+        val uDebyeEv = if (c6Debye == 0.0) 0.0 else -(c6Debye / r6) / eVToJ
+
+        // From U_LJ(r) = 4*eps*[(sigma/r)^12 - (sigma/r)^6] => 4*eps*sigma^6 = C6_total
+        val epsJ = c6Total / (4.0 * sigmaM.pow(6.0))
+        val sr = sigmaM / rM
+        val sr6 = sr.pow(6.0)
+        val sr12 = sr6 * sr6
+        val uLjJ = 4.0 * epsJ * (sr12 - sr6)
+        // F(r) = -dU/dr = (24*eps/r) * [2*(sigma/r)^12 - (sigma/r)^6]; negative = attractive, positive = repulsive
+        val forceN = (24.0 * epsJ / rM) * (2.0 * sr12 - sr6)
+        val rMinAngstroms = 2.0.pow(1.0 / 6.0) * collisionDiameterSigmaAngstroms.coerceAtLeast(0.5)
+
+        val dGapM = macroscopicGapNm.coerceAtLeast(0.1) * 1.0e-9
+        val aH = hamakerConstantJoules.coerceAtLeast(0.0)
+        val pHamakerPa = -aH / (6.0 * PI * dGapM.pow(3.0))
+        val cleavageWorkJPerM2 = aH / (12.0 * PI * dGapM * dGapM)
+
+        return VanDerWaalsInteractionResult(
+            londonDispersionEnergyEv = uLondonEv,
+            keesomDipoleEnergyEv = uKeesomEv,
+            debyeInductionEnergyEv = uDebyeEv,
+            totalAttractiveC6J_M6 = c6Total,
+            lennardJonesWellDepthEv = epsJ / eVToJ,
+            equilibriumDistanceAngstroms = rMinAngstroms,
+            potentialEnergyEv = uLjJ / eVToJ,
+            intermolecularForcePiconewtons = forceN * 1.0e12,
+            hamakerAdhesionPressurePa = pHamakerPa,
+            interlayerCleavageEnergyJPerM2 = cleavageWorkJPerM2,
         )
     }
 

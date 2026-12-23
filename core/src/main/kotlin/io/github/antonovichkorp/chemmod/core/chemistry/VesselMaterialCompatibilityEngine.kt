@@ -31,6 +31,16 @@ data class VesselCompatibilityResult(
     val reason: String,
 )
 
+/** Result of a brittle-fracture drop/impact check for a chemical vessel (Griffith/Hertz mechanics). */
+data class VesselImpactResult(
+    val vessel: VesselMaterial,
+    val shatters: Boolean,
+    val impactSpeedMPerS: Double,
+    val criticalImpactSpeedMPerS: Double,
+    val equivalentDropHeightMeters: Double,
+    val criticalDropHeightMeters: Double,
+)
+
 /**
  * First-principles vessel-substance compatibility engine (ZERO substance tables).
  *
@@ -143,6 +153,53 @@ object VesselMaterialCompatibilityEngine {
             evolvedGasSmiles = null,
             reactionEquation = null,
             reason = "Vessel material is chemically compatible",
+        )
+    }
+
+    /**
+     * First-principles brittle-fracture drop/impact check (Griffith/Hertz contact stress):
+     * - Brittle silicate vessels (borosilicate glass, fused quartz) shatter when impact speed onto
+     *   a surface of stiffness [surfaceHardnessFactor] (0.15 = water/wool, 0.45 = dirt/wood, 1.0 = stone/metal)
+     *   exceeds the fracture threshold scaling with sqrt(wallThicknessMm) and K_Ic.
+     * - Ductile/polymeric vessels (steel, platinum, PTFE) deform elastically/plastically and never shatter on drop.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateImpactShatter(
+        vessel: VesselMaterial,
+        impactSpeedMPerS: Double,
+        surfaceHardnessFactor: Double = 1.0,
+        wallThicknessMm: Double = 1.5,
+    ): VesselImpactResult {
+        val v = impactSpeedMPerS.coerceAtLeast(0.0)
+        val g = 9.80665
+        val eqHeight = (v * v) / (2.0 * g)
+        val hardness = surfaceHardnessFactor.coerceIn(0.10, 1.25)
+        val thicknessScale = kotlin.math.sqrt((wallThicknessMm.coerceAtLeast(0.3)) / 1.5)
+
+        val baseCriticalSpeed = when (vessel) {
+            VesselMaterial.BOROSILICATE_GLASS -> 4.8 // ~1.17 m onto stone for 1.5 mm lab glass
+            VesselMaterial.QUARTZ -> 6.5 // ~2.15 m onto stone (higher K_Ic & strength)
+            VesselMaterial.PTFE_FLUOROPOLYMER,
+            VesselMaterial.CARBON_STEEL,
+            VesselMaterial.STAINLESS_STEEL,
+            VesselMaterial.PLATINUM -> Double.POSITIVE_INFINITY
+        }
+
+        val vCrit = if (baseCriticalSpeed.isFinite()) {
+            (baseCriticalSpeed * thicknessScale) / hardness
+        } else {
+            Double.POSITIVE_INFINITY
+        }
+        val hCrit = if (vCrit.isFinite()) (vCrit * vCrit) / (2.0 * g) else Double.POSITIVE_INFINITY
+
+        return VesselImpactResult(
+            vessel = vessel,
+            shatters = v >= vCrit,
+            impactSpeedMPerS = v,
+            criticalImpactSpeedMPerS = vCrit,
+            equivalentDropHeightMeters = eqHeight,
+            criticalDropHeightMeters = hCrit,
         )
     }
 }

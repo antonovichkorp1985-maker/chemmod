@@ -21,6 +21,23 @@ data class WeibullReliabilityResult(
 )
 
 /**
+ * First-principles archival data retention & bit-rot physics (ZERO media tables):
+ * - Arrhenius thermal erasure tau = tau_0 * exp(E_a / (k_B * T)) (Flash charge-trap leakage,
+ *   5D fused-silica birefringent nanogratings, DNA hydrolytic depurination)
+ * - Néel–Arrhenius superparamagnetic stability K_u * V / (k_B * T) >= 60 for magnetic grains (HDD/tape)
+ *   plus stray magnetic field coercivity demagnetization (B_ext >= mu_0 * H_c)
+ * - Optical birefringent retardance Gamma = delta_n * d (5D quartz storage)
+ */
+data class DataStorageRetentionResult(
+    val effectiveBarrierEv: Double,
+    val thermalStabilityRatioKbT: Double,
+    val estimatedRetentionYears: Double,
+    val superparamagneticCollapse: Boolean,
+    val demagnetizedByStrayField: Boolean,
+    val opticalRetardanceNm: Double,
+)
+
+/**
  * First-principles Metrology (GUM Uncertainty Budget, Sensor Bias/Drift/Hysteresis/Lag/Saturation)
  * and Systems Reliability (Weibull Bathtub Curve & Series/Parallel Redundancy) engine.
  *
@@ -129,4 +146,59 @@ object MetrologyAndReliabilityEngine {
         localGravityMPerS2: Double = 9.80665,
     ): Double = (kotlin.math.abs(inducedVoltageVolts) * kotlin.math.abs(weighingCurrentAmps)) /
         (localGravityMPerS2.coerceAtLeast(0.01) * kotlin.math.abs(coilVelocityMPerS).coerceAtLeast(1.0e-9))
+
+    /**
+     * Unified archival data retention law (Arrhenius + Néel–Arrhenius superparamagnetic limit):
+     * - Provide either [activationBarrierEv] (e.g. ~1.05 eV fresh NAND Flash, ~1.3 eV DNA hydrolysis,
+     *   ~3.2 eV 5D fused-silica nanogratings) OR magnetic grain anisotropy [magneticAnisotropyJPerM3] * [grainVolumeM3].
+     * - [wearPenaltyEv] captures NAND P/E oxide trap degradation or hydrolytic acidity lowering E_a.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateDataStorageRetention(
+        temperatureKelvin: Double,
+        activationBarrierEv: Double,
+        attemptFrequencyHz: Double = 1.0e10,
+        wearPenaltyEv: Double = 0.0,
+        magneticAnisotropyJPerM3: Double = 0.0,
+        grainVolumeM3: Double = 0.0,
+        coercivityTesla: Double = Double.POSITIVE_INFINITY,
+        externalMagneticFieldTesla: Double = 0.0,
+        birefringenceDeltaN: Double = 0.0,
+        nanogratingThicknessNm: Double = 0.0,
+    ): DataStorageRetentionResult {
+        val kBEv = 8.617333262e-5
+        val eVToJ = 1.602176634e-19
+        val t = temperatureKelvin.coerceAtLeast(4.0)
+
+        val magneticBarrierEv = if (magneticAnisotropyJPerM3 > 0.0 && grainVolumeM3 > 0.0) {
+            (magneticAnisotropyJPerM3 * grainVolumeM3) / eVToJ
+        } else {
+            0.0
+        }
+        val baseBarrierEv = if (magneticBarrierEv > 0.0) magneticBarrierEv else activationBarrierEv.coerceAtLeast(0.05)
+        val effBarrierEv = (baseBarrierEv - wearPenaltyEv.coerceAtLeast(0.0)).coerceAtLeast(0.02)
+        val ratioKbT = effBarrierEv / (kBEv * t)
+
+        val secondsPerYear = 31_557_600.0
+        val log10TauSec = (ratioKbT / kotlin.math.ln(10.0)) - kotlin.math.log10(attemptFrequencyHz.coerceAtLeast(1.0))
+        val retentionYears = if (log10TauSec > 25.0) {
+            1.0e18
+        } else {
+            10.0.pow(log10TauSec) / secondsPerYear
+        }
+
+        val superparamagnetic = magneticBarrierEv > 0.0 && ratioKbT < 45.0
+        val demagnetized = externalMagneticFieldTesla >= coercivityTesla
+        val retardanceNm = birefringenceDeltaN.coerceAtLeast(0.0) * nanogratingThicknessNm.coerceAtLeast(0.0)
+
+        return DataStorageRetentionResult(
+            effectiveBarrierEv = effBarrierEv,
+            thermalStabilityRatioKbT = ratioKbT,
+            estimatedRetentionYears = if (demagnetized) 0.0 else retentionYears,
+            superparamagneticCollapse = superparamagnetic,
+            demagnetizedByStrayField = demagnetized,
+            opticalRetardanceNm = retardanceNm,
+        )
+    }
 }

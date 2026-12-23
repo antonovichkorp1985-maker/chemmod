@@ -120,6 +120,31 @@ object FluidAeroThermodynamicsEngine {
     fun gibbsFreeEnergy(deltaH: Double, temperatureKelvin: Double, deltaS: Double): Double =
         deltaH - temperatureKelvin * deltaS
 
+    /**
+     * Statistical Mechanics — Boltzmann Entropy S = k_B * ln(Omega), Fluctuation Theorem,
+     * and Poincaré Recurrence Theorem:
+     * Any finite isolated Hamiltonian system eventually returns arbitrarily close to its initial state
+     * with log10(tau_Poincare / seconds) ≈ (delta_S / (k_B * ln 10)) + log10(microscopicStepSeconds).
+     * For N = 5 particles in half a box, recurrence takes milliseconds; for N = 10^23 molecules,
+     * log10(tau_P) ~ 3e22 (infinitely longer than the age of the universe), explaining why the 2nd Law
+     * holds statistically for macroscopic matter without contradicting Hamiltonian reversibility.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun evaluatePoincareRecurrenceLog10Years(
+        particleCountN: Double,
+        targetSubvolumeFraction: Double = 0.5,
+        microscopicStepSeconds: Double = 1.0e-10,
+    ): Pair<Double, Double> {
+        val n = particleCountN.coerceAtLeast(1.0)
+        val f = targetSubvolumeFraction.coerceIn(1.0e-12, 1.0 - 1.0e-12)
+        // Entropy reduction delta_S / k_B = -N * ln(f) > 0
+        val deltaSOverKb = -n * ln(f)
+        val log10RecurrenceSec = (deltaSOverKb / ln(10.0)) + kotlin.math.log10(microscopicStepSeconds.coerceAtLeast(1.0e-44))
+        val log10Years = log10RecurrenceSec - kotlin.math.log10(31_557_600.0)
+        return Pair(deltaSOverKb, log10Years)
+    }
+
     // ==================== 2. HYDRODYNAMICS ====================
 
     /** Evaluates Reynolds number, flow regime, and Darcy-Weisbach / Hagen-Poiseuille pipe pressure drop. */

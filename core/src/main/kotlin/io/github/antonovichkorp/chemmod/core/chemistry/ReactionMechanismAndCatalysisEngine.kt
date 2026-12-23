@@ -199,4 +199,60 @@ object ReactionMechanismAndCatalysisEngine {
             activeSurfaceFraction = activeFraction,
         )
     }
+
+    /**
+     * Far-from-equilibrium autocatalytic chemical oscillator (Belousov–Zhabotinsky / Oregonator & Brusselator)
+     * and reaction-diffusion spiral/trigger wave kinetics (ZERO substance tables).
+     */
+    data class ChemicalOscillatorResult(
+        val sustainsLimitCycleOscillation: Boolean,
+        val hopfBifurcationMargin: Double,
+        val oscillationPeriodSeconds: Double,
+        val triggerWaveSpeedMmPerSec: Double,
+        val obeysSecondLawViaFreeEnergyDrain: Boolean,
+    )
+
+    /**
+     * Evaluates Belousov–Zhabotinsky / Oregonator-style far-from-equilibrium chemical oscillations:
+     * - Sustained limit-cycle oscillations require:
+     *   1) Far-from-equilibrium free-energy reservoir (drivingDeltaGKjPerMol <= -15 kJ/mol, so 2nd Law is strictly obeyed!)
+     *   2) Autocatalytic feedback + delayed inhibitor stoichiometric factor f in the Oregonator Hopf window (0.5 .. 1 + sqrt(2))
+     * - Oscillation period shortens with temperature via Arrhenius kinetics (E_a ~ 65 kJ/mol).
+     * - Luther / Fisher–KPP reaction–diffusion trigger wave speed: v = 2 * sqrt(D * k_auto).
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateBelousovZhabotinskyOscillator(
+        stoichiometricFeedbackFactorF: Double,
+        autocatalyticRatePerSec: Double,
+        drivingDeltaGKjPerMol: Double,
+        temperatureKelvin: Double = 298.15,
+        speciesDiffusivityM2PerSec: Double = 1.5e-9,
+        activationEnergyKjPerMol: Double = 65.0,
+    ): ChemicalOscillatorResult {
+        val t = temperatureKelvin.coerceAtLeast(250.0)
+        val fMin = 0.5
+        val fMax = 1.0 + kotlin.math.sqrt(2.0) // Oregonator Hopf bifurcation upper bound ~2.414
+        val margin = minOf(stoichiometricFeedbackFactorF - fMin, fMax - stoichiometricFeedbackFactorF)
+        val farFromEq = drivingDeltaGKjPerMol <= -15.0
+        val oscillates = farFromEq && margin > 0.0 && autocatalyticRatePerSec > 0.0
+
+        val arrheniusScale = exp((activationEnergyKjPerMol / R_KJ_MOL_K) * (1.0 / 298.15 - 1.0 / t))
+        val kEff = autocatalyticRatePerSec.coerceAtLeast(1.0e-6) * arrheniusScale
+        val periodSec = if (oscillates) (2.0 * kotlin.math.PI) / kEff else Double.POSITIVE_INFINITY
+        // Luther / Fisher–KPP trigger wave speed v = 2 * sqrt(D * k_eff) in mm/s
+        val waveSpeedMmPerSec = if (oscillates) {
+            2.0 * kotlin.math.sqrt(speciesDiffusivityM2PerSec.coerceAtLeast(1.0e-12) * kEff) * 1_000.0
+        } else {
+            0.0
+        }
+
+        return ChemicalOscillatorResult(
+            sustainsLimitCycleOscillation = oscillates,
+            hopfBifurcationMargin = margin,
+            oscillationPeriodSeconds = periodSec,
+            triggerWaveSpeedMmPerSec = waveSpeedMmPerSec,
+            obeysSecondLawViaFreeEnergyDrain = farFromEq,
+        )
+    }
 }

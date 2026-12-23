@@ -86,4 +86,105 @@ object ElectricalLawsEngine {
         require(turnsN > 0 && dtSeconds > 0.0)
         return -turnsN * (deltaFluxWebers / dtSeconds)
     }
+
+    /**
+     * Result of Chua's 4th fundamental passive circuit element — the Memristor (dΦ = M(q) dq),
+     * physically realized via ionic-vacancy drift in a thin semiconductor/oxide film (Strukov model).
+     */
+    data class MemristorStateResult(
+        val updatedDopedFractionWOverD: Double,
+        val memristanceOhms: Double,
+        val voltageVolts: Double,
+        val deltaFluxWebers: Double,
+        val nonVolatileStateRetained: Boolean,
+    )
+
+    /**
+     * Evaluates one charge/current step on a physical ionic-drift memristor (dΦ = M(q) dq):
+     * - M(w) = R_ON * (w / D) + R_OFF * (1 - w / D)
+     * - dw/dt = mu_v * (R_ON / D) * i(t) -> doped region drifts with passed charge dq = i * dt
+     * - When i = 0, w/D stays frozen (non-volatile analog resistance memory / pinched I-V hysteresis).
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateMemristorStep(
+        initialDopedFraction: Double,
+        currentAmps: Double,
+        dtSeconds: Double,
+        rOnOhms: Double = 100.0,
+        rOffOhms: Double = 16_000.0,
+        filmThicknessMeters: Double = 10.0e-9,
+        vacancyMobilityM2PerVs: Double = 1.0e-14,
+    ): MemristorStateResult {
+        val d = filmThicknessMeters.coerceAtLeast(1.0e-9)
+        val rOn = rOnOhms.coerceAtLeast(1.0e-3)
+        val rOff = rOffOhms.coerceAtLeast(rOn)
+        val dq = currentAmps * dtSeconds.coerceAtLeast(0.0)
+        val deltaWOverD = (vacancyMobilityM2PerVs * rOn / (d * d)) * dq
+        val newFrac = (initialDopedFraction.coerceIn(0.0, 1.0) + deltaWOverD).coerceIn(0.0, 1.0)
+        val memristance = rOn * newFrac + rOff * (1.0 - newFrac)
+        val voltage = memristance * currentAmps
+        val dPhi = voltage * dtSeconds.coerceAtLeast(0.0)
+        return MemristorStateResult(
+            updatedDopedFractionWOverD = newFrac,
+            memristanceOhms = memristance,
+            voltageVolts = voltage,
+            deltaFluxWebers = dPhi,
+            nonVolatileStateRetained = true,
+        )
+    }
+
+    /** Complex AC RLC circuit impedance Z = R + j(wL - 1/(wC)), phase angle, resonance, and power factor. */
+    data class AcRlcImpedanceResult(
+        val resistanceOhms: Double,
+        val reactanceOhms: Double,
+        val impedanceMagnitudeOhms: Double,
+        val phaseAngleRad: Double,
+        val resonantFrequencyHz: Double,
+        val qualityFactorQ: Double,
+        val powerFactorCosPhi: Double,
+        val rmsCurrentAmps: Double,
+        val activePowerWatts: Double,
+        val reactivePowerVar: Double,
+    )
+
+    @JvmStatic
+    fun evaluateAcRlcImpedance(
+        rmsVoltageVolts: Double,
+        frequencyHz: Double,
+        resistanceOhms: Double,
+        inductanceHenries: Double,
+        capacitanceFarads: Double,
+    ): AcRlcImpedanceResult {
+        val f = frequencyHz.coerceAtLeast(1.0e-6)
+        val omega = 2.0 * kotlin.math.PI * f
+        val r = resistanceOhms.coerceAtLeast(1.0e-9)
+        val l = inductanceHenries.coerceAtLeast(0.0)
+        val c = capacitanceFarads.coerceAtLeast(1.0e-18)
+
+        val xl = omega * l
+        val xc = 1.0 / (omega * c)
+        val x = xl - xc
+        val zMag = kotlin.math.sqrt(r * r + x * x)
+        val phi = kotlin.math.atan2(x, r)
+        val f0 = if (l > 0.0) 1.0 / (2.0 * kotlin.math.PI * kotlin.math.sqrt(l * c)) else 0.0
+        val q = if (l > 0.0) (1.0 / r) * kotlin.math.sqrt(l / c) else 0.0
+        val cosPhi = r / zMag
+        val iRms = rmsVoltageVolts.coerceAtLeast(0.0) / zMag
+        val pActive = rmsVoltageVolts * iRms * cosPhi
+        val qReactive = rmsVoltageVolts * iRms * kotlin.math.sin(phi)
+
+        return AcRlcImpedanceResult(
+            resistanceOhms = r,
+            reactanceOhms = x,
+            impedanceMagnitudeOhms = zMag,
+            phaseAngleRad = phi,
+            resonantFrequencyHz = f0,
+            qualityFactorQ = q,
+            powerFactorCosPhi = cosPhi,
+            rmsCurrentAmps = iRms,
+            activePowerWatts = pActive,
+            reactivePowerVar = qReactive,
+        )
+    }
 }

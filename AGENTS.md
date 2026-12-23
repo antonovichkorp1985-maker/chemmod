@@ -28,3 +28,9 @@ preferences. They outrank anything inferred from the code.
 - No parallel agents.
 - Prefer the provided edit tools over shell heredocs; after creating a file, confirm it is
   staged before committing.
+- **Release-pack shortcut («сделай <prev_version>»):** When the owner writes a shorthand like
+  «сделай 2.1.0» (meaning prepare release texts since `<prev_version>`), always output all three
+  together in English with ZERO LaTeX `$` syntax (plain text / Unicode / backticks only):
+  1) CurseForge changelog covering all changes since `<prev_version>` + exact `.jar` path,
+  2) Discord announcement with masked links (`[GitHub](...)`, `[CurseForge](...)`, `[X](...)`, `[YouTube](...)`),
+  3) X (Twitter) main post strictly ≤ 280 X-characters (emojis = 2 chars) + link reply.

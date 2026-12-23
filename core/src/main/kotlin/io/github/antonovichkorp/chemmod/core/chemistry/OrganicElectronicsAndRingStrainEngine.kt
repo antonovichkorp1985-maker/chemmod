@@ -39,6 +39,40 @@ data class RingStrainProfile(
 )
 
 /**
+ * First-principles conjugated conductive polymer physics (Peierls dimerization, soliton/polaron/bipolaron
+ * redox doping insulator-to-metal transition, Shirakawa/MacDiarmid/Heeger polyacetylene & organic electrodes).
+ */
+data class ConductivePolymerDopingResult(
+    val peierlsBandgapEv: Double,
+    val conductivitySPerCm: Double,
+    val isMetallicRegime: Boolean,
+    val chargeCarrierQuasiparticle: String,
+    val gravimetricRedoxCapacityMahPerG: Double,
+    val volumetricRedoxCapacityMahPerCm3: Double,
+    val airOxidativeDegradationRisk: Boolean,
+)
+
+/**
+ * First-principles carbon-chain & fluorocarbon physics (ZERO substance tables — computed directly from
+ * MoleculeGraph topology and F/C/H electronegativity & polarizability):
+ * covers alkanes, CF4, PTFE oligomers, PFOA (C7F15COOH) / fluorosurfactants, non-stick surface energy,
+ * high-T pyrolysis fumes, bioaccumulation half-life by chain length, and atmospheric IR-window persistence.
+ */
+data class CarbonChainFluorocarbonResult(
+    val carbonCount: Int,
+    val fluorinationFraction: Double,
+    val hasHydrophilicHeadgroup: Boolean,
+    val isFluorosurfactant: Boolean,
+    val meanCfBondEnergyKjPerMol: Double,
+    val surfaceEnergyMjPerM2: Double,
+    val isOmniphobicNonStick: Boolean,
+    val kineticFrictionCoeff: Double,
+    val pyrolysisToxicFumeRelease: Boolean,
+    val bioaccumulationHalfLifeDays: Double,
+    val atmosphericLifetimeYears: Double,
+)
+
+/**
  * First-principles Organic Electronics, Molecular Orbital (HOMO/LUMO), TADF/OLED Jablonski kinetics,
  * Marcus Electron Transfer, FRET, Charge-Transfer Complexes (e.g. E2P–TCNQ),
  * Ring Strain (Baeyer + Dewar-benzene/transannular N–N bridgehead strain), and N-vinyl reactivity engine.
@@ -316,5 +350,156 @@ object OrganicElectronicsAndRingStrainEngine {
         }
         dfs(start, 0, mutableSetOf(start))
         return count
+    }
+
+    /**
+     * First-principles conjugated conductive polymer physics (e.g. trans-polyacetylene (-CH=CH-)_n,
+     * polyaniline, PEDOT):
+     * - Undoped 1D conjugated chain undergoes Peierls dimerization -> semiconducting gap E_g ~ 1.5..3.0 eV.
+     * - Chemical/electrochemical redox doping (y dopants per monomer, p-type I2/PF6- or n-type Li+/Na+)
+     *   creates mid-gap soliton/polaron/bipolaron bands; past Mott threshold y_c ~ 0.06, conductivity jumps
+     *   up to 10 orders of magnitude into the metallic regime (10^4 - 10^5 S/cm)!
+     * - Computes Faraday gravimetric & volumetric redox electrode capacity and air-oxidation vulnerability.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateConductivePolymerDoping(
+        conjugatedMonomerCount: Int,
+        monomerMolarMassGPerMol: Double,
+        polymerDensityGPerCm3: Double,
+        dopingFractionPerMonomer: Double,
+        undopedPeierlsGapEv: Double = 1.5,
+        temperatureKelvin: Double = 298.15,
+        exposedToAirO2: Boolean = false,
+    ): ConductivePolymerDopingResult {
+        val nMono = conjugatedMonomerCount.coerceAtLeast(2)
+        val y = dopingFractionPerMonomer.coerceIn(0.0, 0.5)
+        val t = temperatureKelvin.coerceAtLeast(10.0)
+        // Finite-chain confinement widens the Peierls gap slightly for short oligomers
+        val effectiveGap = undopedPeierlsGapEv.coerceAtLeast(0.4) + 3.5 / nMono
+
+        // Undoped intrinsic thermally activated conductivity: sigma_0 ~ 1e-5 S/cm for polyacetylene at 300 K
+        val sigmaIntrinsic = 1.0e2 * exp((-effectiveGap / (2.0 * BOLTZMANN_EV_K * t)).coerceAtLeast(-50.0))
+        // Doping drives insulator-to-metal transition via soliton/polaron overlap around y_c ~ 0.06
+        val carrierMode = when {
+            y < 0.005 -> "INTRINSIC_PEIERLS_SEMICONDUCTOR"
+            y < 0.06 -> "POLARON_SOLITON_HOPPING"
+            else -> "METALLIC_BIPOLARON_BAND"
+        }
+        val metallic = y >= 0.06
+        val dopingBoost = if (y <= 0.0) {
+            1.0
+        } else {
+            val sCurve = 1.0 / (1.0 + exp(-(y - 0.055) / 0.012))
+            1.0 + (1.0e9 * sCurve + 1.0e5 * (y / 0.06).coerceAtMost(1.0))
+        }
+        // Conjugated polyenes with low Peierls gap (<2.0 eV) degrade rapidly in atmospheric O2
+        val airDegrades = exposedToAirO2 && effectiveGap < 2.1
+        val airPenalty = if (airDegrades) 0.01 else 1.0
+        val sigmaFinal = (sigmaIntrinsic * dopingBoost * airPenalty).coerceAtMost(1.5e5)
+
+        // Faraday's law theoretical redox capacity: Q = y * F / (3.6 * M_monomer) [mAh/g]
+        val faraday = 96_485.33212
+        val qGrav = (y * faraday) / (3.6 * monomerMolarMassGPerMol.coerceAtLeast(1.0))
+        val qVol = qGrav * polymerDensityGPerCm3.coerceAtLeast(0.05)
+
+        return ConductivePolymerDopingResult(
+            peierlsBandgapEv = effectiveGap,
+            conductivitySPerCm = sigmaFinal,
+            isMetallicRegime = metallic && !airDegrades,
+            chargeCarrierQuasiparticle = carrierMode,
+            gravimetricRedoxCapacityMahPerG = qGrav,
+            volumetricRedoxCapacityMahPerCm3 = qVol,
+            airOxidativeDegradationRisk = airDegrades,
+        )
+    }
+
+    /**
+     * Evaluates ANY arbitrary carbon chain or fluorocarbon (alkanes, CF4, PTFE chains, PFOA C7F15COOH,
+     * short- vs long-chain fluorosurfactants) strictly from [MoleculeGraph] topology:
+     * - Geminal C-F bond strengthening (450 -> 544 kJ/mol from CH3F to CF4)
+     * - Ultra-low polarizability of F sheath -> surface energy drops to ~18 mJ/m^2 (non-stick, omniphobic, mu ~ 0.04)
+     * - Amphiphilic fluorosurfactant detection (fluorinated tail + polar -COOH/-SO3H/-OH headgroup)
+     * - Chain-length bioaccumulation half-life (short C4 clears fast; long C8+ binds serum proteins for years)
+     * - Atmospheric persistence of fully fluorinated volatile perfluorocarbons (zero C-H bonds for *OH attack)
+     * - Thermal pyrolysis toxic fume release above ~620 K (~350 C, polymer fume fever).
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateCarbonChainAndFluorocarbon(
+        graph: MoleculeGraph,
+        temperatureKelvin: Double = 298.15,
+    ): CarbonChainFluorocarbonResult {
+        var carbonCount = 0
+        var totalCfBonds = 0
+        var totalChSites = 0
+        var maxFluorinesOnSingleCarbon = 0
+        var hasHeadgroup = false
+
+        for (atom in graph.atoms) {
+            val sym = atom.element.symbol
+            val neighbors = graph.neighbors(atom.id)
+            if (sym == "C") {
+                carbonCount++
+                val fCount = neighbors.count { it.first.element.symbol == "F" }
+                val explicitH = neighbors.count { it.first.element.symbol == "H" }
+                val implicitH = graph.implicitHydrogens(atom.id)
+                totalCfBonds += fCount
+                totalChSites += explicitH + implicitH
+                if (fCount > maxFluorinesOnSingleCarbon) maxFluorinesOnSingleCarbon = fCount
+                val hasDoubleO = neighbors.any { it.first.element.symbol == "O" && it.second == BondOrder.DOUBLE }
+                val hasSingleO = neighbors.any { it.first.element.symbol == "O" && it.second == BondOrder.SINGLE }
+                if (hasDoubleO && hasSingleO) hasHeadgroup = true // Carboxylic acid -COOH
+            } else if (sym == "S") {
+                val oCount = neighbors.count { it.first.element.symbol == "O" }
+                if (oCount >= 3) hasHeadgroup = true // Sulfonate -SO3H
+            } else if (sym == "O" && neighbors.size == 1 && graph.implicitHydrogens(atom.id) >= 1) {
+                hasHeadgroup = true // Hydroxyl -OH
+            }
+        }
+
+        val totalSubstituents = (totalCfBonds + totalChSites).coerceAtLeast(1)
+        val fluorFrac = (totalCfBonds.toDouble() / totalSubstituents.toDouble()).coerceIn(0.0, 1.0)
+        val isFluorosurf = fluorFrac >= 0.65 && carbonCount >= 4 && hasHeadgroup
+
+        // Geminal electrostatic strengthening of C-F bond: ~452 (CH3F) -> ~485 (CF2) -> ~544 (CF4) kJ/mol
+        val cfBondKj = if (totalCfBonds == 0) 0.0 else 430.0 + 28.5 * maxFluorinesOnSingleCarbon.coerceIn(1, 4)
+
+        // Low atomic polarizability of fluorine sheath drops surface energy from ~32 to ~18 mJ/m^2
+        val surfaceEnergy = 32.0 - 14.0 * fluorFrac
+        val nonStick = fluorFrac >= 0.80 && surfaceEnergy <= 21.0
+        val friction = (0.35 - 0.305 * fluorFrac).coerceAtLeast(0.04)
+
+        // Fluoropolymer thermal pyrolysis above ~620 K (~350 C) releases toxic HF / perfluoroisobutylene
+        val pyrolysisFumes = totalCfBonds >= 4 && temperatureKelvin >= 620.0
+
+        // Bioaccumulation half-life for fluorosurfactants scales sharply with perfluorinated chain length (C4 vs C8+)
+        val bioHalfLifeDays = when {
+            !isFluorosurf -> if (totalCfBonds >= 4) 10.0 else 0.5
+            carbonCount <= 5 -> 5.0 * exp(0.45 * (carbonCount - 4))
+            else -> 15.0 * exp(1.15 * (carbonCount - 4)) // C8 PFOA -> ~1500 days (~4 years!)
+        }
+
+        // Fully fluorinated volatile perfluorocarbons (zero C-H bonds, e.g. CF4, C2F6) cannot be attacked by *OH
+        val atmLifetimeYears = when {
+            totalCfBonds >= 4 && totalChSites == 0 && !hasHeadgroup && carbonCount <= 3 ->
+                50_000.0 / carbonCount.coerceAtLeast(1).toDouble()
+            totalCfBonds >= 4 -> 100.0
+            else -> 1.0
+        }
+
+        return CarbonChainFluorocarbonResult(
+            carbonCount = carbonCount,
+            fluorinationFraction = fluorFrac,
+            hasHydrophilicHeadgroup = hasHeadgroup,
+            isFluorosurfactant = isFluorosurf,
+            meanCfBondEnergyKjPerMol = cfBondKj,
+            surfaceEnergyMjPerM2 = surfaceEnergy,
+            isOmniphobicNonStick = nonStick,
+            kineticFrictionCoeff = friction,
+            pyrolysisToxicFumeRelease = pyrolysisFumes,
+            bioaccumulationHalfLifeDays = bioHalfLifeDays,
+            atmosphericLifetimeYears = atmLifetimeYears,
+        )
     }
 }

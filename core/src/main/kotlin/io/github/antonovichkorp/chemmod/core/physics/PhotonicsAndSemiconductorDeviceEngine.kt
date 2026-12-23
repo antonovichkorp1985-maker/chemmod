@@ -426,4 +426,33 @@ object PhotonicsAndSemiconductorDeviceEngine {
             chipletYieldAdvantageFactor = advantage,
         )
     }
+
+    /**
+     * EUV Lithography Thermal Expansion Overlay Error & Laser-Produced Plasma (LPP) Wafer Power:
+     * - Wafer thermal expansion shift: delta_x = alpha_CTE * L_wafer * delta_T
+     *   (e.g. 0.01 K drift on 300 mm Si with alpha = 2.6e-6 /K -> 7.8 nm error > 2 nm overlay budget!).
+     * - LPP droplet EUV source power at wafer: P_wafer = f_droplet * E_pulse * eta_CE * R_Bragg^N_mirrors
+     *   (explains why 10 Bragg mirrors at 70% reflectivity pass only ~2.8% of the 13.5 nm plasma power!).
+     */
+    @JvmStatic
+    fun evaluateLithographyThermalOverlayAndLpp(
+        waferDiameterMeters: Double,
+        substrateCtePerKelvin: Double,
+        temperatureDriftKelvin: Double,
+        overlayBudgetNm: Double,
+        dropletFrequencyHz: Double = 50_000.0,
+        laserPulseEnergyJoules: Double = 0.5,
+        inBandConversionEfficiency: Double = 0.04,
+        mirrorReflectivity: Double = 0.70,
+        mirrorCount: Int = 10,
+    ): Pair<Double, Double> {
+        val overlayErrorNm = waferDiameterMeters.coerceAtLeast(0.001) *
+            substrateCtePerKelvin.coerceAtLeast(0.0) *
+            kotlin.math.abs(temperatureDriftKelvin) * 1.0e9
+        val pSourceWatts = dropletFrequencyHz.coerceAtLeast(0.0) *
+            laserPulseEnergyJoules.coerceAtLeast(0.0) *
+            inBandConversionEfficiency.coerceIn(0.0, 1.0)
+        val pWaferWatts = pSourceWatts * mirrorReflectivity.coerceIn(0.0, 1.0).pow(mirrorCount.coerceAtLeast(0).toDouble())
+        return Pair(overlayErrorNm, pWaferWatts)
+    }
 }

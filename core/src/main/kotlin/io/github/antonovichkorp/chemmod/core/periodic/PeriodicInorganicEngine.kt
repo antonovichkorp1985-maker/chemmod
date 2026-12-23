@@ -21,6 +21,28 @@ data class LiveInorganicReaction(
 )
 
 /**
+ * First-principles air oxidation outcome for an exposed elemental metal (ZERO substance tables).
+ * Product distribution (oxide vs peroxide vs superoxide + minor nitride) follows strictly from
+ * cation ionic radius (Kapustinskii lattice energy matching), Pilling–Bedworth ratio, temperature,
+ * O2 partial pressure, and humidity.
+ */
+data class MetalAirOxidationResult(
+    val oxidizesSpontaneously: Boolean,
+    val pyrophoricInAir: Boolean,
+    val passivatingOxideFilm: Boolean,
+    val pillingBedworthRatio: Double,
+    val normalOxideFraction: Double,
+    val peroxideFraction: Double,
+    val superoxideFraction: Double,
+    val nitrideMinorFraction: Double,
+    val primaryProduct: Molecule,
+    val productMixture: Map<Molecule, Double>,
+    val equation: String,
+    val oxidationHalfLifeSeconds: Double,
+    val primaryElementZ: Int,
+)
+
+/**
  * First-principles inorganic reaction engine driven strictly by the Periodic Law ([PeriodicLaw])
  * and [Element] properties (`group`, `period`, `electronegativity`, `commonIonCharges`, `E°`).
  *
@@ -262,4 +284,142 @@ object PeriodicInorganicEngine {
     @JvmOverloads
     fun periodicTableElements(table: ElementTable = ElementTable.default()): List<Element> =
         table.all().sortedBy { it.atomicNumber }
+
+    /**
+     * Evaluates spontaneous atmospheric oxidation of an exposed elemental metal in air
+     * (`M + O2 -> oxide / peroxide / superoxide` mixture) strictly from Periodic Law properties:
+     * - Reduction potential E°(M) for thermodynamic driving force
+     * - Pilling–Bedworth ratio R_PB (<1 porous/continuous, 1..2 self-passivating, >2 spalling rust)
+     * - Cation ionic radius r_ion + temperature T + pO2 for oxide vs peroxide vs superoxide selectivity:
+     *   * Small hard cation (Li+ 76 pm, Mg2+, Al3+) -> normal oxide (M2O / MO / M2O3) (+ minor Li3N in air)
+     *   * Medium cation (Na+ 102 pm) -> mostly M2O at 298 K, peroxide-dominated M2O2 + M2O mixture when heated/burning
+     *   * Large soft monovalent cation (K+ 138 pm, Rb+ 152 pm, Cs+ 167 pm) -> superoxide MO2 + peroxide M2O2 mixture
+     *     (Rb/Cs are pyrophoric in open air due to low melting point and tiny ionization energy)
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun reactMetalWithAir(
+        molecule: Molecule,
+        temperatureKelvin: Double = 298.15,
+        oxygenPartialPressurePa: Double = 21_200.0,
+        relativeHumidity: Double = 0.5,
+    ): MetalAirOxidationResult? {
+        if (oxygenPartialPressurePa < 100.0) return null // Vacuum / inert argon glovebox protects the metal!
+        val atoms = molecule.graph.atoms
+        val elements = atoms.map { it.element }.distinctBy { it.atomicNumber }
+        if (elements.size != 1) return null
+        val el = elements[0]
+        if (!PeriodicLaw.isMetal(el)) return null
+
+        val e0 = PeriodicLaw.estimatedReductionPotentialVolts(el) ?: return null
+        if (e0 > 0.30) return null // Noble metals (Au, Pt, Ag, etc.) resist atmospheric oxidation
+
+        val fam = PeriodicLaw.family(el)
+        val p = PeriodicLaw.period(el)
+        val grp = PeriodicLaw.group(el)
+        val ox = PeriodicLaw.primaryOxidationState(el).coerceIn(1, 3)
+        val rIonPm = el.ionicRadiusPicometres ?: (55.0 + 22.0 * (p - 2).coerceAtLeast(0))
+        val rh = relativeHumidity.coerceIn(0.0, 1.0)
+        val hotOrEnriched = temperatureKelvin >= 420.0 || oxygenPartialPressurePa >= 45_000.0
+
+        // Pilling–Bedworth ratio R_PB = V_oxide / (n * V_metal)
+        val rPb = when {
+            fam == ElementFamily.ALKALI_METAL -> 0.55 + 0.04 * (p - 2).coerceAtLeast(0)
+            fam == ElementFamily.ALKALINE_EARTH_METAL -> 0.65 + 0.05 * (p - 2).coerceAtLeast(0)
+            grp == 8 && rh >= 0.45 -> 2.14 // Iron rust spalls in humid air
+            else -> 1.45 // Dense self-passivating oxide (Al2O3, TiO2, Cr2O3, CuO, ZnO)
+        }
+        val passivating = rPb in 1.0..2.0 && temperatureKelvin < 700.0
+
+        // Selectivity between oxide (O2-), peroxide (O2^2-), and superoxide (O2^-) from cation radius & conditions
+        var fOxide = 1.0
+        var fPeroxide = 0.0
+        var fSuperoxide = 0.0
+        var fNitride = 0.0
+
+        if (fam == ElementFamily.ALKALI_METAL) {
+            when {
+                rIonPm < 90.0 -> {
+                    // Small hard cation (Li+): high lattice energy stabilizes O2- (and uniquely N3- in air!)
+                    fOxide = 0.88; fPeroxide = 0.02; fSuperoxide = 0.0; fNitride = 0.10
+                }
+                rIonPm < 125.0 -> {
+                    // Medium cation (Na+): mostly oxide at 298 K; peroxide-dominated mixture when heated/burning
+                    if (hotOrEnriched) {
+                        fOxide = 0.22; fPeroxide = 0.78; fSuperoxide = 0.0
+                    } else {
+                        fOxide = 0.80; fPeroxide = 0.20; fSuperoxide = 0.0
+                    }
+                }
+                else -> {
+                    // Large soft cation (K+, Rb+, Cs+): stabilizes large O2- superoxide + peroxide mixture
+                    if (hotOrEnriched) {
+                        fOxide = 0.0; fPeroxide = 0.15; fSuperoxide = 0.85
+                    } else {
+                        fOxide = 0.05; fPeroxide = 0.30; fSuperoxide = 0.65
+                    }
+                }
+            }
+        } else if (fam == ElementFamily.ALKALINE_EARTH_METAL && rIonPm >= 125.0 && temperatureKelvin in 450.0..950.0) {
+            // Heavy alkaline earth (Ba2+) forms BaO2 + BaO mixture at moderate T (Brin process)
+            fOxide = 0.35; fPeroxide = 0.65
+        }
+
+        val sym = el.symbol
+        val oxideMol = runCatching {
+            when (ox) {
+                1 -> Molecule.fromSMILESlike("[$sym]O[$sym]")
+                2 -> Molecule.fromSMILESlike("[$sym]=O")
+                else -> Molecule.fromSMILESlike("O=[$sym]O[$sym]=O")
+            }
+        }.getOrNull() ?: return null
+        val peroxideMol = if (fPeroxide > 0.0) {
+            runCatching {
+                if (ox == 1) Molecule.fromSMILESlike("[$sym]OO[$sym]") else Molecule.fromSMILESlike("[$sym]1OO1")
+            }.getOrNull()
+        } else null
+        val superoxideMol = if (fSuperoxide > 0.0 && ox == 1) {
+            runCatching { Molecule.fromSMILESlike("[$sym]O[O]") }.getOrNull()
+        } else null
+
+        val mixture = linkedMapOf<Molecule, Double>()
+        if (fOxide > 0.0) mixture[oxideMol] = fOxide
+        if (peroxideMol != null && fPeroxide > 0.0) mixture[peroxideMol] = fPeroxide
+        if (superoxideMol != null && fSuperoxide > 0.0) mixture[superoxideMol] = fSuperoxide
+        val primary = mixture.maxByOrNull { it.value }?.key ?: oxideMol
+
+        val pyrophoric = fam == ElementFamily.ALKALI_METAL && p >= 5 // Rb, Cs, Fr ignite spontaneously in air
+        val humidityBoost = 1.0 + 2.0 * rh
+        val tempBoost = if (hotOrEnriched) 6.0 else 1.0
+        val halfLifeSec = when {
+            passivating -> Double.POSITIVE_INFINITY
+            pyrophoric -> 1.5
+            fam == ElementFamily.ALKALI_METAL -> ((22.0 - 4.5 * (p - 2)).coerceAtLeast(3.0)) / (humidityBoost * tempBoost)
+            fam == ElementFamily.ALKALINE_EARTH_METAL -> ((65.0 - 10.0 * (p - 3)).coerceAtLeast(15.0)) / (humidityBoost * tempBoost)
+            else -> 3_600.0 / humidityBoost
+        }
+
+        val eq = when {
+            fSuperoxide >= 0.5 -> "$sym + O2 -> ${sym}O2 (superoxide + peroxide mix)"
+            fPeroxide >= 0.5 -> "2 $sym + O2 -> ${sym}2O2 + ${sym}2O (peroxide/oxide mix)"
+            fNitride > 0.0 -> "4 $sym + O2 -> 2 ${sym}2O (+ minor ${sym}3N in air)"
+            else -> "$sym + O2 -> ${primary.formula()}"
+        }
+
+        return MetalAirOxidationResult(
+            oxidizesSpontaneously = true,
+            pyrophoricInAir = pyrophoric,
+            passivatingOxideFilm = passivating,
+            pillingBedworthRatio = rPb,
+            normalOxideFraction = fOxide,
+            peroxideFraction = fPeroxide,
+            superoxideFraction = fSuperoxide,
+            nitrideMinorFraction = fNitride,
+            primaryProduct = primary,
+            productMixture = mixture,
+            equation = eq,
+            oxidationHalfLifeSeconds = halfLifeSec,
+            primaryElementZ = el.atomicNumber,
+        )
+    }
 }

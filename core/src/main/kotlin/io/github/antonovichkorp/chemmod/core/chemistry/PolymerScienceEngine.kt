@@ -177,4 +177,74 @@ object PolymerScienceEngine {
             polymerProperties = props,
         )
     }
+
+    /**
+     * Moisture-initiated anionic chain polymerization (e.g. cyanoacrylates / superglue) derived strictly
+     * from [MoleculeGraph]: an alkene bearing >= 2 geminal electron-withdrawing groups (-C#N, -C(=O)O-, -NO2)
+     * is electrophilic enough that trace surface OH- / H2O initiates rapid exothermic anionic curing;
+     * high-surface-area cellulose (-OH fibers, e.g. cotton) causes runaway exothermic smoking/ignition!
+     */
+    data class AnionicMoistureCureResult(
+        val supportsAnionicMoistureCure: Boolean,
+        val curesInstantly: Boolean,
+        val cureTimeSeconds: Double,
+        val polymerizationExothermKjPerMol: Double,
+        val celluloseThermalIgnitionRisk: Boolean,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateAnionicMoisturePolymerization(
+        monomer: Molecule,
+        surfaceRelativeHumidity: Double = 0.45,
+        acidicStabilizerPresent: Boolean = false,
+        highSurfaceAreaHydroxylSubstrate: Boolean = false,
+    ): AnionicMoistureCureResult {
+        val g = monomer.graph
+        var hasDoublyEwgAlkene = false
+        for (bond in g.bonds) {
+            if (bond.order != BondOrder.DOUBLE) continue
+            val a = g.atom(bond.first)
+            val b = g.atom(bond.second)
+            if (a.element.symbol != "C" || b.element.symbol != "C") continue
+            for (cAtom in listOf(a, b)) {
+                var ewgCount = 0
+                for ((nb, ord) in g.neighbors(cAtom.id)) {
+                    if (ord != BondOrder.SINGLE) continue
+                    val sym = nb.element.symbol
+                    if (sym == "C") {
+                        val nbBonds = g.neighbors(nb.id)
+                        val isCyano = nbBonds.any { it.first.element.symbol == "N" && it.second == BondOrder.TRIPLE }
+                        val isCarbonyl = nbBonds.any { it.first.element.symbol == "O" && it.second == BondOrder.DOUBLE }
+                        if (isCyano || isCarbonyl) ewgCount++
+                    } else if (sym == "N" && g.neighbors(nb.id).count { it.first.element.symbol == "O" } >= 2) {
+                        ewgCount++ // Nitro group -NO2
+                    }
+                }
+                if (ewgCount >= 2) {
+                    hasDoublyEwgAlkene = true
+                    break
+                }
+            }
+            if (hasDoublyEwgAlkene) break
+        }
+
+        if (!hasDoublyEwgAlkene) {
+            return AnionicMoistureCureResult(false, false, Double.POSITIVE_INFINITY, 0.0, false)
+        }
+        val rh = surfaceRelativeHumidity.coerceIn(0.0, 1.0)
+        // Acidic stabilizer (e.g. SO2 / sulfonic acid in sealed tube) quenches OH- nucleophiles -> stays liquid!
+        if (acidicStabilizerPresent || (rh < 0.01 && !highSurfaceAreaHydroxylSubstrate)) {
+            return AnionicMoistureCureResult(true, false, Double.POSITIVE_INFINITY, 85.0, false)
+        }
+        val speedBoost = if (highSurfaceAreaHydroxylSubstrate) 25.0 else 1.0
+        val cureSec = (4.0 / (rh.coerceAtLeast(0.05) * speedBoost)).coerceIn(0.15, 120.0)
+        return AnionicMoistureCureResult(
+            supportsAnionicMoistureCure = true,
+            curesInstantly = cureSec <= 15.0,
+            cureTimeSeconds = cureSec,
+            polymerizationExothermKjPerMol = 85.0,
+            celluloseThermalIgnitionRisk = highSurfaceAreaHydroxylSubstrate,
+        )
+    }
 }

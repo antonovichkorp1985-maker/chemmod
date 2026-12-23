@@ -389,4 +389,62 @@ object WaveOpticsAndLaserEngine {
     @JvmStatic
     fun radiationPressureForceNewtons(beamPowerWatts: Double, surfaceReflectivityR: Double): Double =
         (beamPowerWatts.coerceAtLeast(0.0) / 299_792_458.0) * (1.0 + surfaceReflectivityR.coerceIn(0.0, 1.0))
+
+    /**
+     * Atmospheric Kolmogorov Turbulence (Fried parameter r_0), Adaptive Optics Deformable Mirror
+     * Strehl Ratio (Maréchal approximation S = exp(-sigma_phi^2)), and Laser Guide Star correction:
+     * - Without adaptive optics, angular resolution of a large aperture D >> r_0 is limited by seeing lambda / r_0!
+     * - With N_actuators compensating wavefront phase variance sigma_phi^2 ~ (D / r_0)^(5/3) / N_act^(5/6),
+     *   Strehl ratio S -> 1 restores the diffraction limit 1.22 * lambda / D.
+     */
+    @JvmStatic
+    fun evaluateAdaptiveOpticsStrehl(
+        apertureDiameterMeters: Double,
+        friedParameterR0Meters: Double,
+        deformableMirrorActuators: Int,
+        wavelengthNm: Double = 550.0,
+    ): Pair<Double, Double> {
+        val d = apertureDiameterMeters.coerceAtLeast(0.01)
+        val r0 = friedParameterR0Meters.coerceAtLeast(0.01)
+        val lamM = wavelengthNm.coerceAtLeast(100.0) * 1.0e-9
+        val nAct = deformableMirrorActuators.coerceAtLeast(0)
+        // Residual wavefront phase variance sigma_phi^2 (rad^2): uncorrected ~ 1.03 * (D/r0)^(5/3),
+        // corrected by deformable mirror ~ 0.34 * (D / (r0 * sqrt(N_act)))^(5/3)
+        val dOverR0 = d / r0
+        val sigmaPhiSq = if (nAct == 0) {
+            1.03 * Math.pow(dOverR0, 5.0 / 3.0)
+        } else {
+            0.34 * Math.pow(dOverR0 / kotlin.math.sqrt(nAct.toDouble()), 5.0 / 3.0)
+        }
+        val strehl = kotlin.math.exp(-sigmaPhiSq.coerceAtMost(50.0))
+        val effectiveResolutionArcsec = if (strehl >= 0.3) {
+            (1.22 * lamM / d) * 206_264.806
+        } else {
+            (lamM / r0) * 206_264.806
+        }
+        return Pair(strehl, effectiveResolutionArcsec)
+    }
+
+    /**
+     * Laser Michelson–Fabry-Pérot Interferometer (LIGO-class precision metrology):
+     * - Phase shift for arm length change delta_L: delta_phi = (4 * pi / lambda) * delta_L * (2 * finesse / pi)
+     * - Photon shot-noise displacement limit: delta_L_shot = (lambda / (4 * pi * (2 * finesse / pi))) / sqrt(N_photons)
+     *   (higher circulating laser power P and higher cavity finesse F push sensitivity below 10^-18 m!).
+     */
+    @JvmStatic
+    fun evaluateLaserInterferometerShotNoiseMeters(
+        wavelengthNm: Double,
+        circulatingPowerWatts: Double,
+        cavityFinesse: Double,
+        integrationTimeSeconds: Double = 0.01,
+    ): Double {
+        val lamM = wavelengthNm.coerceAtLeast(100.0) * 1.0e-9
+        val hPlanck = 6.62607015e-34
+        val cLight = 299_792_458.0
+        val ePhoton = (hPlanck * cLight) / lamM
+        val nPhotons = ((circulatingPowerWatts.coerceAtLeast(1.0e-9) * integrationTimeSeconds.coerceAtLeast(1.0e-6)) / ePhoton)
+            .coerceAtLeast(1.0)
+        val opticalGain = (2.0 * cavityFinesse.coerceAtLeast(1.0)) / kotlin.math.PI
+        return (lamM / (4.0 * kotlin.math.PI * opticalGain)) / kotlin.math.sqrt(nPhotons)
+    }
 }

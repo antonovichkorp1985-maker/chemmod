@@ -209,6 +209,10 @@ public final class SubstanceVialItem extends Item {
         InteractionResultHolder<ItemStack> mixing = tryMixWithOppositeHand(level, player, hand, held);
         if (mixing != null) return mixing;
         if (held.has(ChemComponents.SUBSTANCE.get())) {
+            // Shift + Right-Click: extract & toss the unsealed bare sample out of the sealed vial into the world!
+            if (player.isShiftKeyDown()) {
+                return extractAndTossUnsealedSample(level, player, hand, held);
+            }
             InteractionResultHolder<ItemStack> live = tryLiveWorldRelease(level, player, hand, held);
             if (live != null) return live;
             return InteractionResultHolder.pass(held);
@@ -245,6 +249,50 @@ public final class SubstanceVialItem extends Item {
             }
             level.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.BOTTLE_FILL, SoundSource.PLAYERS, 1.0F, 1.0F);
+        }
+        return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
+    }
+
+    /**
+     * Shift + Right-Click: uncorks/extracts the substance from the sealed vial and tosses the bare,
+     * unsealed sample forward into the world (leaving the empty glass vial in hand).
+     */
+    private static InteractionResultHolder<ItemStack> extractAndTossUnsealedSample(
+        Level level,
+        Player player,
+        InteractionHand hand,
+        ItemStack held
+    ) {
+        SubstanceContents contents = held.get(ChemComponents.SUBSTANCE.get());
+        if (contents == null) return InteractionResultHolder.pass(held);
+        if (level instanceof ServerLevel serverLevel) {
+            Molecule molecule = contents.molecule();
+            double moles = contents.micromoles() / 1_000_000.0;
+            if (isAmbientGas(level, player, molecule)) {
+                return tryLiveWorldRelease(level, player, hand, held);
+            }
+            ItemStack unsealed = new ItemStack(ChemItems.SUBSTANCE_VIAL.get(), 1);
+            unsealed.set(ChemComponents.SUBSTANCE.get(), contents);
+            unsealed.set(ChemComponents.UNSEALED_SAMPLE.get(), Boolean.TRUE);
+            net.minecraft.world.phys.Vec3 look = player.getLookAngle();
+            net.minecraft.world.entity.item.ItemEntity thrown = new net.minecraft.world.entity.item.ItemEntity(
+                serverLevel,
+                player.getX() + look.x * 0.5,
+                player.getEyeY() - 0.15,
+                player.getZ() + look.z * 0.5,
+                unsealed
+            );
+            thrown.setDeltaMovement(look.scale(0.45).add(0.0, 0.12, 0.0));
+            thrown.setPickUpDelay(20);
+            serverLevel.addFreshEntity(thrown);
+            serverLevel.playSound(null, player.getX(), player.getY(), player.getZ(),
+                SoundEvents.BOTTLE_EMPTY, SoundSource.PLAYERS, 0.9F, 1.2F);
+            player.displayClientMessage(
+                Component.literal("Unsealed & tossed [" + molecule.formula() + "] (" + String.format(Locale.ROOT, "%.2f", moles) + " mol)")
+                    .withStyle(ChatFormatting.YELLOW),
+                true
+            );
+            consumeOrEmptyVial(player, hand, held);
         }
         return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
     }

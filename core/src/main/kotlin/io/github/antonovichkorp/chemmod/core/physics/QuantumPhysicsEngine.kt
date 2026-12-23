@@ -235,4 +235,177 @@ object QuantumPhysicsEngine {
             detectableAboveNoise = snr >= 3.0,
         )
     }
+
+    /**
+     * Zelmanov–Bronstein Cube of Physical Theories (1/c, hbar, G) & L. D. Faddeev's Lie-Algebra
+     * Deformation Framework: classifies any physical system (mass, length, velocity) into its exact
+     * physical theory vertex and computes the universal Planck units (l_P, t_P, m_P, T_P).
+     */
+    data class ZelmanovFaddeevCubeResult(
+        val cubeVertex: String,
+        val faddeevAlgebraDeformation: String,
+        val relativisticBeta: Double,
+        val quantumActionRatioHbarOverS: Double,
+        val gravitationalCompactnessRsOverL: Double,
+        val planckLengthMeters: Double,
+        val planckTimeSeconds: Double,
+        val planckMassKg: Double,
+        val planckTemperatureKelvin: Double,
+    )
+
+    @JvmStatic
+    fun evaluateZelmanovFaddeevCube(
+        characteristicMassKg: Double,
+        characteristicLengthMeters: Double,
+        characteristicSpeedMPerS: Double,
+    ): ZelmanovFaddeevCubeResult {
+        val gNewton = 6.67430e-11
+        val c = SPEED_OF_LIGHT
+        val hbar = REDUCED_PLANCK_HBAR
+
+        val lPlanck = sqrt((hbar * gNewton) / (c * c * c))
+        val tPlanck = lPlanck / c
+        val mPlanck = sqrt((hbar * c) / gNewton)
+        val tempPlanck = (mPlanck * c * c) / BOLTZMANN_K
+
+        val m = characteristicMassKg.coerceAtLeast(1.0e-40)
+        val l = characteristicLengthMeters.coerceAtLeast(1.0e-40)
+        val v = characteristicSpeedMPerS.coerceIn(0.0, c * 0.999999999)
+
+        val beta = v / c
+        val actionS = (m * v.coerceAtLeast(1.0e-30) * l).coerceAtLeast(1.0e-80)
+        val quantumRatio = hbar / actionS
+        val rs = (2.0 * gNewton * m) / (c * c)
+        val compactness = rs / l
+
+        val needsC = beta >= 0.10 || compactness >= 0.01
+        val needsHbar = quantumRatio >= 0.05
+        val needsG = compactness >= 0.01 || (gNewton * m / l) >= 1.0e5
+
+        val (vertex, deformation) = when {
+            needsC && needsHbar && needsG -> "QUANTUM_GRAVITY_PLANCK" to "Full (1/c, hbar, G) deformation at Planck scale"
+            needsC && needsHbar -> "QUANTUM_FIELD_THEORY" to "Poincare (1/c) + Heisenberg-Weyl (hbar) deformation"
+            needsC && needsG -> "GENERAL_RELATIVITY" to "Poincare (1/c) + curved spacetime / de Sitter (G) deformation"
+            needsHbar && needsG -> "NONRELATIVISTIC_QUANTUM_GRAVITY" to "Heisenberg-Weyl (hbar) + Newtonian G"
+            needsC -> "SPECIAL_RELATIVITY" to "Galilean -> Poincare Lie algebra deformation (1/c^2)"
+            needsHbar -> "QUANTUM_MECHANICS" to "Poisson bracket -> Heisenberg commutator [q,p]=i*hbar deformation"
+            needsG -> "NEWTONIAN_GRAVITY" to "Galilean algebra + 1/r gravitational potential (G)"
+            else -> "CLASSICAL_NEWTONIAN" to "Undeformed Galilean algebra (1/c -> 0, hbar -> 0, G -> 0)"
+        }
+
+        return ZelmanovFaddeevCubeResult(
+            cubeVertex = vertex,
+            faddeevAlgebraDeformation = deformation,
+            relativisticBeta = beta,
+            quantumActionRatioHbarOverS = quantumRatio,
+            gravitationalCompactnessRsOverL = compactness,
+            planckLengthMeters = lPlanck,
+            planckTimeSeconds = tPlanck,
+            planckMassKg = mPlanck,
+            planckTemperatureKelvin = tempPlanck,
+        )
+    }
+
+    /**
+     * Quantum Many-Body Spectral Gap (Delta = E_1 - E_0) & Cubitt–Perez-Garcia–Wolf Undecidability:
+     * - Gapped phase (Delta > 0): finite correlation length xi = hbar * v_F / Delta, exponential correlation decay
+     *   (insulators, BCS superconductors, mass gap).
+     * - Gapless phase (Delta -> 0): power-law correlations, finite-size gap scales as Delta(L) ~ hbar * v_F * pi / L.
+     * - In the thermodynamic limit (L -> infinity), deciding whether an arbitrary 2D local quantum Hamiltonian
+     *   is gapped or gapless is mathematically undecidable (reducible to the Halting Problem / Gödel).
+     */
+    data class SpectralGapResult(
+        val spectralGapEv: Double,
+        val finiteSizeGapEv: Double,
+        val isGappedAtFiniteSize: Boolean,
+        val correlationLengthMeters: Double,
+        val correlationDecayLaw: String,
+        val thermodynamicLimitUndecidableInGeneral: Boolean,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateQuantumSpectralGap(
+        groundStateEnergyEv: Double,
+        firstExcitedEnergyEv: Double,
+        sampleSizeMeters: Double,
+        quasiparticleVelocityMPerS: Double = 1.0e6,
+        isGeneralTwoDManyBodyLattice: Boolean = true,
+    ): SpectralGapResult {
+        val eVToJ = 1.602176634e-19
+        val bulkGapEv = (firstExcitedEnergyEv - groundStateEnergyEv).coerceAtLeast(0.0)
+        val l = sampleSizeMeters.coerceAtLeast(1.0e-12)
+        val v = quasiparticleVelocityMPerS.coerceAtLeast(1.0)
+        // Finite-size confinement gap Delta_L = (hbar * v * pi) / L
+        val finiteGapEv = ((REDUCED_PLANCK_HBAR * v * PI) / l) / eVToJ
+        val totalGapEv = kotlin.math.sqrt(bulkGapEv * bulkGapEv + finiteGapEv * finiteGapEv)
+        val isGapped = bulkGapEv > 1.0e-6
+        val xiMeters = if (isGapped) {
+            (REDUCED_PLANCK_HBAR * v) / (bulkGapEv * eVToJ)
+        } else {
+            Double.POSITIVE_INFINITY
+        }
+        val decayLaw = if (isGapped) "EXPONENTIAL_EXP(-r/xi)" else "POWER_LAW_CRITICAL"
+
+        return SpectralGapResult(
+            spectralGapEv = bulkGapEv,
+            finiteSizeGapEv = totalGapEv,
+            isGappedAtFiniteSize = totalGapEv > 1.0e-6,
+            correlationLengthMeters = xiMeters,
+            correlationDecayLaw = decayLaw,
+            thermodynamicLimitUndecidableInGeneral = isGeneralTwoDManyBodyLattice,
+        )
+    }
+
+    /**
+     * Fundamental Gravitational Field & Quadrupole Gravitational Wave (GW) Propagation Physics:
+     * - Gravitational field strength g = G * M / r^2, gravitational potential Phi = -G * M / r
+     * - Quadrupole GW strain at distance r for an asymmetric rotating mass (moment of inertia I_zz,
+     *   asymmetry epsilon, angular frequency omega): h = (4 * G * I_zz * epsilon * omega^2) / (c^4 * r)
+     * - Quadrupole GW radiated power: P_GW = (32 * G / (5 * c^5)) * (I_zz * epsilon)^2 * omega^6
+     * - Tidal arm displacement in an interferometer of arm length L: delta_L = 0.5 * h * L
+     *   (astrophysical sources like BH mergers live in Aeronautics Plus; the field/wave laws live here!).
+     */
+    data class GravitationalWaveFieldResult(
+        val newtonianFieldMPerS2: Double,
+        val gravitationalPotentialJPerKg: Double,
+        val waveSpeedMPerS: Double,
+        val dimensionlessStrainH: Double,
+        val radiatedPowerWatts: Double,
+        val interferometerArmShiftMeters: Double,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateGravitationalFieldAndWave(
+        sourceMassKg: Double,
+        distanceMeters: Double,
+        quadrupoleMomentKgM2: Double,
+        angularFrequencyRadPerSec: Double,
+        interferometerArmLengthMeters: Double = 4_000.0,
+    ): GravitationalWaveFieldResult {
+        val gN = 6.67430e-11
+        val c = SPEED_OF_LIGHT
+        val m = sourceMassKg.coerceAtLeast(0.0)
+        val r = distanceMeters.coerceAtLeast(1.0e-9)
+        val qMom = quadrupoleMomentKgM2.coerceAtLeast(0.0)
+        val w = angularFrequencyRadPerSec.coerceAtLeast(0.0)
+
+        val fieldG = (gN * m) / (r * r)
+        val phi = -(gN * m) / r
+        val c4 = c * c * c * c
+        val c5 = c4 * c
+        val strainH = (4.0 * gN * qMom * w * w) / (c4 * r)
+        val powerW = (32.0 * gN / (5.0 * c5)) * (qMom * qMom) * Math.pow(w, 6.0)
+        val deltaL = 0.5 * strainH * interferometerArmLengthMeters.coerceAtLeast(0.0)
+
+        return GravitationalWaveFieldResult(
+            newtonianFieldMPerS2 = fieldG,
+            gravitationalPotentialJPerKg = phi,
+            waveSpeedMPerS = c,
+            dimensionlessStrainH = strainH,
+            radiatedPowerWatts = powerW,
+            interferometerArmShiftMeters = deltaL,
+        )
+    }
 }

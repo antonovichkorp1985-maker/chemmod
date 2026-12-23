@@ -11,7 +11,11 @@ import io.github.antonovichkorp.chemmod.core.gas.GasExplosionEngine;
 import io.github.antonovichkorp.chemmod.core.gas.GasMolecularAmount;
 import io.github.antonovichkorp.chemmod.core.gas.IdealGasThermodynamicsEngine;
 import io.github.antonovichkorp.chemmod.core.gas.IsoProcessType;
+import io.github.antonovichkorp.chemmod.core.chemistry.VesselImpactResult;
+import io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterial;
+import io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterialCompatibilityEngine;
 import io.github.antonovichkorp.chemmod.core.periodic.LiveInorganicReaction;
+import io.github.antonovichkorp.chemmod.core.periodic.MetalAirOxidationResult;
 import io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine;
 import io.github.antonovichkorp.chemmod.core.periodic.PeriodicLaw;
 import io.github.antonovichkorp.chemmod.core.physics.EddyCurrentAndElectricalBreakdownEngine;
@@ -69,6 +73,47 @@ public final class WorldChemistryEvents {
         SubstanceContents contents = stack.get(ChemComponents.SUBSTANCE.get());
         if (contents == null) return;
 
+        // Sealed vs Unsealed container physics:
+        // - In inventory (and when dropped gently), a vial is SEALED and protects its contents from air/water.
+        // - Dropping/throwing a sealed glass vial onto a hard surface with sufficient impact speed shatters
+        //   the glass (Griffith/Hertz brittle fracture) and exposes the substance (UNSEALED_SAMPLE = true).
+        // - Players can also unseal & toss a bare sample directly via Shift + Right-Click!
+        boolean unsealed = Boolean.TRUE.equals(stack.get(ChemComponents.UNSEALED_SAMPLE.get()));
+        if (!unsealed) {
+            double vyDown = Math.max(0.0, -itemEntity.getDeltaMovement().y);
+            double prevPeak = itemEntity.getPersistentData().getDouble("chemmod_peak_vy");
+            if (vyDown > prevPeak) {
+                itemEntity.getPersistentData().putDouble("chemmod_peak_vy", vyDown);
+                prevPeak = vyDown;
+            }
+            if (itemEntity.onGround() && prevPeak > 0.08) {
+                itemEntity.getPersistentData().putDouble("chemmod_peak_vy", 0.0);
+                double impactMPerS = prevPeak * 20.0;
+                BlockPos belowPos = itemEntity.blockPosition().below();
+                BlockState belowState = level.getBlockState(belowPos);
+                double surfaceHardness = estimateSurfaceHardnessFactor(belowState, level, belowPos);
+                VesselImpactResult impact = VesselMaterialCompatibilityEngine.evaluateImpactShatter(
+                    VesselMaterial.BOROSILICATE_GLASS, impactMPerS, surfaceHardness, 1.5
+                );
+                if (impact.getShatters()) {
+                    BlockPos pos = itemEntity.blockPosition();
+                    level.playSound(null, pos, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 0.9F, 1.15F);
+                    level.sendParticles(ParticleTypes.CRIT, itemEntity.getX(), itemEntity.getY() + 0.15, itemEntity.getZ(), 14, 0.22, 0.15, 0.22, 0.08);
+                    FundamentalScienceLogger.log("VIAL_SHATTER", String.format(java.util.Locale.ROOT,
+                        "Borosilicate vial shattered on impact (v=%.1f m/s >= %.1f m/s, hardness=%.2f) exposing %s at (%d,%d,%d)",
+                        impactMPerS, impact.getCriticalImpactSpeedMPerS(), surfaceHardness,
+                        contents.molecule().formula(), pos.getX(), pos.getY(), pos.getZ()));
+                    ItemStack exposed = stack.copy();
+                    exposed.set(ChemComponents.UNSEALED_SAMPLE.get(), Boolean.TRUE);
+                    itemEntity.setItem(exposed);
+                    unsealed = true;
+                }
+            }
+            if (!unsealed) {
+                return; // Vial is still intact & sealed — contents are protected from air and water!
+            }
+        }
+
         double moles = (contents.micromoles() / 1_000_000.0) * stack.getCount();
         String formula = contents.molecule().formula();
 
@@ -108,7 +153,47 @@ public final class WorldChemistryEvents {
             }
         }
 
-        if (!itemEntity.isInWater()) return;
+        // Live Atmospheric Oxidation of exposed active metals (porous R_PB < 1: Li, Na, K, Rb, Cs, Ca, Sr, Ba):
+        // In inventory the sample is sealed; once dropped in open air, atmospheric O2/moisture oxidizes it
+        // into its condition-dependent oxide / peroxide / superoxide (Rb/Cs ignite pyrophorically in air!).
+        if (!itemEntity.isInWater()) {
+            double airTempK = (itemEntity.isOnFire() || nearHeat) ? 650.0 : 298.15;
+            double rh = level.isRainingAt(itemEntity.blockPosition()) ? 0.95 : 0.50;
+            MetalAirOxidationResult airOx = PeriodicInorganicEngine.reactMetalWithAir(contents.molecule(), airTempK, 21_200.0, rh);
+            if (airOx != null && airOx.getOxidizesSpontaneously() && !airOx.getPassivatingOxideFilm()) {
+                int convertTicks = Math.max(24, (int) Math.round(airOx.getOxidationHalfLifeSeconds() * 20.0));
+                if (itemEntity.tickCount % 10 == 0) {
+                    level.sendParticles(ParticleTypes.SMOKE, itemEntity.getX(), itemEntity.getY() + 0.15, itemEntity.getZ(),
+                        airOx.getPyrophoricInAir() || nearHeat ? 4 : 1, 0.08, 0.08, 0.08, 0.01);
+                }
+                if (itemEntity.tickCount >= convertTicks) {
+                    BlockPos pos = itemEntity.blockPosition();
+                    if (airOx.getPyrophoricInAir() || nearHeat) {
+                        int flameRgb = PeriodicLaw.flameEmissionRgb(airOx.getPrimaryElementZ());
+                        float r = ((flameRgb >> 16) & 0xFF) / 255.0F;
+                        float g = ((flameRgb >> 8) & 0xFF) / 255.0F;
+                        float b = (flameRgb & 0xFF) / 255.0F;
+                        level.sendParticles(new DustParticleOptions(new Vector3f(r, g, b), 1.4F),
+                            itemEntity.getX(), itemEntity.getY() + 0.2, itemEntity.getZ(), 18, 0.18, 0.25, 0.18, 0.02);
+                        level.playSound(null, pos, SoundEvents.BLAZE_SHOOT, SoundSource.BLOCKS, 0.7F, 1.4F);
+                    } else {
+                        level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.35F, 1.6F);
+                    }
+                    ItemStack oxidizedStack = stack.copy();
+                    oxidizedStack.set(
+                        ChemComponents.SUBSTANCE.get(),
+                        SubstanceContents.fromMolecule(airOx.getPrimaryProduct(), contents.micromoles(), contents.purityPpm())
+                    );
+                    itemEntity.setItem(oxidizedStack);
+                    FundamentalScienceLogger.log("AIR_OXIDATION", String.format(java.util.Locale.ROOT,
+                        "%s (R_PB=%.2f, T=%.0f K, RH=%.0f%%) -> %s at (%d,%d,%d)",
+                        airOx.getEquation(), airOx.getPillingBedworthRatio(), airTempK, rh * 100.0,
+                        airOx.getPrimaryProduct().formula(), pos.getX(), pos.getY(), pos.getZ()));
+                    return;
+                }
+            }
+            return;
+        }
         LiveInorganicReaction outcome = PeriodicInorganicEngine.reactWithWater(contents.molecule(), moles, 298.15);
         if (outcome == null) return;
 
@@ -191,20 +276,29 @@ public final class WorldChemistryEvents {
             pos.getX(), pos.getY(), pos.getZ()));
 
         int spectralRgb = PeriodicLaw.flameEmissionRgb(outcome.getPrimaryElementZ());
+        boolean calmFizz = outcome.getExplosionPower() <= 0.0F;
         ChemicalReactionEffectPayload.EffectKind effectKind = switch (outcome.getReactionClass()) {
             case "fluorine_water_oxidation" -> ChemicalReactionEffectPayload.EffectKind.HALOGEN_CORROSIVE_FLAME;
             case "basic_oxide_slaking" -> ChemicalReactionEffectPayload.EffectKind.THERMAL_EFFERVESCENCE;
-            default -> ChemicalReactionEffectPayload.EffectKind.ALKALI_WATER_SPLASH;
+            default -> calmFizz
+                ? ChemicalReactionEffectPayload.EffectKind.THERMAL_EFFERVESCENCE
+                : ChemicalReactionEffectPayload.EffectKind.ALKALI_WATER_SPLASH;
         };
         int secondaryRgb = effectKind == ChemicalReactionEffectPayload.EffectKind.HALOGEN_CORROSIVE_FLAME
             ? 0xA3E635
             : 0xF1F5F9;
-        float visualIntensity = Math.max(0.8F, outcome.getExplosionPower() > 0.0F ? outcome.getExplosionPower() : 1.0F);
+        float visualIntensity = calmFizz ? 0.55F : Math.max(0.85F, outcome.getExplosionPower());
         double surfaceY = findWaterSurfaceY(level, pos, y);
         PacketDistributor.sendToPlayersNear(
             level, null, x, surfaceY, z, 64.0,
             new ChemicalReactionEffectPayload(effectKind, x, surfaceY + 0.15, z, visualIntensity, spectralRgb, secondaryRgb)
         );
+        if (calmFizz) {
+            // Calm hissing/bubbling reaction (e.g. Li, Ca, Sr + H2O): stays solid, no Coulomb explosion!
+            level.sendParticles(ParticleTypes.BUBBLE, x, surfaceY + 0.05, z, 16, 0.25, 0.08, 0.25, 0.03);
+            level.sendParticles(ParticleTypes.CLOUD, x, surfaceY + 0.25, z, 6, 0.18, 0.18, 0.18, 0.02);
+            level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.55F, 1.45F);
+        }
 
         if (outcome.getExplosionPower() > 0.0F) {
             level.explode(
@@ -222,6 +316,30 @@ public final class WorldChemistryEvents {
         if (outcome.getAutoIgnitesGas()) {
             igniteFlammableLandingSites(level, pos, Math.max(2, (int) Math.ceil(outcome.getExplosionPower() + 1.5)));
         }
+    }
+
+    /** Estimates surface stiffness/hardness factor (0.15 = cushioned, 0.45 = medium soil/wood, 1.0 = rigid stone/metal). */
+    private static double estimateSurfaceHardnessFactor(BlockState state, ServerLevel level, BlockPos pos) {
+        if (!state.getFluidState().isEmpty() || state.isAir()) return 0.15;
+        net.minecraft.world.level.block.SoundType sound = state.getSoundType(level, pos, null);
+        if (sound == net.minecraft.world.level.block.SoundType.WOOL
+            || sound == net.minecraft.world.level.block.SoundType.SNOW
+            || sound == net.minecraft.world.level.block.SoundType.MOSS
+            || sound == net.minecraft.world.level.block.SoundType.AZALEA_LEAVES
+            || sound == net.minecraft.world.level.block.SoundType.GRASS) {
+            return 0.18;
+        }
+        if (sound == net.minecraft.world.level.block.SoundType.SAND
+            || sound == net.minecraft.world.level.block.SoundType.GRAVEL
+            || sound == net.minecraft.world.level.block.SoundType.WOOD
+            || sound == net.minecraft.world.level.block.SoundType.MUD) {
+            return 0.45;
+        }
+        float destroySpeed = state.getDestroySpeed(level, pos);
+        if (destroySpeed < 0.0F || destroySpeed >= 1.2F || sound == net.minecraft.world.level.block.SoundType.GLASS) {
+            return 1.0; // Stone, metal, brick, glass, bedrock, obsidian
+        }
+        return 0.50;
     }
 
     /** Walks upward from a potentially submerged reaction block to find the top water surface Y. */

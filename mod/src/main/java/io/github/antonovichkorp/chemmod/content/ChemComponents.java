@@ -82,6 +82,12 @@ public final class ChemComponents {
             .networkSynchronized(GarmentIntegrityData.STREAM_CODEC)
             .build());
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> UNSEALED_SAMPLE =
+        COMPONENTS.register("unsealed_sample", () -> DataComponentType.<Boolean>builder()
+            .persistent(Codec.BOOL)
+            .networkSynchronized(ByteBufCodecs.BOOL)
+            .build());
+
     private ChemComponents() {}
 
     public static void register(IEventBus eventBus) {

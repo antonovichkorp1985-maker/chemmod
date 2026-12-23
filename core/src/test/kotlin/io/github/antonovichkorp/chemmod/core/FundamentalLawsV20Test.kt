@@ -3,6 +3,7 @@ package io.github.antonovichkorp.chemmod.core
 import io.github.antonovichkorp.chemmod.core.chemistry.CombustionAndReactiveFlowEngine
 import io.github.antonovichkorp.chemmod.core.chemistry.InterfacialCapillarityAndSurfactantEngine
 import io.github.antonovichkorp.chemmod.core.chemistry.PrecipitateAndGasColorModel
+import io.github.antonovichkorp.chemmod.core.chemistry.SolidStateBatteryAndElectroplatingEngine
 import io.github.antonovichkorp.chemmod.core.gas.BlastShockwaveModel
 import io.github.antonovichkorp.chemmod.core.physics.ContactWearAndFatigueEngine
 import io.github.antonovichkorp.chemmod.core.physics.DielectricsAndVacuumElectronicsEngine
@@ -492,5 +493,399 @@ class FundamentalLawsV20Test {
             )
         assertTrue(blade.survivesAboveMeltingGas, "Film-cooled TBC single-crystal blade survives 1500 C gas!")
         assertTrue(blade.relativeCreepLifeMultiplier > 10.0)
+    }
+
+    @Test
+    fun `van der Waals London-Keesom-Debye Lennard-Jones and Hamaker adhesion plus battery ion intercalation`() {
+        // Nonpolar argon dimer (alpha = 1.64 A^3, I = 15.76 eV, sigma = 3.40 A): pure London dispersion, zero Keesom/Debye
+        val arEquil = SolidStateAllotropyAndCryoVacuumEngine.evaluateVanDerWaalsInteraction(
+            polarizability1CubicAngstroms = 1.64,
+            polarizability2CubicAngstroms = 1.64,
+            ionizationEnergy1Ev = 15.76,
+            ionizationEnergy2Ev = 15.76,
+            separationAngstroms = 3.40 * Math.pow(2.0, 1.0 / 6.0),
+            collisionDiameterSigmaAngstroms = 3.40,
+            hamakerConstantJoules = 2.6e-19,
+            macroscopicGapNm = 0.335,
+        )
+        assertEquals(0.0, arEquil.keesomDipoleEnergyEv)
+        assertEquals(0.0, arEquil.debyeInductionEnergyEv)
+        assertTrue(arEquil.londonDispersionEnergyEv < 0.0)
+        assertTrue(kotlin.math.abs(arEquil.intermolecularForcePiconewtons) < 1.0e-6, "Force is zero at r_min")
+        assertTrue(arEquil.hamakerAdhesionPressurePa < -1.0e8, "Graphite interlayer vdW pressure is hundreds of MPa")
+        assertTrue(arEquil.interlayerCleavageEnergyJPerM2 in 0.04..0.10)
+
+        // Polar water dimer (mu = 1.85 D) has strong Keesom + Debye in addition to London
+        val waterVdw = SolidStateAllotropyAndCryoVacuumEngine.evaluateVanDerWaalsInteraction(
+            polarizability1CubicAngstroms = 1.45,
+            polarizability2CubicAngstroms = 1.45,
+            ionizationEnergy1Ev = 12.62,
+            ionizationEnergy2Ev = 12.62,
+            separationAngstroms = 3.0,
+            collisionDiameterSigmaAngstroms = 2.65,
+            dipole1Debye = 1.85,
+            dipole2Debye = 1.85,
+        )
+        assertTrue(waterVdw.keesomDipoleEnergyEv < waterVdw.londonDispersionEnergyEv)
+        assertTrue(waterVdw.debyeInductionEnergyEv < 0.0)
+
+        // Graphite Li+ intercalation (LiC6): d0 = 0.335 nm -> ~0.370 nm (+10.4%), Stage I, flat plateau, safe at 0.5C
+        val liGraphiteSlow = SolidStateBatteryAndElectroplatingEngine.evaluateIntercalation(
+            occupancyFractionX = 0.85,
+            standardPotentialVolts = 0.12,
+            interactionParameterJPerMol = -12_000.0,
+            hostInterlayerSpacingNm = 0.335,
+            guestIonDiameterNm = 0.152,
+            particleRadiusMicrons = 10.0,
+            solidDiffusivityCm2PerSec = 1.0e-9,
+            cRatePerHour = 0.5,
+            seiPassivated = true,
+        )
+        assertEquals("STAGE_I_FULL", liGraphiteSlow.stagingPhase)
+        assertEquals(0.12, liGraphiteSlow.equilibriumPotentialVolts, 1.0e-6)
+        assertTrue(liGraphiteSlow.cAxisExpansionFraction in 0.07..0.12, "Expected ~9% expansion, got ${liGraphiteSlow.cAxisExpansionFraction}")
+        assertFalse(liGraphiteSlow.metalPlatingRisk)
+        assertFalse(liGraphiteSlow.solventCoIntercalationExfoliation)
+
+        // Fast-charging (10C) large particle -> surface saturates -> metallic Li plating risk!
+        val liGraphiteFast = SolidStateBatteryAndElectroplatingEngine.evaluateIntercalation(
+            occupancyFractionX = 0.60,
+            standardPotentialVolts = 0.12,
+            particleRadiusMicrons = 20.0,
+            solidDiffusivityCm2PerSec = 1.0e-10,
+            cRatePerHour = 10.0,
+            seiPassivated = true,
+        )
+        assertTrue(liGraphiteFast.metalPlatingRisk)
+
+        // Unpassivated graphite (no SEI) -> solvent co-intercalation exfoliates the van der Waals layers!
+        val liGraphiteNoSei = SolidStateBatteryAndElectroplatingEngine.evaluateIntercalation(
+            occupancyFractionX = 0.50,
+            standardPotentialVolts = 0.12,
+            seiPassivated = false,
+            solvatedIonDiameterNm = 0.70,
+        )
+        assertTrue(liGraphiteNoSei.solventCoIntercalationExfoliation)
+        assertTrue(liGraphiteNoSei.cAxisExpansionFraction > 0.50)
+    }
+
+    @Test
+    fun `first-principles atmospheric metal oxidation oxide vs peroxide vs superoxide mixtures and Pilling-Bedworth passivation`() {
+        val liAir = io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine
+            .reactMetalWithAir(Molecule.fromSMILESlike("[Li]"), 298.15, 21_200.0, 0.5)!!
+        assertTrue(liAir.normalOxideFraction > 0.80)
+        assertTrue(liAir.nitrideMinorFraction > 0.0)
+        assertFalse(liAir.passivatingOxideFilm)
+        assertFalse(liAir.pyrophoricInAir)
+
+        val naRoom = io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine
+            .reactMetalWithAir(Molecule.fromSMILESlike("[Na]"), 298.15, 21_200.0, 0.5)!!
+        val naHot = io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine
+            .reactMetalWithAir(Molecule.fromSMILESlike("[Na]"), 600.0, 21_200.0, 0.5)!!
+        assertTrue(naRoom.normalOxideFraction > naRoom.peroxideFraction, "Room-T Na favors Na2O + minor Na2O2")
+        assertTrue(naHot.peroxideFraction > naHot.normalOxideFraction, "Burning Na favors Na2O2 + Na2O mixture")
+        assertEquals(2, naHot.productMixture.size)
+
+        val kAir = io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine
+            .reactMetalWithAir(Molecule.fromSMILESlike("[K]"), 298.15, 21_200.0, 0.5)!!
+        val csAir = io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine
+            .reactMetalWithAir(Molecule.fromSMILESlike("[Cs]"), 298.15, 21_200.0, 0.5)!!
+        assertTrue(kAir.superoxideFraction > 0.5)
+        assertTrue(kAir.peroxideFraction > 0.1)
+        assertFalse(kAir.pyrophoricInAir)
+        assertTrue(csAir.pyrophoricInAir)
+
+        val alAir = io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine
+            .reactMetalWithAir(Molecule.fromSMILESlike("[Al]"), 298.15, 21_200.0, 0.5)!!
+        assertTrue(alAir.passivatingOxideFilm, "Al forms dense self-passivating Al2O3 (1 <= R_PB <= 2)")
+
+        assertEquals(null, io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine
+            .reactMetalWithAir(Molecule.fromSMILESlike("[Au]"), 298.15, 21_200.0, 0.5))
+        assertEquals(null, io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine
+            .reactMetalWithAir(Molecule.fromSMILESlike("[Na]"), 298.15, 0.0, 0.0))
+
+        // Vessel impact shatter (Griffith/Hertz): borosilicate glass breaks on stone at 5.5 m/s, survives on soft grass/water;
+        // quartz is tougher than borosilicate; PTFE and steel never shatter on drop!
+        val glassStoneHard = io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterialCompatibilityEngine
+            .evaluateImpactShatter(io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterial.BOROSILICATE_GLASS, 5.5, 1.0, 1.5)
+        val glassGrassSoft = io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterialCompatibilityEngine
+            .evaluateImpactShatter(io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterial.BOROSILICATE_GLASS, 5.5, 0.2, 1.5)
+        val quartzStone = io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterialCompatibilityEngine
+            .evaluateImpactShatter(io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterial.QUARTZ, 5.5, 1.0, 1.5)
+        val steelStone = io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterialCompatibilityEngine
+            .evaluateImpactShatter(io.github.antonovichkorp.chemmod.core.chemistry.VesselMaterial.STAINLESS_STEEL, 30.0, 1.0, 1.5)
+        assertTrue(glassStoneHard.shatters)
+        assertFalse(glassGrassSoft.shatters)
+        assertFalse(quartzStone.shatters)
+        assertFalse(steelStone.shatters)
+    }
+
+    @Test
+    fun `conductive polymer doping polyacetylene Peierls transition and Goodenough battery stability window`() {
+        // trans-Polyacetylene (-CH-)_n: M_monomer = 13.02 g/mol, rho = 0.50 g/cm^3, E_g = 1.5 eV
+        val undopedPa = io.github.antonovichkorp.chemmod.core.chemistry.OrganicElectronicsAndRingStrainEngine
+            .evaluateConductivePolymerDoping(1_000, 13.02, 0.50, 0.0)
+        val dopedPa = io.github.antonovichkorp.chemmod.core.chemistry.OrganicElectronicsAndRingStrainEngine
+            .evaluateConductivePolymerDoping(1_000, 13.02, 0.50, 0.10)
+        val airExposedPa = io.github.antonovichkorp.chemmod.core.chemistry.OrganicElectronicsAndRingStrainEngine
+            .evaluateConductivePolymerDoping(1_000, 13.02, 0.50, 0.10, exposedToAirO2 = true)
+        assertFalse(undopedPa.isMetallicRegime)
+        assertTrue(dopedPa.isMetallicRegime)
+        assertTrue(dopedPa.conductivitySPerCm > undopedPa.conductivitySPerCm * 1.0e7, "Doping jumps conductivity by >7 orders of magnitude!")
+        assertTrue(dopedPa.gravimetricRedoxCapacityMahPerG in 190.0..220.0)
+        assertTrue(airExposedPa.airOxidativeDegradationRisk)
+        assertTrue(airExposedPa.conductivitySPerCm < dopedPa.conductivitySPerCm * 0.05)
+
+        // Goodenough electrolyte window: Graphite (0.1 V) + LiCoO2 (3.9 V) in organic carbonate (0.8..4.3 V, SEI=true)
+        val liIonCell = SolidStateBatteryAndElectroplatingEngine.evaluateCellWindowAndEnergyDensity(
+            anodePotentialVoltsVsRef = 0.10,
+            cathodePotentialVoltsVsRef = 3.90,
+            electrolyteLumoReductionVoltsVsRef = 0.80,
+            electrolyteHomoOxidationVoltsVsRef = 4.30,
+            electrolyteFormsPassivatingSei = true,
+            anodeMolarMassGPerMol = 72.06, // C6
+            anodeUsableElectrons = 1.0, // -> 372 mAh/g
+            anodeDensityGPerCm3 = 2.26,
+            cathodeMolarMassGPerMol = 97.87, // LiCoO2
+            cathodeUsableElectrons = 0.50, // -> 137 mAh/g
+            cathodeDensityGPerCm3 = 5.05,
+            cathodeDelithiationFraction = 0.50,
+            cathodeOxygenBandOverlapThreshold = 0.55,
+        )
+        assertTrue(liIonCell.openCircuitVoltageVolts in 3.79..3.81)
+        assertTrue(liIonCell.requiresAnodeSeiPassivation)
+        assertFalse(liIonCell.electrolyteGasDecomposition)
+        assertTrue(liIonCell.anodeGravimetricCapacityMahPerG in 368.0..376.0)
+        assertTrue(liIonCell.cathodeGravimetricCapacityMahPerG in 134.0..140.0)
+        assertTrue(liIonCell.cellSpecificEnergyWhPerKg in 200.0..300.0)
+        assertFalse(liIonCell.cathodeOxygenReleaseRisk)
+
+        // Same 3.8 V electrodes in aqueous water (1.23 V window, no SEI) -> decomposes water into H2/O2 gas!
+        val aqueousFail = SolidStateBatteryAndElectroplatingEngine.evaluateCellWindowAndEnergyDensity(
+            anodePotentialVoltsVsRef = 0.10,
+            cathodePotentialVoltsVsRef = 3.90,
+            electrolyteLumoReductionVoltsVsRef = 2.60,
+            electrolyteHomoOxidationVoltsVsRef = 3.83,
+            electrolyteFormsPassivatingSei = false,
+            anodeMolarMassGPerMol = 72.06,
+            anodeUsableElectrons = 1.0,
+            anodeDensityGPerCm3 = 2.26,
+            cathodeMolarMassGPerMol = 97.87,
+            cathodeUsableElectrons = 0.50,
+            cathodeDensityGPerCm3 = 5.05,
+            cathodeDelithiationFraction = 0.80,
+            cathodeOxygenBandOverlapThreshold = 0.55,
+        )
+        assertTrue(aqueousFail.electrolyteGasDecomposition)
+        assertTrue(aqueousFail.cathodeOxygenReleaseRisk)
+    }
+
+    @Test
+    fun `archival data retention Arrhenius and Neel-Arrhenius plus EUV thermal overlay and LPP power`() {
+        // Fresh NAND flash (~1.05 eV) at 25 C vs hot 85 C (retention drops dramatically with heat!)
+        val flashCool = MetrologyAndReliabilityEngine.evaluateDataStorageRetention(298.15, 1.05, 1.0e10)
+        val flashHot = MetrologyAndReliabilityEngine.evaluateDataStorageRetention(358.15, 1.05, 1.0e10)
+        assertTrue(flashCool.estimatedRetentionYears > 1.0)
+        assertTrue(flashHot.estimatedRetentionYears < flashCool.estimatedRetentionYears * 0.002)
+
+        // 5D fused silica quartz nanograting (~3.2 eV) lasts billions of years at 300 K
+        val quartz5d = MetrologyAndReliabilityEngine.evaluateDataStorageRetention(
+            temperatureKelvin = 300.0,
+            activationBarrierEv = 3.2,
+            birefringenceDeltaN = 0.005,
+            nanogratingThicknessNm = 20_000.0,
+        )
+        assertTrue(quartz5d.estimatedRetentionYears > 1.0e9)
+        assertTrue(quartz5d.opticalRetardanceNm in 99.0..101.0)
+
+        // Superparamagnetic limit on HDD grain: shrinking grain volume drops K_u*V/(k_B*T) below 45 -> collapse!
+        val hddStable = MetrologyAndReliabilityEngine.evaluateDataStorageRetention(
+            temperatureKelvin = 300.0,
+            activationBarrierEv = 0.0,
+            magneticAnisotropyJPerM3 = 5.0e5,
+            grainVolumeM3 = 6.0e-25, // K_u*V / kT ~ 72 >= 60
+        )
+        val hddSuperparamagnetic = MetrologyAndReliabilityEngine.evaluateDataStorageRetention(
+            temperatureKelvin = 300.0,
+            activationBarrierEv = 0.0,
+            magneticAnisotropyJPerM3 = 5.0e5,
+            grainVolumeM3 = 2.0e-25, // K_u*V / kT ~ 24 < 45 -> collapses!
+        )
+        assertFalse(hddStable.superparamagneticCollapse)
+        assertTrue(hddSuperparamagnetic.superparamagneticCollapse)
+
+        // EUV thermal overlay: 0.01 K drift on 300 mm Si (2.6e-6 /K) -> 7.8 nm error; 10 mirrors @ 70% pass ~2.8% power
+        val (siShiftNm, waferPowerW) = PhotonicsAndSemiconductorDeviceEngine.evaluateLithographyThermalOverlayAndLpp(
+            waferDiameterMeters = 0.30,
+            substrateCtePerKelvin = 2.6e-6,
+            temperatureDriftKelvin = 0.01,
+            overlayBudgetNm = 2.0,
+        )
+        assertTrue(siShiftNm in 7.7..7.9, "Expected 7.8 nm thermal shift, got $siShiftNm")
+        assertTrue(waferPowerW in 25.0..32.0, "1000 W source * 0.7^10 ~ 28.2 W at wafer, got $waferPowerW")
+    }
+
+    @Test
+    fun `carbon chains and fluorocarbons CF4 PTFE and PFOA C8 fluorosurfactant physics from graph`() {
+        val cf4 = io.github.antonovichkorp.chemmod.core.chemistry.OrganicElectronicsAndRingStrainEngine
+            .evaluateCarbonChainAndFluorocarbon(Molecule.fromSMILESlike("FC(F)(F)F").graph, 298.15)
+        val ptfeChain = io.github.antonovichkorp.chemmod.core.chemistry.OrganicElectronicsAndRingStrainEngine
+            .evaluateCarbonChainAndFluorocarbon(Molecule.fromSMILESlike("FC(F)(F)C(F)(F)C(F)(F)C(F)(F)F").graph, 298.15)
+        val ptfeOverheated = io.github.antonovichkorp.chemmod.core.chemistry.OrganicElectronicsAndRingStrainEngine
+            .evaluateCarbonChainAndFluorocarbon(Molecule.fromSMILESlike("FC(F)(F)C(F)(F)C(F)(F)C(F)(F)F").graph, 680.0)
+        val pfoaC8 = io.github.antonovichkorp.chemmod.core.chemistry.OrganicElectronicsAndRingStrainEngine
+            .evaluateCarbonChainAndFluorocarbon(Molecule.fromSMILESlike("FC(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(=O)O").graph, 298.15)
+        val octane = io.github.antonovichkorp.chemmod.core.chemistry.OrganicElectronicsAndRingStrainEngine
+            .evaluateCarbonChainAndFluorocarbon(Molecule.fromSMILESlike("CCCCCCCC").graph, 298.15)
+
+        assertTrue(cf4.meanCfBondEnergyKjPerMol > 530.0, "CF4 has strongest geminal C-F bond (~544 kJ/mol)")
+        assertTrue(cf4.atmosphericLifetimeYears >= 40_000.0, "CF4 has ~50,000 yr atmospheric lifetime")
+        assertTrue(ptfeChain.isOmniphobicNonStick)
+        assertTrue(ptfeChain.kineticFrictionCoeff < 0.06)
+        assertFalse(ptfeChain.pyrolysisToxicFumeRelease)
+        assertTrue(ptfeOverheated.pyrolysisToxicFumeRelease, "Overheating PTFE >350 C releases toxic pyrolysis fumes")
+        assertEquals(8, pfoaC8.carbonCount)
+        assertTrue(pfoaC8.isFluorosurfactant)
+        assertTrue(pfoaC8.bioaccumulationHalfLifeDays > 1_000.0, "C8 PFOA bioaccumulates for years")
+        assertFalse(octane.isOmniphobicNonStick)
+        assertEquals(0.0, octane.fluorinationFraction)
+
+        // Poincaré Recurrence Theorem & Boltzmann Fluctuation Law:
+        // Small N=10 system recurs rapidly; macroscopic N=1e23 has log10(tau_P / yr) ~ 3e22 >> age of universe (10^10 yr)!
+        val (_, log10YrSmall) = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine
+            .evaluatePoincareRecurrenceLog10Years(10.0, 0.5, 1.0e-10)
+        val (_, log10YrMacro) = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine
+            .evaluatePoincareRecurrenceLog10Years(1.0e23, 0.5, 1.0e-10)
+        assertTrue(log10YrSmall < 0.0, "10 particles recur in less than a year")
+        assertTrue(log10YrMacro > 1.0e22, "Macroscopic gas recurrence exceeds age of universe by 10^22 orders of magnitude")
+
+        // Belousov-Zhabotinsky chemical oscillator (Oregonator Hopf window f in 0.5..2.414, far from equilibrium)
+        val bzCool = io.github.antonovichkorp.chemmod.core.chemistry.ReactionMechanismAndCatalysisEngine
+            .evaluateBelousovZhabotinskyOscillator(1.2, 0.25, -120.0, 298.15)
+        val bzWarm = io.github.antonovichkorp.chemmod.core.chemistry.ReactionMechanismAndCatalysisEngine
+            .evaluateBelousovZhabotinskyOscillator(1.2, 0.25, -120.0, 318.15)
+        val bzDeadEq = io.github.antonovichkorp.chemmod.core.chemistry.ReactionMechanismAndCatalysisEngine
+            .evaluateBelousovZhabotinskyOscillator(1.2, 0.25, -1.0, 298.15)
+        assertTrue(bzCool.sustainsLimitCycleOscillation)
+        assertTrue(bzWarm.oscillationPeriodSeconds < bzCool.oscillationPeriodSeconds * 0.3)
+        assertTrue(bzCool.triggerWaveSpeedMmPerSec > 0.01)
+        assertFalse(bzDeadEq.sustainsLimitCycleOscillation, "Equilibrium mixture cannot oscillate (2nd Law)")
+
+        // Zelmanov-Bronstein Cube (1/c, hbar, G) & L. D. Faddeev deformation classification + Planck units
+        val classicalBall = QuantumPhysicsEngine.evaluateZelmanovFaddeevCube(0.15, 0.07, 10.0)
+        val atomElectron = QuantumPhysicsEngine.evaluateZelmanovFaddeevCube(9.11e-31, 5.3e-11, 2.2e6)
+        val lhcProton = QuantumPhysicsEngine.evaluateZelmanovFaddeevCube(1.67e-27, 1.0e-15, 2.99e8)
+        val planckGrain = QuantumPhysicsEngine.evaluateZelmanovFaddeevCube(2.18e-8, 1.62e-35, 2.9e8)
+        assertEquals("CLASSICAL_NEWTONIAN", classicalBall.cubeVertex)
+        assertEquals("QUANTUM_MECHANICS", atomElectron.cubeVertex)
+        assertEquals("QUANTUM_FIELD_THEORY", lhcProton.cubeVertex)
+        assertEquals("QUANTUM_GRAVITY_PLANCK", planckGrain.cubeVertex)
+        assertTrue(planckGrain.planckLengthMeters in 1.6e-35..1.65e-35)
+        assertTrue(planckGrain.planckMassKg in 2.15e-8..2.20e-8)
+
+        // Chua's 4th fundamental circuit element — Memristor (dPhi = M(q) dq, ionic-vacancy drift):
+        // Forward charge lowers M(q) toward R_ON; zero current freezes non-volatile resistance; reverse charge restores R_OFF!
+        val memInit = io.github.antonovichkorp.chemmod.core.physics.ElectricalLawsEngine
+            .evaluateMemristorStep(0.10, 0.0, 1.0)
+        val memFwd = io.github.antonovichkorp.chemmod.core.physics.ElectricalLawsEngine
+            .evaluateMemristorStep(memInit.updatedDopedFractionWOverD, 1.0e-3, 0.05)
+        val memIdle = io.github.antonovichkorp.chemmod.core.physics.ElectricalLawsEngine
+            .evaluateMemristorStep(memFwd.updatedDopedFractionWOverD, 0.0, 100.0)
+        val memRev = io.github.antonovichkorp.chemmod.core.physics.ElectricalLawsEngine
+            .evaluateMemristorStep(memIdle.updatedDopedFractionWOverD, -1.0e-3, 0.05)
+        assertTrue(memFwd.memristanceOhms < memInit.memristanceOhms * 0.6, "Forward charge drifts vacancies & drops resistance")
+        assertEquals(memFwd.memristanceOhms, memIdle.memristanceOhms, 1.0e-9, "Zero current retains non-volatile resistance")
+        assertEquals(memInit.memristanceOhms, memRev.memristanceOhms, 1.0e-6, "Equal reverse charge restores initial memristance")
+
+        // Full Maxwell EM field laws: Poynting vector, EM energy density, displacement current, Larmor power, Hall effect
+        val eVec = io.github.antonovichkorp.chemmod.core.physics.Vec3d(376.7303, 0.0, 0.0)
+        val bVec = io.github.antonovichkorp.chemmod.core.physics.Vec3d(0.0, 376.7303 / 299_792_458.0, 0.0)
+        val sVec = io.github.antonovichkorp.chemmod.core.physics.MagneticFieldLawsEngine.poyntingVectorWPerM2(eVec, bVec)
+        assertTrue(sVec.z in 370.0..385.0, "Plane wave E=376.7 V/m -> S = E^2 / Z0 ≈ 376.7 W/m^2, got ${sVec.z}")
+        val uEm = io.github.antonovichkorp.chemmod.core.physics.MagneticFieldLawsEngine.emFieldEnergyDensityJPerM3(eVec, bVec)
+        assertTrue(uEm > 1.0e-6)
+        assertTrue(io.github.antonovichkorp.chemmod.core.physics.MagneticFieldLawsEngine.maxwellDisplacementCurrentDensityAPerM2(1.0e12) > 8.0)
+        assertTrue(io.github.antonovichkorp.chemmod.core.physics.MagneticFieldLawsEngine.larmorRadiatedPowerWatts(1.602e-19, 1.0e15) > 0.0)
+        val vHall = io.github.antonovichkorp.chemmod.core.physics.MagneticFieldLawsEngine
+            .hallVoltageVolts(0.01, 0.5, 1.0e22, -1.602176634e-19, 1.0e-3)
+        assertTrue(vHall < -0.003 && vHall > -0.0035, "n-type semiconductor Hall voltage ~ -3.12 mV, got $vHall")
+
+        // Complex AC RLC impedance Z = R + j(wL - 1/(wC)): at resonance f0 = 1/(2*pi*sqrt(LC)), X = 0, Z = R, cos(phi) = 1!
+        val l = 1.0e-3 // 1 mH
+        val c = 1.0e-6 // 1 uF -> f0 ≈ 5032.92 Hz
+        val f0 = 1.0 / (2.0 * kotlin.math.PI * kotlin.math.sqrt(l * c))
+        val atResonance = io.github.antonovichkorp.chemmod.core.physics.ElectricalLawsEngine
+            .evaluateAcRlcImpedance(10.0, f0, 5.0, l, c)
+        val offResonance = io.github.antonovichkorp.chemmod.core.physics.ElectricalLawsEngine
+            .evaluateAcRlcImpedance(10.0, f0 * 2.0, 5.0, l, c)
+        assertTrue(kotlin.math.abs(atResonance.reactanceOhms) < 1.0e-6)
+        assertEquals(1.0, atResonance.powerFactorCosPhi, 1.0e-6)
+        assertTrue(atResonance.rmsCurrentAmps > offResonance.rmsCurrentAmps * 3.0)
+
+        // Quantum many-body spectral gap (Delta = E1 - E0) & correlation length xi = hbar * v / Delta
+        val gappedInsulator = QuantumPhysicsEngine.evaluateQuantumSpectralGap(0.0, 1.12, 1.0e-3)
+        val gaplessCritical = QuantumPhysicsEngine.evaluateQuantumSpectralGap(0.0, 0.0, 1.0e-6)
+        assertTrue(gappedInsulator.spectralGapEv > 1.0)
+        assertTrue(gappedInsulator.correlationLengthMeters.isFinite() && gappedInsulator.correlationLengthMeters < 1.0e-8)
+        assertEquals("EXPONENTIAL_EXP(-r/xi)", gappedInsulator.correlationDecayLaw)
+        assertEquals("POWER_LAW_CRITICAL", gaplessCritical.correlationDecayLaw)
+        assertTrue(gaplessCritical.finiteSizeGapEv > 0.0)
+        assertTrue(gaplessCritical.thermodynamicLimitUndecidableInGeneral)
+
+        // Standard Model: all 6 quarks, QCD color confinement, proton uud (+1), neutron udd (0),
+        // asymptotic freedom alpha_s(M_Z) ~ 0.118, and top-antitop collider threshold (~345 GeV)
+        val sm = io.github.antonovichkorp.chemmod.core.physics.StandardModelPhysicsEngine
+        assertEquals(6, sm.allSixQuarks().size)
+        assertEquals(17, sm.allFundamentalFields().size)
+        val proton = sm.evaluateHadronCombination(listOf(sm.UP, sm.UP, sm.DOWN))
+        val neutron = sm.evaluateHadronCombination(listOf(sm.UP, sm.DOWN, sm.DOWN))
+        val freeQuark = sm.evaluateHadronCombination(listOf(sm.UP))
+        assertTrue(proton.isColorSingletAllowed && proton.hadronClass == "BARYON")
+        assertEquals(1.0, proton.totalElectricChargeE, 1.0e-6)
+        assertEquals(0.0, neutron.totalElectricChargeE, 1.0e-6)
+        assertTrue(proton.estimatedQcdBindingMassMeV in 920.0..960.0, "QCD binding supplies ~99% of proton mass (~938 MeV)")
+        assertTrue(freeQuark.freeQuarkForbiddenByConfinement)
+        assertTrue(sm.qcdRunningStrongCoupling(91.2) in 0.10..0.15, "Asymptotic freedom at M_Z: alpha_s ~ 0.12")
+        assertTrue(sm.qcdRunningStrongCoupling(1.0) > sm.qcdRunningStrongCoupling(91.2) * 2.5)
+        val ttBarLhc = sm.evaluateColliderInteraction(500.0, 0.0, 0.0, 0.0, listOf(sm.TOP), listOf(sm.TOP))
+        val ttBarLowE = sm.evaluateColliderInteraction(200.0, 0.0, 0.0, 0.0, listOf(sm.TOP), listOf(sm.TOP))
+        assertTrue(ttBarLhc.reactionAllowed)
+        assertFalse(ttBarLowE.reactionAllowed)
+
+        // Adaptive optics (Fried r0=0.15 m on 8 m telescope): uncorrected Strehl ~0; 4000 actuators -> diffraction-limited!
+        val (strehlNoAo, resNoAo) = WaveOpticsAndLaserEngine.evaluateAdaptiveOpticsStrehl(8.0, 0.15, 0, 550.0)
+        val (strehlAo, resAo) = WaveOpticsAndLaserEngine.evaluateAdaptiveOpticsStrehl(8.0, 0.15, 4_000, 550.0)
+        assertTrue(strehlNoAo < 0.01)
+        assertTrue(strehlAo > 0.65)
+        assertTrue(resAo < resNoAo * 0.1)
+
+        // LIGO-class Fabry-Perot laser interferometer shot-noise limit (< 10^-18 m at 100 kW, finesse 450)
+        val shotNoiseM = WaveOpticsAndLaserEngine.evaluateLaserInterferometerShotNoiseMeters(1_064.0, 100_000.0, 450.0, 0.01)
+        assertTrue(shotNoiseM < 1.0e-18, "High-power Fabry-Perot interferometer reaches sub-attometer shot noise, got $shotNoiseM")
+
+        // Cyanoacrylate (superglue: C=C(C#N)C(=O)OCC) moisture-initiated anionic polymerization & cotton exothermic smoke!
+        val ethylCyanoacrylate = Molecule.fromSMILESlike("C=C(C#N)C(=O)OCC")
+        val inTube = io.github.antonovichkorp.chemmod.core.chemistry.PolymerScienceEngine
+            .evaluateAnionicMoisturePolymerization(ethylCyanoacrylate, 0.0, acidicStabilizerPresent = true)
+        val onSkin = io.github.antonovichkorp.chemmod.core.chemistry.PolymerScienceEngine
+            .evaluateAnionicMoisturePolymerization(ethylCyanoacrylate, 0.50, acidicStabilizerPresent = false)
+        val onCotton = io.github.antonovichkorp.chemmod.core.chemistry.PolymerScienceEngine
+            .evaluateAnionicMoisturePolymerization(ethylCyanoacrylate, 0.50, highSurfaceAreaHydroxylSubstrate = true)
+        assertTrue(inTube.supportsAnionicMoistureCure && !inTube.curesInstantly)
+        assertTrue(onSkin.curesInstantly && !onSkin.celluloseThermalIgnitionRisk)
+        assertTrue(onCotton.curesInstantly && onCotton.celluloseThermalIgnitionRisk)
+
+        // Gravitational field & quadrupole gravitational wave propagation (c = speed of light; lab rod ~ 10^-30 W)
+        val labBarbellGw = QuantumPhysicsEngine.evaluateGravitationalFieldAndWave(
+            sourceMassKg = 1_000.0,
+            distanceMeters = 10.0,
+            quadrupoleMomentKgM2 = 500.0,
+            angularFrequencyRadPerSec = 100.0,
+            interferometerArmLengthMeters = 4_000.0,
+        )
+        assertEquals(QuantumPhysicsEngine.SPEED_OF_LIGHT, labBarbellGw.waveSpeedMPerS)
+        assertTrue(labBarbellGw.dimensionlessStrainH > 0.0 && labBarbellGw.dimensionlessStrainH < 1.0e-35)
+        assertTrue(labBarbellGw.radiatedPowerWatts > 0.0 && labBarbellGw.radiatedPowerWatts < 1.0e-30)
+        assertTrue(labBarbellGw.interferometerArmShiftMeters > 0.0)
     }
 }

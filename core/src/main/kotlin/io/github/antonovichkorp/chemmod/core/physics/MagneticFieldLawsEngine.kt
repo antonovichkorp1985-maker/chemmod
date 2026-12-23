@@ -154,4 +154,62 @@ object MagneticFieldLawsEngine {
         require(inductanceHenries >= 0.0)
         return 0.5 * inductanceHenries * currentAmps * currentAmps
     }
+
+    /** Vacuum permittivity ε_0 = 8.8541878128 × 10^-12 F/m and impedance Z_0 = sqrt(μ_0 / ε_0) ≈ 376.73 Ω. */
+    const val EPS_0: Double = 8.8541878128e-12
+    const val VACUUM_IMPEDANCE_OHMS: Double = 376.730313668
+
+    /**
+     * Poynting energy flux vector S = (1 / μ_0) * (E × B) [W/m^2] — exact electromagnetic power flow
+     * in free space (for both propagating EM waves and DC circuits!).
+     */
+    @JvmStatic
+    fun poyntingVectorWPerM2(electricFieldVPerM: Vec3d, magneticFieldTesla: Vec3d): Vec3d =
+        electricFieldVPerM.cross(magneticFieldTesla) * (1.0 / MU_0)
+
+    /** Electromagnetic field energy density u = 0.5 * (ε_0 * ε_r * E^2 + B^2 / (μ_0 * μ_r)) [J/m^3]. */
+    @JvmStatic
+    @JvmOverloads
+    fun emFieldEnergyDensityJPerM3(
+        electricFieldVPerM: Vec3d,
+        magneticFieldTesla: Vec3d,
+        relativePermittivity: Double = 1.0,
+        relativePermeability: Double = 1.0,
+    ): Double {
+        val e2 = electricFieldVPerM.dot(electricFieldVPerM)
+        val b2 = magneticFieldTesla.dot(magneticFieldTesla)
+        return 0.5 * (EPS_0 * relativePermittivity.coerceAtLeast(1.0) * e2 +
+            b2 / (MU_0 * relativePermeability.coerceAtLeast(1.0e-6)))
+    }
+
+    /** Maxwell displacement current density J_d = ε_0 * ε_r * (dE / dt) [A/m^2] (closes Ampère–Maxwell law). */
+    @JvmStatic
+    @JvmOverloads
+    fun maxwellDisplacementCurrentDensityAPerM2(dEdtVPerMSec: Double, relativePermittivity: Double = 1.0): Double =
+        EPS_0 * relativePermittivity.coerceAtLeast(1.0) * dEdtVPerMSec
+
+    /** Larmor radiated EM power of a non-relativistic accelerated charge: P = q^2 * a^2 / (6 * pi * ε_0 * c^3) [W]. */
+    @JvmStatic
+    fun larmorRadiatedPowerWatts(chargeCoulombs: Double, accelerationMPerS2: Double): Double {
+        val c = 299_792_458.0
+        return (chargeCoulombs * chargeCoulombs * accelerationMPerS2 * accelerationMPerS2) /
+            (6.0 * PI * EPS_0 * c * c * c)
+    }
+
+    /**
+     * Classical Hall Effect transverse voltage V_H = (I * B) / (n * q * t) [Volts]:
+     * sign distinguishes n-type (electrons, q = -e) vs p-type (holes, q = +e) carriers and enables
+     * solid-state Hall-effect magnetic field sensors!
+     */
+    @JvmStatic
+    fun hallVoltageVolts(
+        currentAmps: Double,
+        magneticFieldTesla: Double,
+        carrierDensityPerM3: Double,
+        carrierChargeCoulombs: Double,
+        slabThicknessMeters: Double,
+    ): Double {
+        require(carrierDensityPerM3 > 0.0 && abs(carrierChargeCoulombs) > 0.0 && slabThicknessMeters > 0.0)
+        return (currentAmps * magneticFieldTesla) / (carrierDensityPerM3 * carrierChargeCoulombs * slabThicknessMeters)
+    }
 }
