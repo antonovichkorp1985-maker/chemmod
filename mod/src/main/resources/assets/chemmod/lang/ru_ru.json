@@ -619,5 +619,12 @@
   "message.chemmod.wire_trace.pixel": "Пиксель (%s,%s) %s | Активных: %s | R=%s | ρ_eff/ρ_0=%s×",
   "message.chemmod.geology.gas_vented": "⚠ Выброс природного газа (CH₄/C₂H₆/H₂S) в воздух! Берегись огня!",
   "message.chemmod.geology.oil_sampled": "Отобрана проба сырой нефти (углеводородная фракция)",
-  "message.chemmod.geology.mineral_sampled": "Отобрана проба подземного минерала"
+  "message.chemmod.geology.mineral_sampled": "Отобрана проба подземного минерала",
+  "key.categories.chemmod": "Fundamental Science",
+  "key.chemmod.unseal_toss": "Вытащить и кинуть открытый образец из колбы",
+  "key.chemmod.mix_hands": "Смешать колбы в обеих руках",
+  "key.chemmod.vent_pour": "Выпустить газ / вылить вещество из колбы",
+  "key.chemmod.toggle_hud": "Скрыть / показать HUD дозиметра",
+  "message.chemmod.hud.shown": "HUD дозиметра: показан",
+  "message.chemmod.hud.hidden": "HUD дозиметра: скрыт"
 }

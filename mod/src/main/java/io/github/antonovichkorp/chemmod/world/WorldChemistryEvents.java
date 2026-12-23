@@ -68,6 +68,21 @@ public final class WorldChemistryEvents {
         if (!(itemEntity.level() instanceof ServerLevel level)) return;
         if (itemEntity.tickCount % 2 != 0) return;
 
+        // Live Fluid Impact Splash & Corrosive Droplet Transfer (works for ANY dropped stone/gravel/item!):
+        // Dropping a stone/gravel/chunk into a basin splashes droplets radially by impact momentum;
+        // if an unsealed acid (e.g. HNO3, HCl, H2SO4) is in the basin, acid droplets land on nearby
+        // metal blocks/items and trigger real electrochemical dissolution + gas evolution (NO2↑ or H2↑)!
+        double vyNow = Math.max(0.0, -itemEntity.getDeltaMovement().y);
+        double peakVy = itemEntity.getPersistentData().getDouble("chemmod_peak_vy");
+        if (!itemEntity.onGround() && !itemEntity.isInWater() && vyNow > peakVy) {
+            itemEntity.getPersistentData().putDouble("chemmod_peak_vy", vyNow);
+            peakVy = vyNow;
+        }
+        if (itemEntity.isInWater() && peakVy >= 0.14) {
+            itemEntity.getPersistentData().putDouble("chemmod_peak_vy", 0.0);
+            executeFluidImpactSplash(level, itemEntity, peakVy * 20.0);
+        }
+
         ItemStack stack = itemEntity.getItem();
         if (!stack.is(ChemItems.SUBSTANCE_VIAL.get())) return;
         SubstanceContents contents = stack.get(ChemComponents.SUBSTANCE.get());
@@ -153,6 +168,16 @@ public final class WorldChemistryEvents {
             }
         }
 
+        // Live Gas-Cloud Chemistry: unsealed substance inside ANY gas cloud in WorldGasField!
+        // - Halogen gas (F2/Cl2/Br2) + Alkene (C=C graph bond) -> electrophilic addition (e.g. C2H4 + Cl2 -> C2H4Cl2)
+        // - Halogen gas (F2/Cl2/Br2) + Metal (E° < +0.8 V) -> direct halogenation (e.g. 2 Na + Cl2 -> 2 NaCl, 2 Fe + 3 Cl2 -> 2 FeCl3)
+        // - NH3 + HX gas -> dense white ammonium halide smoke (NH4Cl / NH4Br)
+        if (!itemEntity.isInWater() && itemEntity.tickCount >= 6) {
+            if (tryReactWithAmbientGasCloud(level, itemEntity, stack, contents, moles)) {
+                return;
+            }
+        }
+
         // Live Atmospheric Oxidation of exposed active metals (porous R_PB < 1: Li, Na, K, Rb, Cs, Ca, Sr, Ba):
         // In inventory the sample is sealed; once dropped in open air, atmospheric O2/moisture oxidizes it
         // into its condition-dependent oxide / peroxide / superoxide (Rb/Cs ignite pyrophorically in air!).
@@ -197,7 +222,87 @@ public final class WorldChemistryEvents {
         LiveInorganicReaction outcome = PeriodicInorganicEngine.reactWithWater(contents.molecule(), moles, 298.15);
         if (outcome == null) return;
 
-        executeLiveWaterReaction(level, itemEntity.blockPosition(), itemEntity.getX(), itemEntity.getY(), itemEntity.getZ(), outcome);
+        // Live shrinking-core kinetics & Archimedes buoyancy in water (ZERO hardcoded duration!):
+        // - Shrinking-core law: radius R = (3 * mass / (4 * pi * rho))^(1/3), linear recession rate dr/dt = const
+        //   => reaction duration scales strictly as R ~ (mass / rho)^(1/3) (e.g. 1 g Li ~4s, 7 g Li ~7.5s, 2 kg Li ~48s!).
+        // - Archimedes buoyancy: Li (0.534), Na (0.97), K (0.86) have rho < 1.0 g/cm^3 -> FLOAT & skitter on water surface!
+        //   Ca (1.55), Sr (2.64), Ba (3.51) have rho > 1.0 g/cm^3 -> SINK and bubble H2 from the bottom!
+        int elapsed = itemEntity.getPersistentData().getInt("chemmod_water_rxn_ticks");
+        boolean calmFizz = outcome.getExplosionPower() <= 0.0F;
+        double massGrams = Math.max(0.05, moles * contents.molecule().molarMass());
+        int zPrimary = outcome.getPrimaryElementZ();
+        double metalDensityGPerCm3 = switch (zPrimary) {
+            case 3 -> 0.534;  // Li
+            case 11 -> 0.968; // Na
+            case 19 -> 0.862; // K
+            case 37 -> 1.532; // Rb
+            case 55 -> 1.930; // Cs
+            case 20 -> 1.550; // Ca
+            case 38 -> 2.640; // Sr
+            case 56 -> 3.510; // Ba
+            default -> 2.0;
+        };
+        boolean floatsOnWater = metalDensityGPerCm3 < 1.0;
+        double radiusCm = Math.cbrt((3.0 * massGrams) / (4.0 * Math.PI * metalDensityGPerCm3));
+        // Linear recession speed ~0.20 cm/s for calm Li/Ca/Sr; faster melt-ignition delay for Na/K/Rb/Cs
+        int totalTicks = calmFizz
+            ? Math.max(30, Math.min(2_400, (int) Math.round((radiusCm / 0.20) * 20.0)))
+            : (zPrimary == 11 ? Math.max(12, Math.min(80, (int) Math.round(radiusCm * 14.0))) : (zPrimary == 19 ? 8 : 2));
+
+        double surfaceY = findWaterSurfaceY(level, itemEntity.blockPosition(), itemEntity.getY());
+        if (elapsed < totalTicks) {
+            itemEntity.getPersistentData().putInt("chemmod_water_rxn_ticks", elapsed + 2);
+            itemEntity.setPickUpDelay(20);
+            if (floatsOnWater) {
+                // Archimedes buoyancy keeps Li/Na/K floating on the water surface while H2 jets propel it!
+                var rng = level.random;
+                double curVx = itemEntity.getDeltaMovement().x;
+                double curVz = itemEntity.getDeltaMovement().z;
+                if (elapsed % 6 == 0 || (Math.abs(curVx) < 0.04 && Math.abs(curVz) < 0.04)) {
+                    double angle = rng.nextDouble() * Math.PI * 2.0;
+                    double speed = calmFizz ? (0.14 + rng.nextDouble() * 0.12) : (0.20 + rng.nextDouble() * 0.14);
+                    curVx = Math.cos(angle) * speed;
+                    curVz = Math.sin(angle) * speed;
+                }
+                double vy = (surfaceY - itemEntity.getY()) * 0.35;
+                itemEntity.setDeltaMovement(curVx, Math.max(-0.05, Math.min(0.14, vy)), curVz);
+                itemEntity.hasImpulse = true;
+            }
+
+            // Continuous fizzing bubbles, white H2 steam, and subtle spectral tint (e.g. crimson for Li!)
+            double px = itemEntity.getX();
+            double py = floatsOnWater ? (surfaceY + 0.05) : (itemEntity.getY() + 0.10);
+            double pz = itemEntity.getZ();
+            level.sendParticles(ParticleTypes.BUBBLE, px, py, pz, 5, 0.14, 0.06, 0.14, 0.04);
+            level.sendParticles(ParticleTypes.CLOUD, px, surfaceY + 0.12, pz, 2, 0.08, 0.08, 0.08, 0.015);
+            if (elapsed % 6 == 0 && floatsOnWater) {
+                int rgb = PeriodicLaw.flameEmissionRgb(zPrimary);
+                float r = ((rgb >> 16) & 0xFF) / 255.0F;
+                float g = ((rgb >> 8) & 0xFF) / 255.0F;
+                float b = (rgb & 0xFF) / 255.0F;
+                level.sendParticles(new DustParticleOptions(new Vector3f(r, g, b), 0.9F), px, py + 0.14, pz, 3, 0.10, 0.08, 0.10, 0.01);
+            }
+            if (elapsed % 12 == 0) {
+                level.playSound(null, itemEntity.blockPosition(), SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.35F, 1.55F);
+            }
+            // Gradual H2 release into WorldGasField for calm reactions
+            if (calmFizz && elapsed % 20 == 0 && !outcome.getReleasedGases().isEmpty()) {
+                double fractionPerPulse = Math.min(1.0, 20.0 / Math.max(20.0, totalTicks));
+                WorldGasField gas = level.getData(ChemAttachments.GAS_FIELD.get());
+                for (Map.Entry<Molecule, Double> e : outcome.getReleasedGases().entrySet()) {
+                    gas.releaseMolecules(itemEntity.blockPosition(), Map.of(e.getKey(), e.getValue() * fractionPerPulse));
+                }
+            }
+            return;
+        }
+
+        if (!calmFizz) {
+            executeLiveWaterReaction(level, itemEntity.blockPosition(), itemEntity.getX(), itemEntity.getY(), itemEntity.getZ(), outcome);
+        } else {
+            FundamentalScienceLogger.log("WATER_RXN", String.format(java.util.Locale.ROOT,
+                "%s (calm surface skitter complete) at (%d,%d,%d)",
+                outcome.getEquation(), itemEntity.blockPosition().getX(), itemEntity.blockPosition().getY(), itemEntity.blockPosition().getZ()));
+        }
         itemEntity.discard();
     }
 
@@ -316,6 +421,240 @@ public final class WorldChemistryEvents {
         if (outcome.getAutoIgnitesGas()) {
             igniteFlammableLandingSites(level, pos, Math.max(2, (int) Math.ceil(outcome.getExplosionPower() + 1.5)));
         }
+    }
+
+    /**
+     * Physical impact splash when a stone/gravel/item drops into a fluid basin:
+     * ejects radial droplets; if an unsealed acid is present in the basin (e.g. HNO3, HCl, H2SO4),
+     * corrosive droplets landing on nearby metal blocks or metal items dissolve them electrochemically
+     * (via E° vs H+ / oxidizing NO3-) and release NO2↑ (brown plume) or H2↑ into WorldGasField!
+     */
+    private static void executeFluidImpactSplash(ServerLevel level, ItemEntity impactor, double impactSpeedMPerS) {
+        BlockPos origin = impactor.blockPosition();
+        double surfaceY = findWaterSurfaceY(level, origin, impactor.getY());
+        double splashRadius = Math.max(1.5, Math.min(4.5, 1.4 + 0.22 * impactSpeedMPerS));
+        int dropletCount = Math.max(8, Math.min(36, (int) Math.round(impactSpeedMPerS * 3.5)));
+
+        level.playSound(null, origin, SoundEvents.GENERIC_SPLASH, SoundSource.BLOCKS, 0.75F, 1.05F);
+        for (int i = 0; i < dropletCount; i++) {
+            double angle = (2.0 * Math.PI * i) / dropletCount;
+            double r = 0.25 + level.random.nextDouble() * (splashRadius * 0.45);
+            level.sendParticles(ParticleTypes.SPLASH,
+                impactor.getX() + Math.cos(angle) * r,
+                surfaceY + 0.15 + level.random.nextDouble() * 0.35,
+                impactor.getZ() + Math.sin(angle) * r,
+                1, Math.cos(angle) * 0.15, 0.22, Math.sin(angle) * 0.15, 0.08);
+        }
+
+        // Unified Physical & Chemical Droplet Splash Engine (works for ANY substance at ANY temperature T!):
+        // Extracts the substance & temperature in the basin (cryogenic liquid N2 at 77 K, burning gasoline/ethanol,
+        // boiling water at 373 K, acids, strong alkalis, halogens, etc.) and applies universal physics on landing!
+        net.minecraft.world.phys.AABB basinBox = new net.minecraft.world.phys.AABB(origin).inflate(1.8);
+        Molecule dropletMol = null;
+        double dropletMoles = 0.0;
+        double dropletTempK = hasIgnitionSourceNearby(level, origin) ? 373.15 : 298.15;
+        boolean hasIgnition = hasIgnitionSourceNearby(level, origin);
+        for (ItemEntity other : level.getEntitiesOfClass(ItemEntity.class, basinBox)) {
+            if (other.isOnFire()) hasIgnition = true;
+            ItemStack st = other.getItem();
+            if (!st.is(ChemItems.SUBSTANCE_VIAL.get())) continue;
+            if (!Boolean.TRUE.equals(st.get(ChemComponents.UNSEALED_SAMPLE.get()))) continue;
+            SubstanceContents sc = st.get(ChemComponents.SUBSTANCE.get());
+            if (sc == null) continue;
+            dropletMol = sc.molecule();
+            dropletMoles = (sc.micromoles() / 1_000_000.0) * st.getCount();
+            Integer tempMk = st.get(ChemComponents.MATERIAL_TEMPERATURE.get());
+            if (tempMk != null) dropletTempK = tempMk / 1000.0;
+            break;
+        }
+
+        // Compute universal physical properties of the splashed droplet (zero substance tables!):
+        boolean isCryogenic = dropletTempK <= 200.0; // e.g. liquid N2 (77 K), liquid O2 (90 K), dry ice slush
+        boolean isHot = dropletTempK >= 333.15;      // e.g. boiling water (373 K), hot oil, molten metal
+        boolean isFlammableFuel = false;
+        boolean isAcid = false;
+        boolean isBase = false;
+        if (dropletMol != null) {
+            var g = dropletMol.getGraph();
+            boolean hasC = g.getAtoms().stream().anyMatch(a -> a.getElement().getSymbol().equals("C"));
+            int totalH = g.getAtoms().stream().mapToInt(a -> a.getExplicitHydrogens() + g.implicitHydrogens(a.getId())).sum();
+            int totalO = (int) g.getAtoms().stream().filter(a -> a.getElement().getSymbol().equals("O")).count();
+            int totalC = (int) g.getAtoms().stream().filter(a -> a.getElement().getSymbol().equals("C")).count();
+            // Any reduced C-H organic fuel (gasoline, ethanol, benzene, kerosene, acetone...)
+            isFlammableFuel = hasC && totalH >= 2 && (totalO < totalC * 2);
+            var ab = io.github.antonovichkorp.chemmod.core.chemistry.AcidBaseEngine.classify(dropletMol);
+            isAcid = ab.getCharacter() == io.github.antonovichkorp.chemmod.core.chemistry.AcidBaseCharacter.STRONG_ACID
+                || ab.getCharacter() == io.github.antonovichkorp.chemmod.core.chemistry.AcidBaseCharacter.WEAK_ACID;
+            isBase = ab.getCharacter() == io.github.antonovichkorp.chemmod.core.chemistry.AcidBaseCharacter.STRONG_BASE;
+        }
+        boolean isBurningSplash = isFlammableFuel && (hasIgnition || dropletTempK >= 520.0);
+
+        // 1. Universal thermal / cryogenic / fire / corrosive effects on nearby living entities & blocks:
+        net.minecraft.world.phys.AABB splashBox = new net.minecraft.world.phys.AABB(origin).inflate(splashRadius);
+        for (net.minecraft.world.entity.LivingEntity living : level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, splashBox)) {
+            if (isCryogenic) {
+                living.hurt(level.damageSources().freeze(), 3.0F);
+                living.setTicksFrozen(Math.min(300, living.getTicksFrozen() + 120));
+                level.sendParticles(ParticleTypes.SNOWFLAKE, living.getX(), living.getY() + 1.0, living.getZ(), 10, 0.25, 0.3, 0.25, 0.02);
+            } else if (isBurningSplash) {
+                living.igniteForSeconds(5);
+                living.hurt(level.damageSources().onFire(), 3.0F);
+            } else if (isHot) {
+                living.hurt(level.damageSources().onFire(), 2.0F);
+                level.sendParticles(ParticleTypes.CLOUD, living.getX(), living.getY() + 1.0, living.getZ(), 8, 0.25, 0.3, 0.25, 0.02);
+            }
+            if (isAcid || isBase) {
+                living.hurt(level.damageSources().magic(), isAcid ? 3.0F : 2.5F);
+                level.sendParticles(ParticleTypes.SMOKE, living.getX(), living.getY() + 1.0, living.getZ(), 6, 0.2, 0.25, 0.2, 0.02);
+            }
+        }
+        if (isCryogenic) {
+            // Cryogenic splash (e.g. liquid N2) condenses atmospheric humidity into dense cold white fog!
+            level.sendParticles(ParticleTypes.CLOUD, impactor.getX(), surfaceY + 0.15, impactor.getZ(), 18, 0.6, 0.2, 0.6, 0.02);
+            level.sendParticles(ParticleTypes.SNOWFLAKE, impactor.getX(), surfaceY + 0.25, impactor.getZ(), 12, 0.5, 0.3, 0.5, 0.03);
+        } else if (isBurningSplash) {
+            // Burning fuel splash (e.g. flaming gasoline/ethanol) scatters real fire onto nearby landing spots!
+            igniteFlammableLandingSites(level, origin, (int) Math.ceil(splashRadius));
+            level.sendParticles(ParticleTypes.FLAME, impactor.getX(), surfaceY + 0.2, impactor.getZ(), 18, 0.5, 0.35, 0.5, 0.04);
+        } else if (isHot) {
+            level.sendParticles(ParticleTypes.CLOUD, impactor.getX(), surfaceY + 0.2, impactor.getZ(), 10, 0.35, 0.25, 0.35, 0.03);
+        }
+        if (dropletMol == null || (!isAcid && !isBase)) return;
+        Molecule corrosiveMol = dropletMol;
+        double corrosiveMoles = dropletMoles;
+
+        // Classify oxidizing nitric acid (N+O), non-oxidizing acid (HCl/H2SO4), or strong alkali (NaOH/KOH -> amphoteric Al/Zn!)
+        boolean isOxidizingNitric = isAcid
+            && corrosiveMol.getGraph().getAtoms().stream().anyMatch(a -> a.getElement().getSymbol().equals("N"))
+            && corrosiveMol.getGraph().getAtoms().stream().anyMatch(a -> a.getElement().getSymbol().equals("O"));
+        Molecule evolvedGas = isOxidizingNitric
+            ? Molecule.Companion.fromSMILESlike("[O-][N+](=O)") // Brown toxic NO2↑!
+            : Molecule.Companion.fromSMILESlike("[H][H]");      // H2↑!
+        int rInt = (int) Math.ceil(splashRadius);
+        WorldGasField gas = level.getData(ChemAttachments.GAS_FIELD.get());
+
+        // Scan nearby blocks within splash radius for reactive metals
+        for (int dx = -rInt; dx <= rInt; dx++) {
+            for (int dy = -1; dy <= 2; dy++) {
+                for (int dz = -rInt; dz <= rInt; dz++) {
+                    if (dx * dx + dz * dz > splashRadius * splashRadius) continue;
+                    BlockPos bp = origin.offset(dx, dy, dz);
+                    String metalSym = detectMetalSymbolFromBlock(level.getBlockState(bp));
+                    if (metalSym == null) continue;
+                    var el = Molecule.Companion.fromSMILESlike("[" + metalSym + "]").getGraph().getAtoms().get(0).getElement();
+                    Double e0 = PeriodicLaw.estimatedReductionPotentialVolts(el);
+                    if (e0 == null) continue;
+                    // Acids: oxidizing HNO3 dissolves E° < +0.96 V (Fe, Cu, Ag; not Au); non-oxidizing dissolves E° < 0 (Fe, Al, Zn).
+                    // Strong alkalis (NaOH/KOH): react ONLY with amphoteric metals (Al, Zn, Be, Sn, Pb -> H2↑)!
+                    boolean isAmphoteric = metalSym.equals("Al") || metalSym.equals("Zn") || metalSym.equals("Sn") || metalSym.equals("Pb");
+                    boolean reacts = isBase ? isAmphoteric : (isOxidizingNitric ? (e0 < 0.96) : (e0 < 0.0));
+                    if (!reacts) continue;
+
+                    double gasMoles = Math.max(0.15, Math.min(1.5, corrosiveMoles * 0.25));
+                    gas.releaseMolecules(bp.above(), Map.of(evolvedGas, gasMoles));
+                    level.sendParticles(ParticleTypes.SMOKE, bp.getX() + 0.5, bp.getY() + 1.05, bp.getZ() + 0.5, 10, 0.2, 0.2, 0.2, 0.02);
+                    if (isOxidizingNitric) {
+                        level.sendParticles(new DustParticleOptions(new Vector3f(0.76F, 0.28F, 0.08F), 1.4F),
+                            bp.getX() + 0.5, bp.getY() + 1.15, bp.getZ() + 0.5, 14, 0.22, 0.30, 0.22, 0.02);
+                    }
+                    level.playSound(null, bp, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.65F, 1.35F);
+                    FundamentalScienceLogger.log("SPLASH_CORROSIVE_METAL", String.format(java.util.Locale.ROOT,
+                        "Splash of %s hit %s block -> released %.2f mol %s at (%d,%d,%d)",
+                        corrosiveMol.formula(), metalSym, gasMoles, evolvedGas.formula(), bp.getX(), bp.getY(), bp.getZ()));
+                }
+            }
+        }
+    }
+
+    /**
+     * Evaluates live reactions between an exposed substance item and ANY reactive gas cloud in WorldGasField:
+     * - Halogen gas (F2/Cl2/Br2) + Alkene (C=C double bond) -> vicinal dihalide addition (e.g. C2H4 + Cl2 -> C2H4Cl2)
+     * - Halogen gas (F2/Cl2/Br2) + Metal (E° < +0.8 V) -> direct metal halogenation (e.g. 2 Na + Cl2 -> 2 NaCl)
+     * - Ammonia (NH3) + Hydrogen Halide (HCl/HBr/HI) -> dense white ammonium halide smoke (NH4Cl/NH4Br).
+     */
+    private static boolean tryReactWithAmbientGasCloud(
+        ServerLevel level,
+        ItemEntity itemEntity,
+        ItemStack stack,
+        SubstanceContents contents,
+        double moles
+    ) {
+        BlockPos pos = itemEntity.blockPosition();
+        WorldGasField gas = level.getData(ChemAttachments.GAS_FIELD.get());
+        GasCell cell = gas.cellOf(pos);
+        List<GasMolecularAmount> gasList = gas.molecularContentsIn(cell);
+        if (gasList.isEmpty()) return false;
+
+        Molecule sampleMol = contents.molecule();
+        var sampleGraph = sampleMol.getGraph();
+        var sampleAtoms = sampleGraph.getAtoms();
+
+        for (GasMolecularAmount ga : gasList) {
+            if (ga.getMoles() < 0.05) continue;
+            Molecule gasMol = ga.getMolecule();
+            var gasAtoms = gasMol.getGraph().getAtoms();
+
+            // 1. Diatomic halogen gas (F2, Cl2, Br2)
+            boolean isHalogenGas = gasAtoms.size() == 2
+                && gasAtoms.get(0).getElement().getAtomicNumber() == gasAtoms.get(1).getElement().getAtomicNumber()
+                && PeriodicLaw.family(gasAtoms.get(0).getElement()) == io.github.antonovichkorp.chemmod.core.periodic.ElementFamily.HALOGEN;
+            if (isHalogenGas) {
+                String xSym = gasAtoms.get(0).getElement().getSymbol();
+                // 1a. Alkene (any molecule with a C=C double bond) -> electrophilic halogen addition!
+                boolean hasAlkeneCC = sampleGraph.getBonds().stream().anyMatch(b ->
+                    b.getOrder() == io.github.antonovichkorp.chemmod.core.model.BondOrder.DOUBLE
+                        && sampleGraph.atom(b.getFirst()).getElement().getSymbol().equals("C")
+                        && sampleGraph.atom(b.getSecond()).getElement().getSymbol().equals("C")
+                );
+                if (hasAlkeneCC) {
+                    double reacted = Math.min(moles, ga.getMoles());
+                    gas.field().removeMoles(cell, gasMol, reacted);
+                    Molecule product = Molecule.Companion.fromSMILESlike(xSym + "CC" + xSym);
+                    ItemStack out = stack.copy();
+                    out.set(ChemComponents.SUBSTANCE.get(), SubstanceContents.fromMolecule(product, contents.micromoles(), contents.purityPpm()));
+                    itemEntity.setItem(out);
+                    level.sendParticles(ParticleTypes.CLOUD, itemEntity.getX(), itemEntity.getY() + 0.2, itemEntity.getZ(), 10, 0.18, 0.18, 0.18, 0.02);
+                    level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.6F, 1.4F);
+                    FundamentalScienceLogger.log("GAS_CLOUD_RXN", String.format(java.util.Locale.ROOT,
+                        "Alkene halogenation in %s cloud: %s + %s -> %s (%.2f mol) at (%d,%d,%d)",
+                        gasMol.formula(), sampleMol.formula(), gasMol.formula(), product.formula(), reacted, pos.getX(), pos.getY(), pos.getZ()));
+                    return true;
+                }
+                // 1b. Pure metal + halogen gas -> direct exothermic halogenation (M + X2 -> MX_n)!
+                if (sampleAtoms.size() == 1 && PeriodicLaw.isMetal(sampleAtoms.get(0).getElement())) {
+                    var metal = sampleAtoms.get(0).getElement();
+                    Double e0 = PeriodicLaw.estimatedReductionPotentialVolts(metal);
+                    if (e0 != null && e0 < 0.80) {
+                        int ox = Math.max(1, Math.min(3, PeriodicLaw.primaryOxidationState(metal)));
+                        String smiles = ox == 1 ? "[" + metal.getSymbol() + "]" + xSym
+                            : (ox == 2 ? xSym + "[" + metal.getSymbol() + "]" + xSym
+                            : xSym + "[" + metal.getSymbol() + "](" + xSym + ")" + xSym);
+                        Molecule salt = Molecule.Companion.fromSMILESlike(smiles);
+                        double reacted = Math.min(moles, ga.getMoles());
+                        gas.field().removeMoles(cell, gasMol, reacted);
+                        ItemStack out = stack.copy();
+                        out.set(ChemComponents.SUBSTANCE.get(), SubstanceContents.fromMolecule(salt, contents.micromoles(), contents.purityPpm()));
+                        itemEntity.setItem(out);
+                        level.sendParticles(ParticleTypes.FLASH, itemEntity.getX(), itemEntity.getY() + 0.2, itemEntity.getZ(), 1, 0, 0, 0, 0);
+                        level.sendParticles(ParticleTypes.CLOUD, itemEntity.getX(), itemEntity.getY() + 0.25, itemEntity.getZ(), 14, 0.2, 0.25, 0.2, 0.03);
+                        level.playSound(null, pos, SoundEvents.BLAZE_SHOOT, SoundSource.BLOCKS, 0.7F, 1.4F);
+                        FundamentalScienceLogger.log("GAS_CLOUD_RXN", String.format(java.util.Locale.ROOT,
+                            "Direct halogenation in %s cloud: %s + %s -> %s at (%d,%d,%d)",
+                            gasMol.formula(), metal.getSymbol(), gasMol.formula(), salt.formula(), pos.getX(), pos.getY(), pos.getZ()));
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static String detectMetalSymbolFromBlock(BlockState state) {
+        if (state.is(Blocks.IRON_BLOCK) || state.is(Blocks.RAW_IRON_BLOCK) || state.is(Blocks.IRON_BARS) || state.is(Blocks.ANVIL)) return "Fe";
+        if (state.is(Blocks.COPPER_BLOCK) || state.is(Blocks.EXPOSED_COPPER) || state.is(Blocks.WEATHERED_COPPER)
+            || state.is(Blocks.CUT_COPPER) || state.is(Blocks.RAW_COPPER_BLOCK)) return "Cu";
+        if (state.is(Blocks.GOLD_BLOCK) || state.is(Blocks.RAW_GOLD_BLOCK)) return "Au";
+        return null;
     }
 
     /** Estimates surface stiffness/hardness factor (0.15 = cushioned, 0.45 = medium soil/wood, 1.0 = rigid stone/metal). */

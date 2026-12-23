@@ -204,6 +204,20 @@ public final class SubstanceVialItem extends Item {
     }
 
     @Override
+    public net.minecraft.world.InteractionResult useOn(net.minecraft.world.item.context.UseOnContext context) {
+        Player player = context.getPlayer();
+        ItemStack held = context.getItemInHand();
+        if (player != null && player.isShiftKeyDown() && held.has(ChemComponents.SUBSTANCE.get())) {
+            InteractionResultHolder<ItemStack> mixing = tryMixWithOppositeHand(context.getLevel(), player, context.getHand(), held);
+            if (mixing != null) {
+                return mixing.getResult();
+            }
+            return extractAndTossUnsealedSample(context.getLevel(), player, context.getHand(), held).getResult();
+        }
+        return super.useOn(context);
+    }
+
+    @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack held = player.getItemInHand(hand);
         InteractionResultHolder<ItemStack> mixing = tryMixWithOppositeHand(level, player, hand, held);
@@ -253,6 +267,40 @@ public final class SubstanceVialItem extends Item {
         return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
     }
 
+    /** Invoked by rebindable keybind (default R): unseal & toss bare sample from held vial. */
+    public static void triggerUnsealAndTossFromKeybind(net.minecraft.server.level.ServerPlayer player) {
+        ItemStack held = player.getMainHandItem();
+        InteractionHand hand = InteractionHand.MAIN_HAND;
+        if (!held.is(ChemItems.SUBSTANCE_VIAL.get()) || !held.has(ChemComponents.SUBSTANCE.get())) {
+            held = player.getOffhandItem();
+            hand = InteractionHand.OFF_HAND;
+        }
+        if (!held.is(ChemItems.SUBSTANCE_VIAL.get()) || !held.has(ChemComponents.SUBSTANCE.get())) return;
+        extractAndTossUnsealedSample(player.level(), player, hand, held);
+    }
+
+    /** Invoked by rebindable keybind (default G): mix main-hand & off-hand substance vials. */
+    public static void triggerMixHandsFromKeybind(net.minecraft.server.level.ServerPlayer player) {
+        ItemStack held = player.getMainHandItem();
+        if (!held.is(ChemItems.SUBSTANCE_VIAL.get())) return;
+        tryMixWithOppositeHand(player.level(), player, InteractionHand.MAIN_HAND, held, true);
+    }
+
+    /** Invoked by rebindable keybind (default V): release gas or pour held vial sample into world. */
+    public static void triggerVentOrPourFromKeybind(net.minecraft.server.level.ServerPlayer player) {
+        ItemStack held = player.getMainHandItem();
+        InteractionHand hand = InteractionHand.MAIN_HAND;
+        if (!held.is(ChemItems.SUBSTANCE_VIAL.get()) || !held.has(ChemComponents.SUBSTANCE.get())) {
+            held = player.getOffhandItem();
+            hand = InteractionHand.OFF_HAND;
+        }
+        if (!held.is(ChemItems.SUBSTANCE_VIAL.get()) || !held.has(ChemComponents.SUBSTANCE.get())) return;
+        InteractionResultHolder<ItemStack> res = tryLiveWorldRelease(player.level(), player, hand, held);
+        if (res == null) {
+            extractAndTossUnsealedSample(player.level(), player, hand, held);
+        }
+    }
+
     /**
      * Shift + Right-Click: uncorks/extracts the substance from the sealed vial and tosses the bare,
      * unsealed sample forward into the world (leaving the empty glass vial in hand).
@@ -275,18 +323,20 @@ public final class SubstanceVialItem extends Item {
             unsealed.set(ChemComponents.SUBSTANCE.get(), contents);
             unsealed.set(ChemComponents.UNSEALED_SAMPLE.get(), Boolean.TRUE);
             net.minecraft.world.phys.Vec3 look = player.getLookAngle();
+            double sx = player.getX() + look.x * 0.85;
+            double sy = player.getEyeY() - 0.25 + look.y * 0.35;
+            double sz = player.getZ() + look.z * 0.85;
             net.minecraft.world.entity.item.ItemEntity thrown = new net.minecraft.world.entity.item.ItemEntity(
-                serverLevel,
-                player.getX() + look.x * 0.5,
-                player.getEyeY() - 0.15,
-                player.getZ() + look.z * 0.5,
-                unsealed
+                serverLevel, sx, sy, sz, unsealed
             );
-            thrown.setDeltaMovement(look.scale(0.45).add(0.0, 0.12, 0.0));
-            thrown.setPickUpDelay(20);
+            thrown.setDeltaMovement(look.scale(0.38).add(0.0, 0.18, 0.0));
+            thrown.setPickUpDelay(30);
+            thrown.hasImpulse = true;
             serverLevel.addFreshEntity(thrown);
+            serverLevel.sendParticles(ParticleTypes.CLOUD, sx, sy, sz, 4, 0.06, 0.06, 0.06, 0.02);
             serverLevel.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.BOTTLE_EMPTY, SoundSource.PLAYERS, 0.9F, 1.2F);
+            player.swing(hand, true);
             player.displayClientMessage(
                 Component.literal("Unsealed & tossed [" + molecule.formula() + "] (" + String.format(Locale.ROOT, "%.2f", moles) + " mol)")
                     .withStyle(ChatFormatting.YELLOW),
@@ -418,7 +468,17 @@ public final class SubstanceVialItem extends Item {
         InteractionHand hand,
         ItemStack held
     ) {
-        if (!player.isShiftKeyDown()) return null;
+        return tryMixWithOppositeHand(level, player, hand, held, false);
+    }
+
+    private static InteractionResultHolder<ItemStack> tryMixWithOppositeHand(
+        Level level,
+        Player player,
+        InteractionHand hand,
+        ItemStack held,
+        boolean bypassShiftCheck
+    ) {
+        if (!bypassShiftCheck && !player.isShiftKeyDown()) return null;
         InteractionHand otherHand = hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         ItemStack other = player.getItemInHand(otherHand);
         if (!other.is(ChemItems.SUBSTANCE_VIAL.get())) return null;

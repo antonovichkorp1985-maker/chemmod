@@ -887,5 +887,42 @@ class FundamentalLawsV20Test {
         assertTrue(labBarbellGw.dimensionlessStrainH > 0.0 && labBarbellGw.dimensionlessStrainH < 1.0e-35)
         assertTrue(labBarbellGw.radiatedPowerWatts > 0.0 && labBarbellGw.radiatedPowerWatts < 1.0e-30)
         assertTrue(labBarbellGw.interferometerArmShiftMeters > 0.0)
+
+        // Halogen + cold vs hot water disproportionation, steam + C / Fe, and Kucherov alkyne hydration!
+        val cl2 = Molecule.fromSMILESlike("ClCl")
+        val clCold = io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine.reactWithWater(cl2, 1.0, 298.15)!!
+        val clHot = io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine.reactWithWater(cl2, 1.0, 353.15)!!
+        assertEquals("halogen_cold_water_disproportionation", clCold.reactionClass)
+        assertEquals("halogen_hot_water_disproportionation", clHot.reactionClass)
+        val syngas = io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine.reactWithWater(Molecule.fromSMILESlike("[C]"), 1.0, 1_100.0)!!
+        assertEquals("steam_carbon_water_gas", syngas.reactionClass)
+        val feSteam = io.github.antonovichkorp.chemmod.core.periodic.PeriodicInorganicEngine.reactWithWater(Molecule.fromSMILESlike("[Fe]"), 1.0, 750.0)!!
+        assertEquals("metal_steam_oxidation", feSteam.reactionClass)
+        val kucherovAcetylene = io.github.antonovichkorp.chemmod.core.chemistry.OrganicMechanismEngine
+            .evaluateKucherovAlkyneHydration(Molecule.fromSMILESlike("C#C"))
+        val kucherovPropyne = io.github.antonovichkorp.chemmod.core.chemistry.OrganicMechanismEngine
+            .evaluateKucherovAlkyneHydration(Molecule.fromSMILESlike("CC#C"))
+        assertTrue(kucherovAcetylene.reacts && kucherovAcetylene.productClass == "ALDEHYDE_ELTEKOV")
+        assertTrue(kucherovPropyne.reacts && kucherovPropyne.productClass == "KETONE_MARKOVNIKOV")
+
+        // Wurtz C-C coupling, Electrophilic Aromatic Substitution (S_E Ar), Grignard (anhydrous vs wet quench),
+        // Diels-Alder [4+2] cycloaddition, and Aldol condensation!
+        val ome = io.github.antonovichkorp.chemmod.core.chemistry.OrganicMechanismEngine
+        val wurtz = ome.detectMechanisms(listOf(Molecule.fromSMILESlike("CCl"), Molecule.fromSMILESlike("[Na]")))
+        assertTrue(wurtz.any { it.type == io.github.antonovichkorp.chemmod.core.chemistry.OrganicMechanismEngine.OrganicMechanismType.WURTZ_COUPLING })
+
+        val nitration = ome.detectMechanisms(listOf(Molecule.fromSMILESlike("C1=CC=CC=C1"), Molecule.fromSMILESlike("O=[N+]([O-])O")))
+        assertTrue(nitration.any { it.type == io.github.antonovichkorp.chemmod.core.chemistry.OrganicMechanismEngine.OrganicMechanismType.ELECTROPHILIC_AROMATIC_SUBSTITUTION })
+
+        val grignardDry = ome.detectMechanisms(listOf(Molecule.fromSMILESlike("C[Mg]Br"), Molecule.fromSMILESlike("CC=O")))
+        val grignardWet = ome.detectMechanisms(listOf(Molecule.fromSMILESlike("C[Mg]Br"), Molecule.fromSMILESlike("CC=O"), Molecule.fromSMILESlike("O")))
+        assertTrue(grignardDry.any { it.type == io.github.antonovichkorp.chemmod.core.chemistry.OrganicMechanismEngine.OrganicMechanismType.GRIGNARD_CARBONYL_ADDITION })
+        assertFalse(grignardWet.any { it.type == io.github.antonovichkorp.chemmod.core.chemistry.OrganicMechanismEngine.OrganicMechanismType.GRIGNARD_CARBONYL_ADDITION })
+
+        val dielsAlder = ome.detectMechanisms(listOf(Molecule.fromSMILESlike("C=CC=C"), Molecule.fromSMILESlike("C=C")))
+        assertTrue(dielsAlder.any { it.type == io.github.antonovichkorp.chemmod.core.chemistry.OrganicMechanismEngine.OrganicMechanismType.DIELS_ALDER_CYCLOADDITION })
+
+        val aldol = ome.detectMechanisms(listOf(Molecule.fromSMILESlike("CC=O"), Molecule.fromSMILESlike("CC=O")))
+        assertTrue(aldol.any { it.type == io.github.antonovichkorp.chemmod.core.chemistry.OrganicMechanismEngine.OrganicMechanismType.ALDOL_CONDENSATION })
     }
 }

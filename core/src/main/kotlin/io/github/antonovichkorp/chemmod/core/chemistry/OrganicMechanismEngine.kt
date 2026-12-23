@@ -26,6 +26,11 @@ object OrganicMechanismEngine {
         HALOALKANE_SN2_HYDROLYSIS,
         ALKENE_ADDITION_POLYMERIZATION,
         ESTER_SAPONIFICATION,
+        WURTZ_COUPLING,
+        ELECTROPHILIC_AROMATIC_SUBSTITUTION,
+        GRIGNARD_CARBONYL_ADDITION,
+        DIELS_ALDER_CYCLOADDITION,
+        ALDOL_CONDENSATION,
     }
 
     data class DetectedMechanism(
@@ -115,6 +120,75 @@ object OrganicMechanismEngine {
                 requiresBase = false,
                 minTemperatureK = 350.0,
                 repeatUnitFormula = formatPolymerRepeatUnit(alkene, table),
+            )
+        }
+
+        // Wurtz C-C coupling: 2 R-X + 2 Na/K/Li -> R-R + 2 MX
+        val hasAlkaliMetal = reactants.any { mol ->
+            mol.graph.atoms.size == 1 &&
+                io.github.antonovichkorp.chemmod.core.periodic.PeriodicLaw.family(mol.graph.atoms[0].element) ==
+                io.github.antonovichkorp.chemmod.core.periodic.ElementFamily.ALKALI_METAL
+        }
+        if (hasHaloalkane && hasAlkaliMetal) {
+            out += DetectedMechanism(
+                type = OrganicMechanismType.WURTZ_COUPLING,
+                activationBarrierKjPerMol = 55.0,
+                requiresAcidCatalyst = false,
+                requiresBase = false,
+                minTemperatureK = 300.0,
+            )
+        }
+
+        // Electrophilic Aromatic Substitution (S_E Ar: nitration, halogenation, Friedel-Crafts alkylation)
+        val hasAromaticRing = reactants.any { hasSixMemberedAromaticRing(it) }
+        val hasElectrophile = reactants.any { isAromaticElectrophile(it) } || hasHaloalkane
+        if (hasAromaticRing && hasElectrophile) {
+            out += DetectedMechanism(
+                type = OrganicMechanismType.ELECTROPHILIC_AROMATIC_SUBSTITUTION,
+                activationBarrierKjPerMol = 72.0,
+                requiresAcidCatalyst = true,
+                requiresBase = false,
+                minTemperatureK = 310.0,
+            )
+        }
+
+        // Grignard C-C bond formation: R-MgX + R'2C=O -> R'2R-C-OH (requires anhydrous conditions!)
+        val hasGrignard = reactants.any { hasCarbonMagnesiumBond(it) }
+        val hasCarbonyl = reactants.any { hasAldehydeOrKetoneCarbonyl(it) }
+        val hasProticQuencher = reactants.any { it.formula() == "H2O" || hasAlcoholGroup(it) }
+        if (hasGrignard && hasCarbonyl && !hasProticQuencher) {
+            out += DetectedMechanism(
+                type = OrganicMechanismType.GRIGNARD_CARBONYL_ADDITION,
+                activationBarrierKjPerMol = 38.0,
+                requiresAcidCatalyst = false,
+                requiresBase = false,
+                minTemperatureK = 273.15,
+            )
+        }
+
+        // Diels-Alder [4+2] thermal cycloaddition: conjugated diene (C=C-C=C) + dienophile (C=C or C#C)
+        val hasConjugatedDiene = reactants.any { hasConjugatedDieneMotif(it) }
+        val hasDienophile = reactants.any { hasCarbonCarbonDoubleBond(it) || hasCarbonCarbonTripleBond(it) }
+        if (hasConjugatedDiene && hasDienophile && reactants.size >= 2) {
+            out += DetectedMechanism(
+                type = OrganicMechanismType.DIELS_ALDER_CYCLOADDITION,
+                activationBarrierKjPerMol = 78.0,
+                requiresAcidCatalyst = false,
+                requiresBase = false,
+                minTemperatureK = 320.0,
+            )
+        }
+
+        // Aldol condensation: carbonyl with alpha-hydrogen + carbonyl (base/acid catalyzed C-C coupling)
+        val carbonylWithAlphaH = reactants.any { hasAlphaHydrogenCarbonyl(it) }
+        val carbonylCount = reactants.count { hasAldehydeOrKetoneCarbonyl(it) }
+        if (carbonylWithAlphaH && (carbonylCount >= 2 || hasHydroxide)) {
+            out += DetectedMechanism(
+                type = OrganicMechanismType.ALDOL_CONDENSATION,
+                activationBarrierKjPerMol = 64.0,
+                requiresAcidCatalyst = false,
+                requiresBase = true,
+                minTemperatureK = 298.15,
             )
         }
 
@@ -382,5 +456,141 @@ object OrganicMechanismEngine {
             if (n == 1) sym else "$sym$n"
         }
         return "(-$body-)n"
+    }
+
+    /**
+     * Kucherov Reaction (Alkyne Hydration + Eltekov Keto–Enol Tautomerization) strictly from [MoleculeGraph]:
+     * - Any alkyne (`C#C` triple bond) + H2O with acid + Hg2+ (or Ru/Au) catalyst at T >= 320 K:
+     *   * Acetylene (`C#C`, 2 carbons) -> unstable vinyl alcohol -> Acetaldehyde (`CC=O`)!
+     *   * Any substituted alkyne (`R-C#CH`, >=3 carbons) -> Markovnikov enol -> Ketone (`R-C(=O)CH3`)!
+     */
+    data class KucherovHydrationResult(
+        val reacts: Boolean,
+        val productClass: String,
+        val productMolecule: Molecule?,
+        val equation: String,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateKucherovAlkyneHydration(
+        alkyne: Molecule,
+        hasAcidCatalyst: Boolean = true,
+        hasMercuryOrMetalCatalyst: Boolean = true,
+        temperatureKelvin: Double = 353.15,
+    ): KucherovHydrationResult {
+        val g = alkyne.graph
+        val hasTripleCC = g.bonds.any { b ->
+            b.order == BondOrder.TRIPLE &&
+                g.atom(b.first).element.atomicNumber == 6 &&
+                g.atom(b.second).element.atomicNumber == 6
+        }
+        if (!hasTripleCC || !hasAcidCatalyst || !hasMercuryOrMetalCatalyst || temperatureKelvin < 315.0) {
+            return KucherovHydrationResult(false, "NO_REACTION", null, "No Kucherov hydration under these conditions")
+        }
+        val cCount = g.atoms.count { it.element.atomicNumber == 6 }
+        return if (cCount == 2) {
+            // Acetylene (HC#CH) -> acetaldehyde (CH3CHO) via Eltekov keto-enol tautomerization
+            val prod = Molecule.fromSMILESlike("CC=O")
+            KucherovHydrationResult(true, "ALDEHYDE_ELTEKOV", prod, "C2H2 + H2O --(Hg2+/H+)--> CH3CHO")
+        } else {
+            // Substituted terminal/internal alkyne -> Markovnikov ketone (C_n H_2n O)
+            val alkylChain = "C".repeat((cCount - 2).coerceAtLeast(1))
+            val prod = runCatching { Molecule.fromSMILESlike("${alkylChain}C(=O)C") }.getOrNull()
+            KucherovHydrationResult(
+                true,
+                "KETONE_MARKOVNIKOV",
+                prod,
+                "${alkyne.formula()} + H2O --(Hg2+/H+)--> ${prod?.formula() ?: "ketone"}",
+            )
+        }
+    }
+
+    /** True if the molecule contains a 6-membered conjugated aromatic carbon ring (benzene-like). */
+    @JvmStatic
+    fun hasSixMemberedAromaticRing(molecule: Molecule): Boolean {
+        val g = molecule.graph
+        val sp2Carbons = g.atoms.filter { a ->
+            a.element.atomicNumber == 6 && g.neighbors(a.id).any { it.second == BondOrder.DOUBLE }
+        }
+        return sp2Carbons.size >= 6 && g.bonds.count { b ->
+            g.atom(b.first).element.atomicNumber == 6 && g.atom(b.second).element.atomicNumber == 6
+        } >= 6
+    }
+
+    private fun isAromaticElectrophile(molecule: Molecule): Boolean {
+        val f = molecule.formula()
+        val atoms = molecule.graph.atoms
+        val isDiatomicHalogen = atoms.size == 2 &&
+            atoms[0].element.atomicNumber == atoms[1].element.atomicNumber &&
+            atoms[0].element.atomicNumber in setOf(17, 35)
+        return isDiatomicHalogen || f == "HNO3" || f == "H2SO4" || f == "SO3"
+    }
+
+    /** True if the molecule contains an organomagnesium `C-Mg` bond (Grignard reagent). */
+    @JvmStatic
+    fun hasCarbonMagnesiumBond(molecule: Molecule): Boolean {
+        val g = molecule.graph
+        return g.bonds.any { b ->
+            val z1 = g.atom(b.first).element.atomicNumber
+            val z2 = g.atom(b.second).element.atomicNumber
+            (z1 == 6 && z2 == 12) || (z1 == 12 && z2 == 6)
+        }
+    }
+
+    /** True if the molecule contains an aldehyde or ketone `C=O` (excluding carboxylic acids/esters). */
+    @JvmStatic
+    fun hasAldehydeOrKetoneCarbonyl(molecule: Molecule): Boolean {
+        val g = molecule.graph
+        for (c in g.atoms) {
+            if (c.element.atomicNumber != 6 || !isCarbonylCarbon(g, c.id)) continue
+            val hasSingleO = g.neighbors(c.id).any { (n, ord) -> n.element.atomicNumber == 8 && ord == BondOrder.SINGLE }
+            if (!hasSingleO) return true
+        }
+        return false
+    }
+
+    /** True if a carbonyl carbon has an adjacent sp3 alpha-carbon bearing at least one H (for enolate/aldol). */
+    @JvmStatic
+    fun hasAlphaHydrogenCarbonyl(molecule: Molecule): Boolean {
+        val g = molecule.graph
+        for (c in g.atoms) {
+            if (c.element.atomicNumber != 6 || !isCarbonylCarbon(g, c.id)) continue
+            val hasSingleO = g.neighbors(c.id).any { (n, ord) -> n.element.atomicNumber == 8 && ord == BondOrder.SINGLE }
+            if (hasSingleO) continue
+            for ((nb, ord) in g.neighbors(c.id)) {
+                if (nb.element.atomicNumber == 6 && ord == BondOrder.SINGLE && hCount(g, nb.id) >= 1) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /** True if the molecule contains a conjugated 1,3-diene motif (`C=C-C=C`). */
+    @JvmStatic
+    fun hasConjugatedDieneMotif(molecule: Molecule): Boolean {
+        val g = molecule.graph
+        for (bond in g.bonds) {
+            if (bond.order != BondOrder.SINGLE) continue
+            val c2 = g.atom(bond.first)
+            val c3 = g.atom(bond.second)
+            if (c2.element.atomicNumber != 6 || c3.element.atomicNumber != 6) continue
+            val c2HasDoubleC = g.neighbors(c2.id).any { (n, o) -> n.id != c3.id && n.element.atomicNumber == 6 && o == BondOrder.DOUBLE }
+            val c3HasDoubleC = g.neighbors(c3.id).any { (n, o) -> n.id != c2.id && n.element.atomicNumber == 6 && o == BondOrder.DOUBLE }
+            if (c2HasDoubleC && c3HasDoubleC) return true
+        }
+        return false
+    }
+
+    /** True if the molecule contains a `C#C` alkyne triple bond. */
+    @JvmStatic
+    fun hasCarbonCarbonTripleBond(molecule: Molecule): Boolean {
+        val g = molecule.graph
+        return g.bonds.any { b ->
+            b.order == BondOrder.TRIPLE &&
+                g.atom(b.first).element.atomicNumber == 6 &&
+                g.atom(b.second).element.atomicNumber == 6
+        }
     }
 }

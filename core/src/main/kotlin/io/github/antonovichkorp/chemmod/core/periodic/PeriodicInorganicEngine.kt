@@ -127,6 +127,76 @@ object PeriodicInorganicEngine {
                     primaryElementZ = el.atomicNumber,
                 )
             }
+
+            // Heavier halogens (Cl2, Br2, I2) + Water: temperature-dependent disproportionation!
+            // - Cold water (T < 330 K): X2 + H2O <-> HX + HXO (hypohalous acid, e.g. Cl2 + H2O -> HCl + HClO)
+            // - Hot water (T >= 330 K): 3 X2 + 3 H2O -> 5 HX + HXO3 (halic acid, e.g. HClO3!)
+            if (fam == ElementFamily.HALOGEN && p in 3..5 && atoms.size == 2) {
+                val sym = el.symbol
+                val hx = runCatching { Molecule.fromSMILESlike(sym) }.getOrNull()
+                if (temperatureKelvin >= 330.0) {
+                    val hxo3 = runCatching { Molecule.fromSMILESlike("O=$sym(=O)O") }.getOrNull()
+                    return LiveInorganicReaction(
+                        reactionClass = "halogen_hot_water_disproportionation",
+                        equation = "3 ${sym}2 + 3 H2O (hot) -> 5 H$sym + H${sym}O3",
+                        products = listOfNotNull(hx, hxo3),
+                        releasedGases = emptyMap(),
+                        heatKilojoulesPerMole = 42.0,
+                        explosionPower = 0.0f,
+                        autoIgnitesGas = false,
+                        primaryElementZ = el.atomicNumber,
+                    )
+                } else {
+                    val hxo = runCatching { Molecule.fromSMILESlike("O$sym") }.getOrNull()
+                    return LiveInorganicReaction(
+                        reactionClass = "halogen_cold_water_disproportionation",
+                        equation = "${sym}2 + H2O -> H$sym + H${sym}O",
+                        products = listOfNotNull(hx, hxo),
+                        releasedGases = emptyMap(),
+                        heatKilojoulesPerMole = 24.0,
+                        explosionPower = 0.0f,
+                        autoIgnitesGas = false,
+                        primaryElementZ = el.atomicNumber,
+                    )
+                }
+            }
+
+            // High-temperature steam / water vapor (T >= 600 K) with red-hot carbon or transition/active metals:
+            // - Carbon + steam (T >= 900 K): C + H2O(g) -> CO + H2 (water-gas / syngas reaction!)
+            // - Metal (E° < 0, e.g. Fe, Zn, Mg) + steam (T >= 600 K): M + H2O(g) -> MO_x + H2↑
+            if (el.atomicNumber == 6 && temperatureKelvin >= 900.0) {
+                val co = Molecule.fromSMILESlike("[C-]#[O+]")
+                return LiveInorganicReaction(
+                    reactionClass = "steam_carbon_water_gas",
+                    equation = "C + H2O(g) -> CO + H2",
+                    products = listOf(co, h2),
+                    releasedGases = mapOf(co to moles, h2 to moles),
+                    heatKilojoulesPerMole = -131.0, // Endothermic!
+                    explosionPower = 0.0f,
+                    autoIgnitesGas = false,
+                    primaryElementZ = 6,
+                )
+            }
+            if (PeriodicLaw.isMetal(el) && temperatureKelvin >= 600.0) {
+                val e0 = PeriodicLaw.estimatedReductionPotentialVolts(el)
+                if (e0 != null && e0 < 0.0) {
+                    val ox = PeriodicLaw.primaryOxidationState(el).coerceIn(1, 3)
+                    val oxMol = runCatching {
+                        if (ox == 2) Molecule.fromSMILESlike("[${el.symbol}]=O")
+                        else Molecule.fromSMILESlike("O=[${el.symbol}]O[${el.symbol}]=O")
+                    }.getOrNull()
+                    return LiveInorganicReaction(
+                        reactionClass = "metal_steam_oxidation",
+                        equation = "${el.symbol} + H2O(g) -> ${oxMol?.formula() ?: "${el.symbol}O"} + H2",
+                        products = listOfNotNull(oxMol, h2),
+                        releasedGases = mapOf(h2 to moles),
+                        heatKilojoulesPerMole = (-e0 * 50.0).coerceAtLeast(15.0),
+                        explosionPower = 0.0f,
+                        autoIgnitesGas = false,
+                        primaryElementZ = el.atomicNumber,
+                    )
+                }
+            }
         }
 
         // 2. Binary oxides (M + O or high-valent nonmetal + O) reacting with water

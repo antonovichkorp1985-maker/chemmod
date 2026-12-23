@@ -23,11 +23,18 @@ public final class DosimeterHudOverlay implements LayeredDraw.Layer {
     public static final ResourceLocation LAYER_ID =
         ResourceLocation.fromNamespaceAndPath(ChemMod.MOD_ID, "dosimeter_hud");
 
+    private static boolean hudEnabled = true;
+
+    public static boolean toggleEnabled() {
+        hudEnabled = !hudEnabled;
+        return hudEnabled;
+    }
+
     @Override
     public void render(GuiGraphics graphics, DeltaTracker deltaTracker) {
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
-        if (player == null || mc.options.hideGui) return;
+        if (!hudEnabled || player == null || mc.options.hideGui) return;
         boolean holdingDosimeter = player.getMainHandItem().is(ChemItems.DOSIMETER.get())
             || player.getOffhandItem().is(ChemItems.DOSIMETER.get());
         if (!holdingDosimeter) return;

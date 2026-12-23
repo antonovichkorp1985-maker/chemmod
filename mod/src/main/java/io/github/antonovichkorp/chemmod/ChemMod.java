@@ -10,6 +10,7 @@ import io.github.antonovichkorp.chemmod.content.ChemMenus;
 import io.github.antonovichkorp.chemmod.gas.ChemAttachments;
 import io.github.antonovichkorp.chemmod.gas.GasExposureConfig;
 import io.github.antonovichkorp.chemmod.integration.create.CreateIntegration;
+import io.github.antonovichkorp.chemmod.network.ChemActionKeyPayload;
 import io.github.antonovichkorp.chemmod.network.ChemicalReactionEffectPayload;
 import io.github.antonovichkorp.chemmod.network.GasCloudSyncPayload;
 import io.github.antonovichkorp.chemmod.network.PlayerBiologyStatePayload;
@@ -59,5 +60,7 @@ public final class ChemMod {
             PlayerBiologyStatePayload.STREAM_CODEC, PlayerBiologyStatePayload::handle);
         registrar.playToClient(GasCloudSyncPayload.TYPE,
             GasCloudSyncPayload.STREAM_CODEC, GasCloudSyncPayload::handle);
+        registrar.playToServer(ChemActionKeyPayload.TYPE,
+            ChemActionKeyPayload.STREAM_CODEC, ChemActionKeyPayload::handle);
     }
 }

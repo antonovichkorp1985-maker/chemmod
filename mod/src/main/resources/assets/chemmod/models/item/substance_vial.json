@@ -5,6 +5,8 @@
   },
   "overrides": [
     { "predicate": { "chemmod:contents": 1 }, "model": "chemmod:item/substance_vial_pure" },
-    { "predicate": { "chemmod:contents": 2 }, "model": "chemmod:item/substance_vial_mixture" }
+    { "predicate": { "chemmod:contents": 2 }, "model": "chemmod:item/substance_vial_mixture" },
+    { "predicate": { "chemmod:contents": 3 }, "model": "chemmod:item/unsealed_bare_chunk" },
+    { "predicate": { "chemmod:contents": 4 }, "model": "chemmod:item/unsealed_bare_powder" }
   ]
 }

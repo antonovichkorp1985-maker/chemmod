@@ -619,5 +619,12 @@
   "message.chemmod.wire_trace.pixel": "Pixel (%s,%s) %s | Active: %s | R=%s | ρ_eff/ρ_0=%s×",
   "message.chemmod.geology.gas_vented": "⚠ Pressurized natural gas (CH₄/C₂H₆/H₂S) vented into air! Watch for open flame!",
   "message.chemmod.geology.oil_sampled": "Sampled crude oil hydrocarbon fraction",
-  "message.chemmod.geology.mineral_sampled": "Sampled subsurface chemical mineral"
+  "message.chemmod.geology.mineral_sampled": "Sampled subsurface chemical mineral",
+  "key.categories.chemmod": "Fundamental Science",
+  "key.chemmod.unseal_toss": "Unseal & Toss Sample from Vial",
+  "key.chemmod.mix_hands": "Mix Main-Hand & Off-Hand Vials",
+  "key.chemmod.vent_pour": "Vent Gas / Pour Vial Sample",
+  "key.chemmod.toggle_hud": "Toggle Dosimeter HUD",
+  "message.chemmod.hud.shown": "Dosimeter HUD: Shown",
+  "message.chemmod.hud.hidden": "Dosimeter HUD: Hidden"
 }
