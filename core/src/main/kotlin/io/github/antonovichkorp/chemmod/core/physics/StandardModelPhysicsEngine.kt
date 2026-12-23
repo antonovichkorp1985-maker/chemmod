@@ -218,4 +218,116 @@ object StandardModelPhysicsEngine {
             strongCouplingAlphaS = alphaS,
         )
     }
+
+    /**
+     * Yang–Mills Gauge Theory, Mass Gap, Wilson Loop, Cornell String Breaking & Quark-Gluon Plasma (QGP):
+     * - Abelian U(1) (nColors = 1, QED): 1 massless photon, no self-interaction, zero mass gap,
+     *   perimeter-law Wilson loop (long-range 1/r Coulomb potential).
+     * - Non-Abelian SU(N_c) (nColors = 3, QCD): N_c^2 - 1 = 8 self-interacting gluons ->
+     *   non-zero Yang-Mills mass gap (lightest 0++ glueball ~ 1.65 GeV), Cornell flux-tube
+     *   potential V(r) = -(4/3)*alpha_s*hbar*c/r + sigma*r (sigma ~ 0.90 GeV/fm), Wilson loop
+     *   area law (confinement), string breaking into a new q-qbar pair at r > ~1.3 fm,
+     *   and deconfinement into Quark-Gluon Plasma (QGP) above T_c ~ 155 MeV (~1.8e12 K)!
+     */
+    data class YangMillsGaugeResult(
+        val gaugeGroupName: String,
+        val gaugeBosonCount: Int,
+        val isNonAbelianSelfInteracting: Boolean,
+        val massGapGlueballGeV: Double,
+        val effectiveStringTensionGeVPerFm: Double,
+        val cornellPotentialGeV: Double,
+        val stringBreaksIntoJet: Boolean,
+        val wilsonLoopLaw: String,
+        val isQuarkGluonPlasma: Boolean,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateYangMillsAndQgp(
+        nColors: Int = 3,
+        quarkSeparationFm: Double = 0.8,
+        temperatureMeV: Double = 0.0,
+        lambdaQcdGeV: Double = 0.217,
+    ): YangMillsGaugeResult {
+        val nc = nColors.coerceAtLeast(1)
+        val rFm = quarkSeparationFm.coerceAtLeast(0.01)
+        val tMeV = temperatureMeV.coerceAtLeast(0.0)
+        val hbarCGeVFm = 0.19732698
+
+        if (nc == 1) {
+            // Abelian U(1) QED: 1 photon, zero self-interaction, zero mass gap, 1/r Coulomb potential
+            val vCoulomb = -(1.0 / 137.036) * hbarCGeVFm / rFm
+            return YangMillsGaugeResult(
+                gaugeGroupName = "U(1)_EM",
+                gaugeBosonCount = 1,
+                isNonAbelianSelfInteracting = false,
+                massGapGlueballGeV = 0.0,
+                effectiveStringTensionGeVPerFm = 0.0,
+                cornellPotentialGeV = vCoulomb,
+                stringBreaksIntoJet = false,
+                wilsonLoopLaw = "PERIMETER_LAW_DECONFINED",
+                isQuarkGluonPlasma = false,
+            )
+        }
+
+        val bosonCount = nc * nc - 1 // 8 gluons for SU(3)_c
+        val tcMeV = 155.0 // Lattice QCD crossover temperature (~1.8e12 K)
+        val isQgp = tMeV >= tcMeV
+        // String tension vanishes smoothly as T -> T_c (deconfinement transition to QGP)
+        val sigma0 = 0.90 * (nc / 3.0) // ~0.90 GeV/fm for SU(3)
+        val sigmaT = if (isQgp) 0.0 else sigma0 * kotlin.math.sqrt(1.0 - (tMeV / tcMeV) * (tMeV / tcMeV))
+        // Lattice pure Yang-Mills 0++ glueball mass gap ~ 7.5 * Lambda_QCD (~1.63 GeV for SU(3))
+        val massGap = if (isQgp) 0.0 else 7.5 * lambdaQcdGeV * (nc / 3.0)
+        val casimirCf = (nc * nc - 1.0) / (2.0 * nc) // 4/3 for SU(3)
+        val qGeV = (hbarCGeVFm / rFm).coerceAtLeast(0.4)
+        val alphaS = qcdRunningStrongCoupling(qGeV, lambdaQcdGeV)
+        val vCornell = -casimirCf * alphaS * hbarCGeVFm / rFm + sigmaT * rFm
+        // String breaks when stored flux-tube energy sigma * r >= ~1.2 GeV (creates new light q-qbar pair -> jet!)
+        val stringBreaks = !isQgp && (sigmaT * rFm >= 1.2)
+        return YangMillsGaugeResult(
+            gaugeGroupName = "SU($nc)_YM",
+            gaugeBosonCount = bosonCount,
+            isNonAbelianSelfInteracting = true,
+            massGapGlueballGeV = massGap,
+            effectiveStringTensionGeVPerFm = sigmaT,
+            cornellPotentialGeV = vCornell,
+            stringBreaksIntoJet = stringBreaks,
+            wilsonLoopLaw = if (isQgp) "PERIMETER_LAW_DECONFINED_QGP" else "AREA_LAW_CONFINED",
+            isQuarkGluonPlasma = isQgp,
+        )
+    }
+
+    /**
+     * Electroweak Spontaneous Symmetry Breaking (Higgs mechanism: SU(2)_L x U(1)_Y -> U(1)_EM):
+     * Derives W+-, Z0, and photon masses strictly from Higgs VEV v (~246.22 GeV) and gauge couplings (g, g').
+     */
+    data class ElectroweakHiggsResult(
+        val higgsVevGeV: Double,
+        val wBosonMassGeV: Double,
+        val zBosonMassGeV: Double,
+        val photonMassGeV: Double,
+        val sin2ThetaWeinberg: Double,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateElectroweakHiggsBreaking(
+        higgsVevGeV: Double = 246.22,
+        su2CouplingG: Double = 0.6528,
+        u1HyperchargeCouplingGPrime: Double = 0.3497,
+    ): ElectroweakHiggsResult {
+        val v = higgsVevGeV.coerceAtLeast(0.0)
+        val g = su2CouplingG.coerceAtLeast(1.0e-6)
+        val gp = u1HyperchargeCouplingGPrime.coerceAtLeast(1.0e-6)
+        val mW = 0.5 * g * v
+        val mZ = 0.5 * kotlin.math.sqrt(g * g + gp * gp) * v
+        val sin2ThetaW = (gp * gp) / (g * g + gp * gp)
+        return ElectroweakHiggsResult(
+            higgsVevGeV = v,
+            wBosonMassGeV = mW,
+            zBosonMassGeV = mZ,
+            photonMassGeV = 0.0, // Unbroken U(1)_EM leaves the photon strictly massless!
+            sin2ThetaWeinberg = sin2ThetaW,
+        )
+    }
 }

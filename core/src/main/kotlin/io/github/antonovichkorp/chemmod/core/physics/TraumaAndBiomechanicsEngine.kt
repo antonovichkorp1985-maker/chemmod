@@ -140,4 +140,30 @@ object TraumaAndBiomechanicsEngine {
             rigiditySpeedMultiplier = speedMult,
         )
     }
+
+    /**
+     * Hydrostatic Blood & CSF Fluid Shift across Gravity Regimes (0g Microgravity SANS -> 1g -> High-G G-LOC):
+     * - Hydrostatic column delta_P = rho * g * h (heart-to-head h ~ 0.35 m, rho ~ 1060 kg/m^3).
+     * - At 0g (microgravity): hydrostatic gradient vanishes -> cephalad fluid shift raises intracranial
+     *   pressure (ICP) -> Spaceflight Associated Neuro-ocular Syndrome (SANS, globe flattening / hyperopia).
+     * - At high +Gz (>= 5g): blood drains from brain -> retinal gray-out / G-LOC blackout!
+     */
+    data class GravityFluidShiftResult(
+        val intracranialPressureMmHg: Double,
+        val sansVisionRisk: Boolean,
+        val highGBlackoutRisk: Boolean,
+    )
+
+    @JvmStatic
+    fun evaluateGravityFluidShiftAndIcp(effectiveGravityG: Double): GravityFluidShiftResult {
+        val g = effectiveGravityG.coerceAtLeast(0.0)
+        // Normal upright 1g ICP ~ 10 mmHg; at 0g cephalad shift raises ICP toward ~20-24 mmHg (SANS)
+        val deltaMmHg = (1.0 - g) * 12.0
+        val icp = (10.0 + deltaMmHg).coerceIn(0.0, 35.0)
+        return GravityFluidShiftResult(
+            intracranialPressureMmHg = icp,
+            sansVisionRisk = g < 0.25 && icp >= 18.0,
+            highGBlackoutRisk = g >= 5.0,
+        )
+    }
 }

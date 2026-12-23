@@ -62,7 +62,9 @@ public final class ChemicalPuddleBlockEntity extends BlockEntity {
         Molecule mol = be.molecule();
         double moles = be.micromoles / 1_000_000.0;
         boolean isCryo = be.temperatureK <= 200.0;
+        boolean isMolten = be.temperatureK >= 1_000.0;
         boolean isHot = be.temperatureK >= 333.15;
+        boolean isSilicateMagma = mol.getGraph().getAtoms().stream().anyMatch(a -> a.getElement().getSymbol().equals("Si"));
         var ab = AcidBaseEngine.classify(mol);
         boolean isAcid = ab.getCharacter() == AcidBaseCharacter.STRONG_ACID || ab.getCharacter() == AcidBaseCharacter.WEAK_ACID;
         boolean isBase = ab.getCharacter() == AcidBaseCharacter.STRONG_BASE;
@@ -73,10 +75,13 @@ public final class ChemicalPuddleBlockEntity extends BlockEntity {
         int totalO = (int) g.getAtoms().stream().filter(a -> a.getElement().getSymbol().equals("O")).count();
         boolean isFlammable = totalC >= 1 && totalH >= 2 && totalO < totalC * 2;
 
-        // 1. Cryogenic boiling / condensation fog (e.g. liquid N2 at 77 K)
+        // 1. Cryogenic boiling / incandescent molten silicate magma / hot steam
         if (isCryo) {
             serverLevel.sendParticles(ParticleTypes.CLOUD, pos.getX() + 0.5, pos.getY() + 0.15, pos.getZ() + 0.5, 4, 0.35, 0.12, 0.35, 0.015);
             serverLevel.sendParticles(ParticleTypes.SNOWFLAKE, pos.getX() + 0.5, pos.getY() + 0.2, pos.getZ() + 0.5, 2, 0.3, 0.1, 0.3, 0.01);
+        } else if (isMolten) {
+            serverLevel.sendParticles(ParticleTypes.LAVA, pos.getX() + 0.5, pos.getY() + 0.2, pos.getZ() + 0.5, 3, 0.25, 0.1, 0.25, 0.02);
+            serverLevel.sendParticles(ParticleTypes.FLAME, pos.getX() + 0.5, pos.getY() + 0.15, pos.getZ() + 0.5, 2, 0.25, 0.08, 0.25, 0.01);
         } else if (isHot) {
             serverLevel.sendParticles(ParticleTypes.CLOUD, pos.getX() + 0.5, pos.getY() + 0.15, pos.getZ() + 0.5, 2, 0.25, 0.15, 0.25, 0.01);
         }
@@ -134,6 +139,22 @@ public final class ChemicalPuddleBlockEntity extends BlockEntity {
         }
 
         // 5. Evaporation into WorldGasField & thermal equilibration with ambient air
+        if (isSilicateMagma) {
+            // Molten silicate magma cools down and solidifies into real igneous rock (BASALT or water-quenched OBSIDIAN)
+            boolean waterQuenched = serverLevel.isRainingAt(pos.above())
+                || serverLevel.getBlockState(pos.north()).is(Blocks.WATER)
+                || serverLevel.getBlockState(pos.south()).is(Blocks.WATER)
+                || serverLevel.getBlockState(pos.east()).is(Blocks.WATER)
+                || serverLevel.getBlockState(pos.west()).is(Blocks.WATER);
+            be.temperatureK -= waterQuenched ? 180.0 : 18.0;
+            if (be.temperatureK < 1_050.0) {
+                serverLevel.setBlockAndUpdate(pos, (waterQuenched ? Blocks.OBSIDIAN : Blocks.BASALT).defaultBlockState());
+                serverLevel.playSound(null, pos, SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 1.1F);
+                return;
+            }
+            be.setChanged();
+            return;
+        }
         long evapMicro = isCryo ? 60_000L : (isFlammable || isHot ? 15_000L : 5_000L);
         long actualEvap = Math.min(be.micromoles, evapMicro);
         if (actualEvap > 0L) {

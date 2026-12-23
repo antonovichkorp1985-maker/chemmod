@@ -82,4 +82,66 @@ object GlassblowingEngine {
             status = status,
         )
     }
+
+    /**
+     * Thermal Tempering (Prince Rupert's Drop / Toughened Glass) & Chemical Ion-Exchange Strengthening
+     * (Gorilla Glass: larger K+ 138 pm replacing smaller Na+ 102 pm in molten KNO3 bath -> compressive surface layer):
+     * - Surface compressive stress sigma_comp shields against impact/scratches.
+     * - If a crack penetrates past the compression depth into the tensile core (e.g. snapping a Prince Rupert tail),
+     *   stored elastic energy shatters the entire glass explosively at ~1500 m/s!
+     */
+    data class TemperedGlassResult(
+        val surfaceCompressiveStressMPa: Double,
+        val coreTensileStressMPa: Double,
+        val effectiveImpactStrengthMPa: Double,
+        val explosiveShatterIfCoreBreached: Boolean,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateGlassStrengthening(
+        baseTensileStrengthMPa: Double = 60.0,
+        youngsModulusGPa: Double = 70.0,
+        poissonRatio: Double = 0.22,
+        quenchDeltaTKelvin: Double = 0.0,
+        thermalExpansionPerK: Double = 8.5e-6,
+        smallHostIonRadiusPm: Double = 102.0,
+        largeExchangeIonRadiusPm: Double = 102.0,
+        exchangeFraction: Double = 0.0,
+    ): TemperedGlassResult {
+        val eMPa = youngsModulusGPa.coerceAtLeast(1.0) * 1_000.0
+        val thermalCompMPa = (eMPa * thermalExpansionPerK * quenchDeltaTKelvin.coerceAtLeast(0.0)) / (2.0 * (1.0 - poissonRatio))
+        val volStrain = if (largeExchangeIonRadiusPm > smallHostIonRadiusPm && exchangeFraction > 0.0) {
+            val rRatio3 = Math.pow(largeExchangeIonRadiusPm / smallHostIonRadiusPm.coerceAtLeast(10.0), 3.0) - 1.0
+            (rRatio3 * exchangeFraction.coerceIn(0.0, 0.25)) / 3.0
+        } else {
+            0.0
+        }
+        val chemCompMPa = (eMPa * volStrain) / (1.0 - poissonRatio)
+        val totalComp = (thermalCompMPa + chemCompMPa).coerceAtMost(1_100.0)
+        val coreTension = totalComp * 0.45
+        return TemperedGlassResult(
+            surfaceCompressiveStressMPa = totalComp,
+            coreTensileStressMPa = coreTension,
+            effectiveImpactStrengthMPa = baseTensileStrengthMPa + totalComp,
+            explosiveShatterIfCoreBreached = coreTension >= 50.0,
+        )
+    }
+
+    /**
+     * Constrained Thermal Buckling Stress (Continuous Welded Rail "sun kink"): sigma_th = E * alpha * delta_T [Pa],
+     * plus Newton–Birkhoff Hypervelocity Kinetic Impactor Penetration Depth ("Rods from God"):
+     * P = L * sqrt(rho_impactor / rho_target) [meters] and kinetic TNT equivalent [kg TNT].
+     */
+    @JvmStatic
+    fun constrainedThermalStressPa(youngsModulusPa: Double, alphaPerK: Double, deltaTKelvin: Double): Double =
+        youngsModulusPa * alphaPerK * deltaTKelvin
+
+    @JvmStatic
+    fun hypervelocityPenetrationMeters(
+        rodLengthMeters: Double,
+        impactorDensityKgPerM3: Double,
+        targetDensityKgPerM3: Double,
+    ): Double = rodLengthMeters.coerceAtLeast(0.0) *
+        kotlin.math.sqrt(impactorDensityKgPerM3.coerceAtLeast(1.0) / targetDensityKgPerM3.coerceAtLeast(1.0))
 }

@@ -7,12 +7,13 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.pow
 
-/** Aggregate state derived at any (T, P) via intermolecular forces + Clausius–Clapeyron. */
+/** Aggregate state derived at any (T, P) via intermolecular forces + Clausius–Clapeyron + Saha ionization. */
 enum class AggregateState {
     SOLID,
     LIQUID,
     GAS,
     SUPERCRITICAL,
+    PLASMA,
 }
 
 /** Dominant intermolecular/interatomic force controlling phase transitions. */
@@ -37,6 +38,8 @@ data class PhaseStateAssessment(
     val criticalTemperatureK: Double,
     /** Number of hydrogen-bond donor sites (O-H, N-H, F-H) detected in the graph. */
     val hydrogenBondDonors: Int,
+    /** Saha thermal ionization fraction alpha in [0, 1] (plasma when alpha >= 0.01). */
+    val ionizationFraction: Double = 0.0,
 )
 
 /**
@@ -145,7 +148,29 @@ object PhaseDiagramEngine {
         val tcK = tbK * 1.55
         val pcPa = P_ATM_PA * 45.0
 
+        // 5. Saha thermal ionization check -> 4th state of matter (PLASMA)
+        // Estimate lowest first ionization energy I_1 (eV) from periodic law (zero substance tables)
+        val minIonizationEv = atoms.minOf { a ->
+            val el = a.element
+            val fam = PeriodicLaw.family(el)
+            val p = PeriodicLaw.period(el)
+            when (fam) {
+                ElementFamily.ALKALI_METAL -> (5.4 - 0.38 * (p - 2)).coerceIn(3.8, 5.5)
+                ElementFamily.ALKALINE_EARTH_METAL -> (9.3 - 0.95 * (p - 2)).coerceIn(5.2, 9.4)
+                ElementFamily.NOBLE_GAS -> (24.6 - 2.6 * (p - 1)).coerceIn(10.7, 24.6)
+                ElementFamily.HALOGEN -> (17.4 - 1.7 * (p - 2)).coerceIn(9.3, 17.4)
+                else -> (6.0 + 2.4 * (el.electronegativity ?: 1.8)).coerceIn(5.5, 14.5)
+            }
+        }
+        val nTotalPerM3 = (pressurePa / (1.380649e-23 * temperatureK)).coerceAtLeast(1.0)
+        val sahaAlpha = SuperconductivityAndPlasmaEngine.sahaIonizationFraction(
+            temperatureKelvin = temperatureK,
+            totalNumberDensityPerM3 = nTotalPerM3,
+            ionizationEnergyEv = minIonizationEv,
+        )
+
         val state = when {
+            temperatureK >= tbK && sahaAlpha >= 0.01 -> AggregateState.PLASMA
             temperatureK < tmK -> AggregateState.SOLID
             temperatureK >= tcK && pressurePa >= pcPa -> AggregateState.SUPERCRITICAL
             pVapPa >= pressurePa -> AggregateState.GAS
@@ -160,6 +185,7 @@ object PhaseDiagramEngine {
             vaporPressurePa = pVapPa,
             criticalTemperatureK = tcK,
             hydrogenBondDonors = hBondDonors,
+            ionizationFraction = sahaAlpha,
         )
     }
 }

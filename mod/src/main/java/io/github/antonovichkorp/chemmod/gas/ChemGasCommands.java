@@ -9,7 +9,10 @@ import io.github.antonovichkorp.chemmod.core.CommonSubstance;
 import io.github.antonovichkorp.chemmod.core.CommonSubstances;
 import io.github.antonovichkorp.chemmod.core.Molecule;
 import io.github.antonovichkorp.chemmod.core.gas.GasMolecularAmount;
+import io.github.antonovichkorp.chemmod.core.physics.AtmosphericOzoneAndMechanicsEngine;
 import io.github.antonovichkorp.chemmod.core.physics.ElectricalBreakdownResult;
+import io.github.antonovichkorp.chemmod.core.physics.SuperconductivityAndPlasmaEngine;
+import io.github.antonovichkorp.chemmod.world.GeophysicsWorldEvents;
 import io.github.antonovichkorp.chemmod.world.WorldChemistryEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -65,7 +68,66 @@ public final class ChemGasCommands {
                             context.getSource(),
                             DoubleArgumentType.getDouble(context, "volts"),
                             DoubleArgumentType.getDouble(context, "amps")
+                        )))))
+            .then(Commands.literal("quake")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.argument("magnitude", DoubleArgumentType.doubleArg(2.5, 9.0))
+                    .executes(context -> triggerQuake(
+                        context.getSource(),
+                        DoubleArgumentType.getDouble(context, "magnitude")
+                    ))))
+            .then(Commands.literal("volcano")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.argument("silica_percent", DoubleArgumentType.doubleArg(45.0, 78.0))
+                    .executes(context -> triggerVolcano(
+                        context.getSource(),
+                        DoubleArgumentType.getDouble(context, "silica_percent")
+                    ))))
+            .then(Commands.literal("plasma")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.argument("temperature_k", DoubleArgumentType.doubleArg(300.0, 5.0e8))
+                    .then(Commands.argument("field_tesla", DoubleArgumentType.doubleArg(0.0, 50.0))
+                        .executes(context -> inspectPlasma(
+                            context.getSource(),
+                            DoubleArgumentType.getDouble(context, "temperature_k"),
+                            DoubleArgumentType.getDouble(context, "field_tesla")
                         ))))));
+    }
+
+    private static int triggerQuake(CommandSourceStack source, double magnitude) {
+        net.minecraft.core.BlockPos center = net.minecraft.core.BlockPos.containing(source.getPosition());
+        AtmosphericOzoneAndMechanicsEngine.SeismicEventResult res =
+            GeophysicsWorldEvents.triggerEarthquake(source.getLevel(), center, magnitude);
+        source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT,
+            "Earthquake M_w %.1f triggered! E=%.2e J | v_P=%.0f m/s, v_S=%.0f m/s | P-S warning=%.1f s",
+            res.getMomentMagnitudeMw(), res.getSeismicEnergyJoules(),
+            res.getPWaveSpeedMPerS(), res.getSWaveSpeedMPerS(), res.getPsArrivalWarningSeconds()
+        )), true);
+        return 1;
+    }
+
+    private static int triggerVolcano(CommandSourceStack source, double silicaPercent) {
+        net.minecraft.world.entity.Entity entity = source.getEntity();
+        net.minecraft.core.BlockPos vent = entity != null
+            ? net.minecraft.core.BlockPos.containing(entity.getEyePosition().add(entity.getLookAngle().scale(8.0)))
+            : net.minecraft.core.BlockPos.containing(source.getPosition());
+        var res = GeophysicsWorldEvents.triggerVolcanicEruption(source.getLevel(), vent, silicaPercent);
+        source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT,
+            "Volcanic eruption (%.0f%% SiO2): %s | log10(eta)=%.1f Pa*s | stratospheric SO2 risk=%s",
+            silicaPercent, res.getEruptionStyle(), res.getLog10MagmaViscosityPaS(), res.getStratosphericSo2WinterRisk()
+        )), true);
+        return 1;
+    }
+
+    private static int inspectPlasma(CommandSourceStack source, double tempK, double fieldT) {
+        var res = SuperconductivityAndPlasmaEngine.evaluatePlasmaPhysics(tempK, 1.0e20, fieldT, 2.5, 13.6, 3.0);
+        source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT,
+            "Plasma @ %.2e K, %.1f T: alpha=%.4f (%s) | lambda_D=%.2e m | f_pe=%.2e Hz | r_L=%.4f m | Lawson=%.2e keV*s/m^3 | D-T ignition=%s",
+            tempK, fieldT, res.getIonizationFraction(), res.isPlasma() ? "PLASMA" : "NEUTRAL GAS",
+            res.getDebyeLengthMeters(), res.getPlasmaFrequencyHz(), res.getIonLarmorRadiusMeters(),
+            res.getLawsonTripleProductKeVSecPerM3(), res.getReachesDtIgnition()
+        )), false);
+        return 1;
     }
 
     private static int triggerArc(CommandSourceStack source, double volts, double amps) {

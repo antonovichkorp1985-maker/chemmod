@@ -23,6 +23,23 @@ data class PlasmaConfinementResult(
     val isMagneticallyConfined: Boolean,
 )
 
+/**
+ * Full 4th-state-of-matter (Plasma) & Tokamak ignition assessment:
+ * Saha ionization, Debye shielding, plasma frequency, Spitzer resistivity, Larmor gyroradius,
+ * and Lawson triple product n * T * tau_E for D-T fusion.
+ */
+data class PlasmaPhysicsResult(
+    val ionizationFraction: Double,
+    val isPlasma: Boolean,
+    val debyeLengthMeters: Double,
+    val plasmaFrequencyHz: Double,
+    val spitzerResistivityOhmM: Double,
+    val ionLarmorRadiusMeters: Double,
+    val lawsonTripleProductKeVSecPerM3: Double,
+    val reachesDtBreakeven: Boolean,
+    val reachesDtIgnition: Boolean,
+)
+
 data class IsotopeEnrichmentResult(
     val singleStageAlpha: Double,
     val stagesRequired: Int,
@@ -40,8 +57,78 @@ data class IsotopeEnrichmentResult(
  */
 object SuperconductivityAndPlasmaEngine {
     private const val MU_0 = 4.0 * PI * 1.0e-7
+    private const val EPSILON_0 = 8.8541878128e-12
     private const val K_BOLTZMANN = 1.380649e-23
+    private const val E_CHARGE = 1.602176634e-19
+    private const val M_ELECTRON = 9.1093837015e-31
+    private const val H_PLANCK = 6.62607015e-34
+    private const val AMU_KG = 1.66053906660e-27
     private const val R_GAS = 8.314462618
+
+    /**
+     * Saha thermal ionization fraction alpha in [0, 1]:
+     *   alpha^2 / (1 - alpha) = (1 / n) * (2*pi*m_e*k_B*T / h^2)^(3/2) * exp(-I_1 / (k_B*T))
+     */
+    @JvmStatic
+    fun sahaIonizationFraction(
+        temperatureKelvin: Double,
+        totalNumberDensityPerM3: Double,
+        ionizationEnergyEv: Double = 13.6,
+    ): Double {
+        if (temperatureKelvin <= 100.0 || totalNumberDensityPerM3 <= 0.0) return 0.0
+        val kT = K_BOLTZMANN * temperatureKelvin
+        val iJ = ionizationEnergyEv.coerceAtLeast(1.0) * E_CHARGE
+        val exponent = -(iJ / kT)
+        if (exponent < -100.0) return 0.0
+        val prefactor = (2.0 * PI * M_ELECTRON * kT / (H_PLANCK * H_PLANCK)).pow(1.5)
+        val s = (prefactor / totalNumberDensityPerM3) * exp(exponent)
+        if (!s.isFinite() || s > 1.0e12) return 1.0
+        // Solve alpha^2 + s*alpha - s = 0
+        val alpha = (-s + sqrt(s * s + 4.0 * s)) / 2.0
+        return alpha.coerceIn(0.0, 1.0)
+    }
+
+    /**
+     * Evaluates full 4th-state plasma properties & Tokamak Lawson triple product (ZERO tables).
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun evaluatePlasmaPhysics(
+        temperatureKelvin: Double,
+        totalNumberDensityPerM3: Double,
+        magneticFieldTesla: Double = 5.0,
+        ionMassAmu: Double = 2.5,
+        ionizationEnergyEv: Double = 13.6,
+        energyConfinementTimeSec: Double = 1.0,
+    ): PlasmaPhysicsResult {
+        val tK = temperatureKelvin.coerceAtLeast(1.0)
+        val nTot = totalNumberDensityPerM3.coerceAtLeast(1.0)
+        val alpha = sahaIonizationFraction(tK, nTot, ionizationEnergyEv)
+        val isPlasma = alpha >= 0.01
+        val ne = (alpha * nTot).coerceAtLeast(1.0)
+        val debye = sqrt((EPSILON_0 * K_BOLTZMANN * tK) / (ne * E_CHARGE * E_CHARGE))
+        val omegaPe = sqrt((ne * E_CHARGE * E_CHARGE) / (EPSILON_0 * M_ELECTRON))
+        val fPe = omegaPe / (2.0 * PI)
+        val tEv = (K_BOLTZMANN * tK) / E_CHARGE
+        val coulombLog = 15.0
+        val spitzer = (5.2e-5 * coulombLog) / tEv.coerceAtLeast(0.01).pow(1.5)
+        val mi = ionMassAmu.coerceAtLeast(1.0) * AMU_KG
+        val vThermal = sqrt(2.0 * K_BOLTZMANN * tK / mi)
+        val larmor = if (magneticFieldTesla > 1.0e-9) (mi * vThermal) / (E_CHARGE * magneticFieldTesla) else Double.POSITIVE_INFINITY
+        val tKeV = tEv / 1000.0
+        val triple = ne * tKeV * energyConfinementTimeSec.coerceAtLeast(0.0)
+        return PlasmaPhysicsResult(
+            ionizationFraction = alpha,
+            isPlasma = isPlasma,
+            debyeLengthMeters = debye,
+            plasmaFrequencyHz = fPe,
+            spitzerResistivityOhmM = spitzer,
+            ionLarmorRadiusMeters = larmor,
+            lawsonTripleProductKeVSecPerM3 = triple,
+            reachesDtBreakeven = isPlasma && tKeV >= 4.0 && triple >= 1.0e21,
+            reachesDtIgnition = isPlasma && tKeV >= 10.0 && triple >= 3.0e21,
+        )
+    }
 
     /** Evaluates superconducting state and Meissner effect at (T, B). */
     @JvmStatic

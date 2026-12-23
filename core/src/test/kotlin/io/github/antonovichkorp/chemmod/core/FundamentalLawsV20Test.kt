@@ -943,5 +943,109 @@ class FundamentalLawsV20Test {
             .stepStamina(afterSprint, 2.0, false, false, false, false, 10.0, 0.14, 0.04)
         assertTrue(afterSprint < 50.0)
         assertTrue(recoverFresh > recoverMineCo2 + 10.0)
+
+        // Thermite crucible drain (molten Fe flows like water vs viscous floating Al2O3 slag),
+        // Gorilla Glass K+/Na+ ion-exchange tempering, rail thermal stress, tungsten rod penetration, & 0g SANS ICP
+        val feDrain = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine
+            .evaluateCrucibleDrainAndSlag(0.25, 0.04, 0.0005, 7_000.0, 0.005, 3_950.0)
+        val slagDrain = io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine
+            .evaluateCrucibleDrainAndSlag(0.25, 0.04, 0.0005, 3_950.0, 25.0, 7_000.0)
+        assertTrue(feDrain.slagFloatsAboveMetal)
+        assertTrue(slagDrain.drainTimeSeconds > feDrain.drainTimeSeconds * 10.0)
+
+        val gorilla = io.github.antonovichkorp.chemmod.core.physics.GlassblowingEngine
+            .evaluateGlassStrengthening(60.0, 70.0, 0.22, 0.0, 8.5e-6, 102.0, 138.0, 0.02)
+        assertTrue(gorilla.surfaceCompressiveStressMPa > 500.0)
+        assertTrue(gorilla.explosiveShatterIfCoreBreached)
+        assertTrue(io.github.antonovichkorp.chemmod.core.physics.GlassblowingEngine
+            .constrainedThermalStressPa(200.0e9, 1.2e-5, 40.0) > 90.0e6)
+        assertTrue(io.github.antonovichkorp.chemmod.core.physics.GlassblowingEngine
+            .hypervelocityPenetrationMeters(6.0, 19_300.0, 2_400.0) > 16.0)
+
+        val zeroG = io.github.antonovichkorp.chemmod.core.physics.TraumaAndBiomechanicsEngine.evaluateGravityFluidShiftAndIcp(0.0)
+        val highG = io.github.antonovichkorp.chemmod.core.physics.TraumaAndBiomechanicsEngine.evaluateGravityFluidShiftAndIcp(6.5)
+        assertTrue(zeroG.sansVisionRisk && !zeroG.highGBlackoutRisk)
+        assertTrue(highG.highGBlackoutRisk && !highG.sansVisionRisk)
+
+        // Seismology (P/S waves, liquid outer core blocks S-waves, Moment Magnitude Mw) & Volcanology (basalt vs Plinian rhyolite)
+        val solidQuake = io.github.antonovichkorp.chemmod.core.physics.AtmosphericOzoneAndMechanicsEngine
+            .evaluateEarthquakeAndSeismicWaves(3.0e10, 5.0e10, 2_700.0, 1.0e8, 1.0, 100_000.0)
+        val liquidCore = io.github.antonovichkorp.chemmod.core.physics.AtmosphericOzoneAndMechanicsEngine
+            .evaluateEarthquakeAndSeismicWaves(0.0, 1.0e11, 10_000.0, 1.0e8, 1.0, 100_000.0)
+        assertTrue(solidQuake.pWaveSpeedMPerS > solidQuake.sWaveSpeedMPerS)
+        assertTrue(solidQuake.momentMagnitudeMw in 5.5..7.5)
+        assertTrue(solidQuake.psArrivalWarningSeconds in 8.0..20.0)
+        assertTrue(liquidCore.sWaveBlockedByLiquid)
+
+        val basalt = io.github.antonovichkorp.chemmod.core.physics.AtmosphericOzoneAndMechanicsEngine
+            .evaluateVolcanicMagmaEruption(0.50, 0.01, 1_450.0)
+        val rhyolite = io.github.antonovichkorp.chemmod.core.physics.AtmosphericOzoneAndMechanicsEngine
+            .evaluateVolcanicMagmaEruption(0.73, 0.05, 1_100.0)
+        assertFalse(basalt.explosiveFragmentation)
+        assertTrue(rhyolite.explosiveFragmentation && rhyolite.stratosphericSo2WinterRisk)
+
+        // 4th state of matter (PLASMA via Saha ionization) + Tokamak Lawson ignition + Silicate Magma chemistry
+        val h2 = Molecule.fromSMILESlike("[H][H]")
+        val coldGas = io.github.antonovichkorp.chemmod.core.physics.PhaseDiagramEngine.evaluatePhase(h2, 300.0, 101_325.0)
+        val hotPlasma = io.github.antonovichkorp.chemmod.core.physics.PhaseDiagramEngine.evaluatePhase(h2, 20_000.0, 101_325.0)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.AggregateState.GAS, coldGas.state)
+        assertEquals(io.github.antonovichkorp.chemmod.core.physics.AggregateState.PLASMA, hotPlasma.state)
+        assertTrue(hotPlasma.ionizationFraction > 0.5)
+
+        // Tokamak ITER-class D-T plasma (15 keV ≈ 1.74e8 K, n = 1e20 m^-3, B = 5.3 T, tau_E = 3.5 s)
+        val tokamak = SuperconductivityAndPlasmaEngine.evaluatePlasmaPhysics(1.74e8, 1.0e20, 5.3, 2.5, 13.6, 3.5)
+        assertTrue(tokamak.isPlasma && tokamak.ionizationFraction > 0.999)
+        assertTrue(tokamak.reachesDtBreakeven && tokamak.reachesDtIgnition)
+        assertTrue(tokamak.ionLarmorRadiusMeters < 0.01, "5.3 T tokamak must tightly confine D-T ions")
+        assertTrue(tokamak.spitzerResistivityOhmM < 1.0e-8, "15 keV plasma conducts better than copper")
+
+        // Real silicate magma composition & igneous cooling (replacing vanilla generic lava)
+        val basaltMelt = io.github.antonovichkorp.chemmod.core.physics.AtmosphericOzoneAndMechanicsEngine
+            .evaluateSilicateMagmaChemistry(0.49, 0.22, 0.005, 1_450.0, 0.5)
+        val quenchedGlass = io.github.antonovichkorp.chemmod.core.physics.AtmosphericOzoneAndMechanicsEngine
+            .evaluateSilicateMagmaChemistry(0.70, 0.04, 0.01, 1_050.0, 50.0)
+        assertTrue(basaltMelt.isMolten && basaltMelt.solidifiedRockType == "BASALT")
+        assertEquals("OBSIDIAN", quenchedGlass.solidifiedRockType)
+        assertTrue(basaltMelt.meltDensityKgPerM3 > quenchedGlass.meltDensityKgPerM3)
+
+        // Yang-Mills mass gap (SU(3) 8 gluons vs Abelian U(1) photon), Cornell string breaking, QGP, & Higgs EW breaking
+        val qed = io.github.antonovichkorp.chemmod.core.physics.StandardModelPhysicsEngine.evaluateYangMillsAndQgp(1, 1.0, 0.0)
+        val qcdConfined = io.github.antonovichkorp.chemmod.core.physics.StandardModelPhysicsEngine.evaluateYangMillsAndQgp(3, 1.5, 0.0)
+        val qgp = io.github.antonovichkorp.chemmod.core.physics.StandardModelPhysicsEngine.evaluateYangMillsAndQgp(3, 1.5, 200.0)
+        assertEquals(1, qed.gaugeBosonCount)
+        assertEquals(0.0, qed.massGapGlueballGeV)
+        assertEquals(8, qcdConfined.gaugeBosonCount)
+        assertTrue(qcdConfined.isNonAbelianSelfInteracting && qcdConfined.massGapGlueballGeV in 1.4..1.9)
+        assertTrue(qcdConfined.stringBreaksIntoJet && qcdConfined.wilsonLoopLaw == "AREA_LAW_CONFINED")
+        assertTrue(qgp.isQuarkGluonPlasma && qgp.effectiveStringTensionGeVPerFm == 0.0)
+
+        val ew = io.github.antonovichkorp.chemmod.core.physics.StandardModelPhysicsEngine.evaluateElectroweakHiggsBreaking()
+        assertTrue(ew.wBosonMassGeV in 79.0..82.0 && ew.zBosonMassGeV in 90.0..92.5)
+        assertEquals(0.0, ew.photonMassGeV)
+
+        // Oxygen balance (OB%), Chapman-Jouguet detonation vs deflagration, & kieselguhr dynamite hot-spot desensitization
+        val nitroglycerin = Molecule.fromSMILESlike("O=[N+]([O-])OCC(O[N+](=O)[O-])CO[N+](=O)[O-]")
+        val tnt = Molecule.fromSMILESlike("CC1=C(C=C(C=C1[N+](=O)[O-])[N+](=O)[O-])[N+](=O)[O-]")
+        val obNg = BlastShockwaveModel.oxygenBalancePercent(nitroglycerin)
+        val obTnt = BlastShockwaveModel.oxygenBalancePercent(tnt)
+        assertTrue(obNg in 2.5..4.5, "Nitroglycerin OB% should be +3.5%, got $obNg")
+        assertTrue(obTnt in -76.0..-72.0, "TNT OB% should be -74%, got $obTnt")
+
+        // Pure liquid NG dropped (5 MPa impact): adiabatic microbubble hot spot > 650 K -> accidental detonation!
+        val ngDropped = BlastShockwaveModel.evaluateEnergeticDetonationAndHotSpots(
+            nitroglycerin, 1_600.0, 6.2e6, 2.8, 0.0, 5.0, 0.0
+        )
+        // Dynamite (75% NG + 25% kieselguhr): same drop is SAFE (subsonic deflagration if lit), yet blasting cap (3 GPa) -> CJ detonation!
+        val dynamiteDropped = BlastShockwaveModel.evaluateEnergeticDetonationAndHotSpots(
+            nitroglycerin, 1_450.0, 6.2e6, 2.8, 0.0, 5.0, 0.25
+        )
+        val dynamiteWithCap = BlastShockwaveModel.evaluateEnergeticDetonationAndHotSpots(
+            nitroglycerin, 1_450.0, 6.2e6, 2.8, 3.0, 0.0, 0.25
+        )
+        assertTrue(ngDropped.accidentalImpactDetonation && ngDropped.regime == "SUPERSONIC_CJ_DETONATION")
+        assertFalse(dynamiteDropped.accidentalImpactDetonation)
+        assertEquals("SUBSONIC_DEFLAGRATION", dynamiteDropped.regime)
+        assertEquals("SUPERSONIC_CJ_DETONATION", dynamiteWithCap.regime)
+        assertTrue(dynamiteWithCap.chapmanJouguetVelocityMPerS > 5_000.0)
     }
 }

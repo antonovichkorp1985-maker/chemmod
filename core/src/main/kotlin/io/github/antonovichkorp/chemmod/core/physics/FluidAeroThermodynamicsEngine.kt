@@ -277,4 +277,53 @@ object FluidAeroThermodynamicsEngine {
             AtmosphereSample(h, t11, p, rho)
         }
     }
+
+    /**
+     * Torricelli–Poiseuille viscous crucible drain & slag density stratification (e.g. thermite rail weld):
+     * - Low-viscosity molten metal (Fe: eta ~ 0.005 Pa*s, rho ~ 7000 kg/m^3) drains rapidly like water
+     *   through the bottom tap hole: t_drain = (2 * A_tank / (C_d_eff * A_orifice)) * sqrt(H / (2*g)).
+     * - High-viscosity ceramic slag (Al2O3: eta ~ 5..50 Pa*s, rho ~ 3950 kg/m^3) floats on top by buoyancy
+     *   and flows orders of magnitude slower due to low orifice Reynolds number!
+     */
+    data class CrucibleDrainResult(
+        val initialEffluxSpeedMPerS: Double,
+        val effectiveDischargeCoeff: Double,
+        val drainTimeSeconds: Double,
+        val orificeReynoldsNumber: Double,
+        val slagFloatsAboveMetal: Boolean,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateCrucibleDrainAndSlag(
+        liquidHeightMeters: Double,
+        tankAreaM2: Double,
+        orificeAreaM2: Double,
+        densityKgPerM3: Double,
+        dynamicViscosityPaS: Double,
+        secondPhaseDensityKgPerM3: Double = 3_950.0,
+        gravityMPerS2: Double = GRAVITY,
+    ): CrucibleDrainResult {
+        val h = liquidHeightMeters.coerceAtLeast(1.0e-4)
+        val aTank = tankAreaM2.coerceAtLeast(1.0e-6)
+        val aOrif = orificeAreaM2.coerceAtLeast(1.0e-7)
+        val rho = densityKgPerM3.coerceAtLeast(1.0)
+        val mu = dynamicViscosityPaS.coerceAtLeast(1.0e-5)
+        val dOrif = 2.0 * sqrt(aOrif / PI)
+
+        val vIdeal = sqrt(2.0 * gravityMPerS2.coerceAtLeast(0.01) * h)
+        val reIdeal = (rho * vIdeal * dOrif) / mu
+        // Viscous discharge coefficient drops from ~0.62 (turbulent/inviscid) toward ~0.04*sqrt(Re) in viscous slag regime
+        val cdEff = (0.62 * (reIdeal / (reIdeal + 80.0))).coerceIn(0.002, 0.65)
+        val vEff = cdEff * vIdeal
+        val tDrain = (2.0 * aTank / (cdEff * aOrif)) * sqrt(h / (2.0 * gravityMPerS2.coerceAtLeast(0.01)))
+
+        return CrucibleDrainResult(
+            initialEffluxSpeedMPerS = vEff,
+            effectiveDischargeCoeff = cdEff,
+            drainTimeSeconds = tDrain,
+            orificeReynoldsNumber = reIdeal * cdEff,
+            slagFloatsAboveMetal = secondPhaseDensityKgPerM3 < rho,
+        )
+    }
 }

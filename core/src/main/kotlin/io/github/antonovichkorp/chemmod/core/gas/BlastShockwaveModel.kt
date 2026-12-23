@@ -244,6 +244,97 @@ object BlastShockwaveModel {
         val t = timeSeconds.coerceAtLeast(1.0e-12)
         return (ambientDensityKgPerM3.coerceAtLeast(1.0e-12) * Math.pow(r, 5.0)) / (xi0Pow5 * t * t)
     }
+
+    /**
+     * Exact Oxygen Balance OB% derived strictly from the molecular graph C_a H_b N_c O_d (ZERO tables):
+     *   OB% = -(1600 / M) * (2*n_C + n_H/2 - n_O)
+     * - Nitroglycerin (C3H5N3O9): OB ≈ +3.5% (fuel + oxidizer in one molecule -> clean hot gas!)
+     * - TNT (C7H5N3O6): OB ≈ -74% (oxygen-deficient -> black carbon soot!)
+     */
+    @JvmStatic
+    fun oxygenBalancePercent(molecule: io.github.antonovichkorp.chemmod.core.Molecule): Double {
+        val g = molecule.graph
+        var nC = 0
+        var nH = 0
+        var nO = 0
+        for (a in g.atoms) {
+            when (a.element.symbol) {
+                "C" -> nC++
+                "H" -> nH++
+                "O" -> nO++
+            }
+            if (a.element.symbol != "H") {
+                nH += a.explicitHydrogens + g.implicitHydrogens(a.id)
+            }
+        }
+        val m = molecule.molarMass().coerceAtLeast(1.0)
+        return -(1_600.0 / m) * (2.0 * nC + 0.5 * nH - nO)
+    }
+
+    /**
+     * Energetic material regime (Deflagration vs Chapman-Jouguet Detonation), Blasting Cap SDT initiation,
+     * and Adiabatic Microbubble Hot-Spot sensitivity vs Porous Silica (Kieselguhr / Dynamite) desensitization.
+     */
+    data class EnergeticDetonationResult(
+        val oxygenBalancePercent: Double,
+        val producesCarbonSoot: Boolean,
+        val chapmanJouguetVelocityMPerS: Double,
+        val chapmanJouguetPressureGPa: Double,
+        val bubbleHotspotTempK: Double,
+        val accidentalImpactDetonation: Boolean,
+        val regime: String, // "SUBSONIC_DEFLAGRATION", "SUPERSONIC_CJ_DETONATION", "INERT_SAFE"
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateEnergeticDetonationAndHotSpots(
+        molecule: io.github.antonovichkorp.chemmod.core.Molecule,
+        chargeDensityKgPerM3: Double = 1_600.0,
+        specificDetonationHeatJPerKg: Double = 6.2e6, // ~6.2 MJ/kg for nitroglycerin
+        detonationGamma: Double = 2.8, // dense gaseous detonation products
+        appliedShockPressureGPa: Double = 0.0, // 0 = match/flame; >= 1..3 GPa = blasting cap shock!
+        mechanicalImpactPressureMPa: Double = 0.0, // drop / shock impact on liquid bubbles
+        porousInertDesensitizerFraction: Double = 0.0, // 0.0 = pure liquid NG; 0.25 = 75/25 kieselguhr dynamite!
+        ambientTempK: Double = 293.15,
+    ): EnergeticDetonationResult {
+        val ob = oxygenBalancePercent(molecule)
+        val soot = ob < -20.0
+        val fInert = porousInertDesensitizerFraction.coerceIn(0.0, 0.85)
+        val qEff = specificDetonationHeatJPerKg.coerceAtLeast(0.0) * (1.0 - fInert)
+        val g = detonationGamma.coerceIn(1.2, 4.0)
+        val dCj = sqrt(2.0 * (g * g - 1.0) * qEff)
+        val pCjGPa = (chargeDensityKgPerM3.coerceAtLeast(100.0) * dCj * dCj / (g + 1.0)) / 1.0e9
+
+        // Adiabatic compression of entrained air microbubbles (gamma_air = 1.4): T2 = T1 * (P2 / P1)^((gamma-1)/gamma)
+        // Porous silica matrix (kieselguhr) immobilizes liquid and damps microbubble collapse pressure!
+        val effectiveBubbleCompressionRatio = if (mechanicalImpactPressureMPa > 0.1) {
+            val rawRatio = (mechanicalImpactPressureMPa * 1.0e6) / 101_325.0
+            val damping = 1.0 + 40.0 * fInert // 25% kieselguhr damps bubble collapse by ~11x!
+            (rawRatio / damping).coerceAtLeast(1.0)
+        } else {
+            1.0
+        }
+        val hotspotK = ambientTempK * Math.pow(effectiveBubbleCompressionRatio, 0.4 / 1.4)
+        val impactDet = hotspotK >= 650.0 && qEff >= 1.5e6
+
+        // Critical shock-to-detonation threshold P_crit (blasting cap supplies ~2-5 GPa)
+        val pCritGPa = 0.6 + 2.4 * fInert
+        val detonates = impactDet || (appliedShockPressureGPa >= pCritGPa && qEff >= 1.5e6)
+        val regime = when {
+            qEff < 0.5e6 -> "INERT_SAFE"
+            detonates -> "SUPERSONIC_CJ_DETONATION"
+            else -> "SUBSONIC_DEFLAGRATION"
+        }
+        return EnergeticDetonationResult(
+            oxygenBalancePercent = ob,
+            producesCarbonSoot = soot,
+            chapmanJouguetVelocityMPerS = dCj,
+            chapmanJouguetPressureGPa = pCjGPa,
+            bubbleHotspotTempK = hotspotK,
+            accidentalImpactDetonation = impactDet,
+            regime = regime,
+        )
+    }
 }
 
 /** Volumetric gas cloud expanding from a release point.
