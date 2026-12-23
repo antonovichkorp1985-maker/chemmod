@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "chemmod:block/chemical_puddle" }
+  }
+}

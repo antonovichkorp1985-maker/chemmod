@@ -97,6 +97,31 @@ public final class SubstanceVialItem extends Item {
         if (contents == null) return;
         Molecule molecule = contents.molecule();
 
+        // 0b. Regulated Stopper / Valve Gas Venting: when a gas vial's stopper is cracked open (1..10000 bps = 0.01..100.00%),
+        // continuously vent gas at a controlled rate into WorldGasField until sealed back to 0% or emptied!
+        int valveBps = stack.getOrDefault(ChemComponents.VIAL_VALVE_OPENING.get(), 0);
+        if (valveBps > 0 && isAmbientGas(serverLevel, player, molecule)) {
+            double frac = Math.min(1.0, Math.max(0.0001, valveBps / 10_000.0));
+            long ventMicro = Math.max(100L, Math.round(contents.micromoles() * Math.min(1.0, frac * 0.25)));
+            long actualMicro = Math.min(contents.micromoles(), ventMicro);
+            double ventMoles = actualMicro / 1_000_000.0;
+            WorldGasField gas = serverLevel.getData(ChemAttachments.GAS_FIELD.get());
+            gas.releaseMolecules(player.blockPosition(), java.util.Map.of(molecule, ventMoles));
+            io.github.antonovichkorp.chemmod.gas.GasFieldTicker.draw(serverLevel, gas);
+            serverLevel.playSound(null, player.getX(), player.getY(), player.getZ(),
+                SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, (float) (0.15 + 0.40 * frac), 1.65F);
+            long remaining = contents.micromoles() - actualMicro;
+            if (!player.getAbilities().instabuild) {
+                if (remaining <= 0L) {
+                    stack.remove(ChemComponents.SUBSTANCE.get());
+                    stack.remove(ChemComponents.VIAL_VALVE_OPENING.get());
+                } else {
+                    stack.set(ChemComponents.SUBSTANCE.get(),
+                        SubstanceContents.fromMolecule(molecule, remaining, contents.purityPpm()));
+                }
+            }
+        }
+
         // 1. Heat Transfer synchronized with TerraFirmaCraft seasonal ambient temperature!
         double ambientK = TfcClimateAdapter.ambientTemperatureKelvin(serverLevel, player.blockPosition());
         double tempK = vialTempK(stack);
@@ -301,9 +326,46 @@ public final class SubstanceVialItem extends Item {
         }
     }
 
+    /** Invoked by quick tap on valve keybind (default B): cycle stopper/valve presets 0% -> 10% -> 25% -> 50% -> 100%. */
+    public static void triggerAdjustValveFromKeybind(net.minecraft.server.level.ServerPlayer player) {
+        ItemStack held = player.getMainHandItem();
+        if (!held.is(ChemItems.SUBSTANCE_VIAL.get()) || !held.has(ChemComponents.SUBSTANCE.get())) {
+            held = player.getOffhandItem();
+        }
+        if (!held.is(ChemItems.SUBSTANCE_VIAL.get()) || !held.has(ChemComponents.SUBSTANCE.get())) return;
+        int cur = held.getOrDefault(ChemComponents.VIAL_VALVE_OPENING.get(), 0);
+        int nextBps = cur < 1_000 ? 1_000 : (cur < 2_500 ? 2_500 : (cur < 5_000 ? 5_000 : (cur < 10_000 ? 10_000 : 0)));
+        triggerSetValvePercentFromKeybind(player, nextBps);
+    }
+
+    /** Invoked by analog scroll wheel (hold B + scroll) or gamepad stick: smoothly set exact 0..10000 bps (0.00..100.00%)! */
+    public static void triggerSetValvePercentFromKeybind(net.minecraft.server.level.ServerPlayer player, int basisPoints) {
+        ItemStack held = player.getMainHandItem();
+        if (!held.is(ChemItems.SUBSTANCE_VIAL.get()) || !held.has(ChemComponents.SUBSTANCE.get())) {
+            held = player.getOffhandItem();
+        }
+        if (!held.is(ChemItems.SUBSTANCE_VIAL.get()) || !held.has(ChemComponents.SUBSTANCE.get())) return;
+        int bps = Math.max(0, Math.min(10_000, basisPoints));
+        held.set(ChemComponents.VIAL_VALVE_OPENING.get(), bps);
+        double pct = bps / 100.0;
+        int filledBars = Math.round((float) (pct / 10.0));
+        String bar = "[" + "█".repeat(filledBars) + "░".repeat(10 - filledBars) + "]";
+        String pctStr = (bps % 100 == 0) ? String.format(Locale.ROOT, "%.0f%%", pct)
+            : ((bps % 10 == 0) ? String.format(Locale.ROOT, "%.1f%%", pct) : String.format(Locale.ROOT, "%.2f%%", pct));
+        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+            bps == 0 ? SoundEvents.BOTTLE_FILL : SoundEvents.BOTTLE_EMPTY, SoundSource.PLAYERS, 0.30F, 1.1F + (float) (pct * 0.005));
+        player.displayClientMessage(
+            Component.literal("Stopper " + bar + " " + pctStr + (bps == 0 ? " (SEALED)" : ""))
+                .withStyle(bps == 0 ? ChatFormatting.GREEN : ChatFormatting.AQUA),
+            true
+        );
+    }
+
     /**
-     * Shift + Right-Click: uncorks/extracts the substance from the sealed vial and tosses the bare,
-     * unsealed sample forward into the world (leaving the empty glass vial in hand).
+     * Shift + Right-Click or keybind (R): uncorks/extracts a portion (controlled by stopper/valve level B:
+     * 0.01..100.00% smooth analog, defaulting to 25% if sealed) and tosses the bare unsealed sample into the world!
+     * When an active metal or white P4 vial empties, leaves behind its real protective storage medium
+     * (mineral oil C12H26 for alkali/alkaline-earth metals, water H2O for white phosphorus P4)!
      */
     private static InteractionResultHolder<ItemStack> extractAndTossUnsealedSample(
         Level level,
@@ -315,12 +377,19 @@ public final class SubstanceVialItem extends Item {
         if (contents == null) return InteractionResultHolder.pass(held);
         if (level instanceof ServerLevel serverLevel) {
             Molecule molecule = contents.molecule();
-            double moles = contents.micromoles() / 1_000_000.0;
             if (isAmbientGas(level, player, molecule)) {
                 return tryLiveWorldRelease(level, player, hand, held);
             }
+            int valveBps = held.getOrDefault(ChemComponents.VIAL_VALVE_OPENING.get(), 0);
+            double doseFrac = valveBps > 0 ? Math.min(1.0, valveBps / 10_000.0) : 0.25; // Default 25% partial dose!
+            long totalMicro = contents.micromoles();
+            long tossMicro = Math.max(100L, Math.min(totalMicro, Math.round(totalMicro * doseFrac)));
+            long remainMicro = totalMicro - tossMicro;
+            double tossMoles = tossMicro / 1_000_000.0;
+
+            SubstanceContents tossedContents = SubstanceContents.fromMolecule(molecule, tossMicro, contents.purityPpm());
             ItemStack unsealed = new ItemStack(ChemItems.SUBSTANCE_VIAL.get(), 1);
-            unsealed.set(ChemComponents.SUBSTANCE.get(), contents);
+            unsealed.set(ChemComponents.SUBSTANCE.get(), tossedContents);
             unsealed.set(ChemComponents.UNSEALED_SAMPLE.get(), Boolean.TRUE);
             net.minecraft.world.phys.Vec3 look = player.getLookAngle();
             double sx = player.getX() + look.x * 0.85;
@@ -333,16 +402,36 @@ public final class SubstanceVialItem extends Item {
             thrown.setPickUpDelay(30);
             thrown.hasImpulse = true;
             serverLevel.addFreshEntity(thrown);
-            serverLevel.sendParticles(ParticleTypes.CLOUD, sx, sy, sz, 4, 0.06, 0.06, 0.06, 0.02);
             serverLevel.playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.BOTTLE_EMPTY, SoundSource.PLAYERS, 0.9F, 1.2F);
+                SoundEvents.BOTTLE_EMPTY, SoundSource.PLAYERS, 0.85F, 1.25F);
             player.swing(hand, true);
             player.displayClientMessage(
-                Component.literal("Unsealed & tossed [" + molecule.formula() + "] (" + String.format(Locale.ROOT, "%.2f", moles) + " mol)")
+                Component.literal("Tossed [" + molecule.formula() + "] (" + String.format(Locale.ROOT, "%.2f", tossMoles)
+                    + " mol | " + (int) Math.round(doseFrac * 100.0) + "%)")
                     .withStyle(ChatFormatting.YELLOW),
                 true
             );
-            consumeOrEmptyVial(player, hand, held);
+            if (!player.getAbilities().instabuild) {
+                if (remainMicro > 0L) {
+                    held.set(ChemComponents.SUBSTANCE.get(),
+                        SubstanceContents.fromMolecule(molecule, remainMicro, contents.purityPpm()));
+                } else {
+                    // When active air-reactive metal vial empties, leave behind protective mineral oil (C12H26);
+                    // when white phosphorus (P4) empties, leave behind protective water (H2O)!
+                    var airOx = PeriodicInorganicEngine.reactMetalWithAir(molecule, 298.15, 21_200.0, 0.5);
+                    if (airOx != null && airOx.getOxidizesSpontaneously() && !airOx.getPassivatingOxideFilm()) {
+                        Molecule mineralOil = Molecule.Companion.fromSMILESlike("CCCCCCCCCCCC");
+                        held.set(ChemComponents.SUBSTANCE.get(), SubstanceContents.fromMolecule(mineralOil, 500_000L, 999_000));
+                        held.remove(ChemComponents.VIAL_VALVE_OPENING.get());
+                    } else if (molecule.formula().equals("P4") || molecule.formula().equals("P")) {
+                        Molecule water = Molecule.Companion.fromSMILESlike("O");
+                        held.set(ChemComponents.SUBSTANCE.get(), SubstanceContents.fromMolecule(water, 500_000L, 999_000));
+                        held.remove(ChemComponents.VIAL_VALVE_OPENING.get());
+                    } else {
+                        consumeOrEmptyVial(player, hand, held);
+                    }
+                }
+            }
         }
         return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
     }
@@ -383,6 +472,32 @@ public final class SubstanceVialItem extends Item {
                     consumeOrEmptyVial(player, hand, held);
                 }
                 return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
+            }
+        }
+
+        // 1b. Pouring ANY liquid onto a solid ground block creates a live physical ChemicalPuddleBlock!
+        if (!isAmbientGas(level, player, molecule) && hit.getType() == HitResult.Type.BLOCK && level.getFluidState(hit.getBlockPos()).isEmpty()) {
+            BlockPos puddlePos = hit.getBlockPos().relative(hit.getDirection());
+            if (level.getBlockState(puddlePos).isAir() && level.getBlockState(puddlePos.below()).isSolid()) {
+                double ambientK = TfcClimateAdapter.ambientTemperatureKelvin(level, puddlePos);
+                double ambientPa = TfcClimateAdapter.ambientPressurePa(level, puddlePos);
+                PhaseStateAssessment phase = PhaseDiagramEngine.evaluatePhase(molecule, ambientK, ambientPa);
+                if (phase.getState() == AggregateState.LIQUID || vialTempK(held) <= 200.0) {
+                    if (level instanceof ServerLevel serverLevel) {
+                        serverLevel.setBlockAndUpdate(puddlePos, ChemBlocks.CHEMICAL_PUDDLE.get().defaultBlockState());
+                        if (serverLevel.getBlockEntity(puddlePos) instanceof ChemicalPuddleBlockEntity be) {
+                            be.setContents(molecule, contents.micromoles(), vialTempK(held));
+                        }
+                        serverLevel.playSound(null, puddlePos, SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 0.7F, 1.15F);
+                        player.displayClientMessage(
+                            Component.literal("Poured [" + molecule.formula() + "] puddle (" + String.format(Locale.ROOT, "%.0f K", vialTempK(held)) + ")")
+                                .withStyle(ChatFormatting.AQUA),
+                            true
+                        );
+                        consumeOrEmptyVial(player, hand, held);
+                    }
+                    return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
+                }
             }
         }
 

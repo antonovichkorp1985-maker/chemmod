@@ -370,6 +370,33 @@ public final class ChemBlocks {
         )
     );
 
+    /** Live physical liquid puddle on the ground (acid, alkali, cryogenic liquid N2, burning gasoline, etc.). */
+    public static final DeferredHolder<Block, ChemicalPuddleBlock> CHEMICAL_PUDDLE = BLOCKS.register(
+        "chemical_puddle",
+        () -> new ChemicalPuddleBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.WATER)
+                .noCollission()
+                .replaceable()
+                .noOcclusion()
+                .strength(0.0F)
+                .sound(SoundType.SLIME_BLOCK)
+        )
+    );
+
+    /** Lazy 4x4x4 sub-voxel excavated rock block (carved cavities in stone/ore faces). */
+    public static final DeferredHolder<Block, ExcavatedRockBlock> EXCAVATED_ROCK = BLOCKS.register(
+        "excavated_rock",
+        () -> new ExcavatedRockBlock(
+            BlockBehaviour.Properties.of()
+                .mapColor(MapColor.STONE)
+                .requiresCorrectToolForDrops()
+                .strength(2.5F, 6.0F)
+                .sound(SoundType.STONE)
+                .noOcclusion()
+        )
+    );
+
     private ChemBlocks() {}
 
     public static void register(IEventBus eventBus) {

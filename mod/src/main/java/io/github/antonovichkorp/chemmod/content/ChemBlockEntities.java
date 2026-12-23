@@ -92,6 +92,14 @@ public final class ChemBlockEntities {
         BLOCK_ENTITY_TYPES.register("wire_trace", () -> BlockEntityType.Builder.of(
             WireTraceBlockEntity::new, ChemBlocks.WIRE_TRACE.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ChemicalPuddleBlockEntity>> CHEMICAL_PUDDLE =
+        BLOCK_ENTITY_TYPES.register("chemical_puddle", () -> BlockEntityType.Builder.of(
+            ChemicalPuddleBlockEntity::new, ChemBlocks.CHEMICAL_PUDDLE.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ExcavatedRockBlockEntity>> EXCAVATED_ROCK =
+        BLOCK_ENTITY_TYPES.register("excavated_rock", () -> BlockEntityType.Builder.of(
+            ExcavatedRockBlockEntity::new, ChemBlocks.EXCAVATED_ROCK.get()).build(null));
+
     private ChemBlockEntities() {}
 
     public static void register(IEventBus eventBus) {

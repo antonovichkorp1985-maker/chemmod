@@ -624,7 +624,12 @@
   "key.chemmod.unseal_toss": "Вытащить и кинуть открытый образец из колбы",
   "key.chemmod.mix_hands": "Смешать колбы в обеих руках",
   "key.chemmod.vent_pour": "Выпустить газ / вылить вещество из колбы",
+  "key.chemmod.adjust_valve": "Приоткрыть пробку / дозировка колбы (0–100%)",
   "key.chemmod.toggle_hud": "Скрыть / показать HUD дозиметра",
+  "message.chemmod.vial.valve_sealed": "Пробка колбы: ЗАКРЫТА (0%)",
+  "message.chemmod.vial.valve_open": "Пробка / доза колбы: открыта на %s%%",
   "message.chemmod.hud.shown": "HUD дозиметра: показан",
-  "message.chemmod.hud.hidden": "HUD дозиметра: скрыт"
+  "message.chemmod.hud.hidden": "HUD дозиметра: скрыт",
+  "block.chemmod.chemical_puddle": "Химическая лужа",
+  "block.chemmod.excavated_rock": "Выдолбленная субвоксельная порода"
 }

@@ -924,5 +924,24 @@ class FundamentalLawsV20Test {
 
         val aldol = ome.detectMechanisms(listOf(Molecule.fromSMILESlike("CC=O"), Molecule.fromSMILESlike("CC=O")))
         assertTrue(aldol.any { it.type == io.github.antonovichkorp.chemmod.core.chemistry.OrganicMechanismEngine.OrganicMechanismType.ALDOL_CONDENSATION })
+
+        // Realistic physical carry-weight & bulk-volume ergonomics (bare pockets vs Expedition Backpack)
+        val bareLight = io.github.antonovichkorp.chemmod.core.physics.RealisticInventoryPhysicsEngine.evaluateCarryLoad(12.0, 8.0)
+        val bareOverloaded = io.github.antonovichkorp.chemmod.core.physics.RealisticInventoryPhysicsEngine.evaluateCarryLoad(75.0, 40.0)
+        val withBackpack = io.github.antonovichkorp.chemmod.core.physics.RealisticInventoryPhysicsEngine.evaluateCarryLoad(75.0, 40.0, 22.0, 38.0, 50.0)
+        assertTrue(bareLight.canSprint && bareLight.speedMultiplier == 1.0)
+        assertFalse(bareOverloaded.canSprint)
+        assertTrue(bareOverloaded.speedMultiplier < 0.4 && bareOverloaded.volumeExceeded)
+        assertTrue(withBackpack.speedMultiplier > bareOverloaded.speedMultiplier && !withBackpack.volumeExceeded)
+
+        // Physiological stamina: drains fast under heavy sprint, recovers slower in hypoxic/CO2 mine air!
+        val afterSprint = io.github.antonovichkorp.chemmod.core.physics.RealisticInventoryPhysicsEngine
+            .stepStamina(100.0, 5.0, true, true, false, false, 30.0)
+        val recoverFresh = io.github.antonovichkorp.chemmod.core.physics.RealisticInventoryPhysicsEngine
+            .stepStamina(afterSprint, 2.0, false, false, false, false, 10.0, 0.2095, 0.0004)
+        val recoverMineCo2 = io.github.antonovichkorp.chemmod.core.physics.RealisticInventoryPhysicsEngine
+            .stepStamina(afterSprint, 2.0, false, false, false, false, 10.0, 0.14, 0.04)
+        assertTrue(afterSprint < 50.0)
+        assertTrue(recoverFresh > recoverMineCo2 + 10.0)
     }
 }

@@ -14,12 +14,14 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * Client-to-server payload triggered by rebindable Fundamental Science keybinds
  * (Options -> Controls -> Key Binds -> Fundamental Science).
  */
-public record ChemActionKeyPayload(int actionOrdinal) implements CustomPacketPayload {
+public record ChemActionKeyPayload(int actionOrdinal, int value) implements CustomPacketPayload {
 
     public enum Action {
         UNSEAL_AND_TOSS,
         MIX_MAIN_AND_OFFHAND,
         VENT_OR_POUR,
+        ADJUST_VALVE_OPENING,
+        SET_VALVE_PERCENT,
     }
 
     public static final Type<ChemActionKeyPayload> TYPE =
@@ -28,11 +30,16 @@ public record ChemActionKeyPayload(int actionOrdinal) implements CustomPacketPay
     public static final StreamCodec<RegistryFriendlyByteBuf, ChemActionKeyPayload> STREAM_CODEC =
         StreamCodec.composite(
             ByteBufCodecs.VAR_INT, ChemActionKeyPayload::actionOrdinal,
+            ByteBufCodecs.VAR_INT, ChemActionKeyPayload::value,
             ChemActionKeyPayload::new
         );
 
     public ChemActionKeyPayload(Action action) {
-        this(action.ordinal());
+        this(action.ordinal(), 0);
+    }
+
+    public ChemActionKeyPayload(Action action, int value) {
+        this(action.ordinal(), value);
     }
 
     @Override
@@ -49,6 +56,8 @@ public record ChemActionKeyPayload(int actionOrdinal) implements CustomPacketPay
                 case UNSEAL_AND_TOSS -> SubstanceVialItem.triggerUnsealAndTossFromKeybind(player);
                 case MIX_MAIN_AND_OFFHAND -> SubstanceVialItem.triggerMixHandsFromKeybind(player);
                 case VENT_OR_POUR -> SubstanceVialItem.triggerVentOrPourFromKeybind(player);
+                case ADJUST_VALVE_OPENING -> SubstanceVialItem.triggerAdjustValveFromKeybind(player);
+                case SET_VALVE_PERCENT -> SubstanceVialItem.triggerSetValvePercentFromKeybind(player, payload.value);
             }
         });
     }

@@ -88,6 +88,20 @@ public final class ChemComponents {
             .networkSynchronized(ByteBufCodecs.BOOL)
             .build());
 
+    /** Stopper/valve opening level on a vial: 0 = sealed (0%), 1..10000 = 0.01%..100.00%. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> VIAL_VALVE_OPENING =
+        COMPONENTS.register("vial_valve_opening", () -> DataComponentType.<Integer>builder()
+            .persistent(Codec.INT)
+            .networkSynchronized(ByteBufCodecs.VAR_INT)
+            .build());
+
+    /** Frozen 3D glassblowing / pottery lathe radial profile. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<GlassShapeData>> GLASS_SHAPE =
+        COMPONENTS.register("glass_shape", () -> DataComponentType.<GlassShapeData>builder()
+            .persistent(GlassShapeData.CODEC)
+            .networkSynchronized(GlassShapeData.STREAM_CODEC)
+            .build());
+
     private ChemComponents() {}
 
     public static void register(IEventBus eventBus) {

@@ -624,7 +624,12 @@
   "key.chemmod.unseal_toss": "Unseal & Toss Sample from Vial",
   "key.chemmod.mix_hands": "Mix Main-Hand & Off-Hand Vials",
   "key.chemmod.vent_pour": "Vent Gas / Pour Vial Sample",
+  "key.chemmod.adjust_valve": "Adjust Vial Stopper / Dose Level (0-100%)",
   "key.chemmod.toggle_hud": "Toggle Dosimeter HUD",
+  "message.chemmod.vial.valve_sealed": "Vial stopper: SEALED (0%)",
+  "message.chemmod.vial.valve_open": "Vial stopper / dose: %s%% open",
   "message.chemmod.hud.shown": "Dosimeter HUD: Shown",
-  "message.chemmod.hud.hidden": "Dosimeter HUD: Hidden"
+  "message.chemmod.hud.hidden": "Dosimeter HUD: Hidden",
+  "block.chemmod.chemical_puddle": "Chemical Liquid Puddle",
+  "block.chemmod.excavated_rock": "Excavated Sub-Voxel Rock"
 }
