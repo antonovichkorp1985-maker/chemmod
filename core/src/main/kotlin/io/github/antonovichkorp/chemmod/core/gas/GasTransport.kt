@@ -68,17 +68,35 @@ object GasTransport {
     /** Sorbent cartridge with finite capacity; removes reactive species by adsorption. */
     data class RespiratorFilter(
         val capacityMicromoles: Double,         // maximum moles the sorbent can hold
-        val consumedMicromoles: Double = 0.0,  // running total consumed
+        val consumedMicromoles: Double = 0.0,   // running total consumed
+        val adsorbedGasSymbols: Set<String> = emptySet(),  // gas symbols that have been adsorbed (for state)
     ) {
-        /** Attempt to adsorb the given moles; returns remaining capacity or null if over capacity. */
-        fun adsorb(requestedMicromoles: Double): RespiratorFilter? {
+        /** Gas compatibility: which species this sorbent can adsorb. */
+        private val compatibleGasSymbols = setOf("CO", "Cl", "Br", "I", "HCl", "HBr", "HI", "NO2", "SO2", "Cl2")
+
+        /** Attempt to adsorb the given moles of the given gas species.
+         *  Returns remaining capacity or null if over capacity.
+         *  Inert gases never consume sorbent capacity.
+         */
+        fun adsorb(species: String, requestedMicromoles: Double): RespiratorFilter? {
             require(requestedMicromoles >= 0.0) { "Cannot adsorb negative amount" }
+
+            // Inert gases never consume sorbent capacity
+            if (species !in compatibleGasSymbols) return copy(consumedMicromoles = this.consumedMicromoles)
+
             val newConsumed = this.consumedMicromoles + requestedMicromoles
             if (newConsumed > this.capacityMicromoles) return null
-            return copy(consumedMicromoles = newConsumed)
+
+            return copy(
+                consumedMicromoles = newConsumed,
+                adsorbedGasSymbols = this.adsorbedGasSymbols + species
+            )
         }
 
-        /** Whether the filter still has capacity. */
+        /** Whether the filter still has capacity for new adsorption. */
         fun remainingCapacity(): Double = capacityMicromoles - consumedMicromoles
+
+        /** Remaining capacity as a fraction of total (0.0 = exhausted, 1.0 = full). */
+        fun capacityRatio(): Double = if (capacityMicromoles > 0.0) remainingCapacity() / capacityMicromoles else 1.0
     }
 }
