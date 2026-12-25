@@ -201,4 +201,49 @@ object MetrologyAndReliabilityEngine {
             opticalRetardanceNm = retardanceNm,
         )
     }
+
+    /**
+     * Information Theory & Fault-Tolerant Coding (Shannon–Hartley, Reed–Solomon QR/Satellite ECC, & TMR):
+     * - Shannon–Hartley channel capacity: C = B * log2(1 + SNR) [bits/sec].
+     * - Reed–Solomon (n, k) code over GF(2^m): recovers up to t = (n - k) / 2 corrupted symbols (QR codes, deep space).
+     * - Triple Modular Redundancy (TMR): reduces single-bit cosmic-ray SEU failure rate p -> 3*p^2 - 2*p^3!
+     */
+    data class InformationCodingResult(
+        val shannonCapacityBitsPerSec: Double,
+        val maxCorrectableSymbols: Int,
+        val messageRecoverable: Boolean,
+        val tmrFailureProbability: Double,
+        val tmrReliabilityGainFactor: Double,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateShannonAndErrorCorrection(
+        bandwidthHz: Double,
+        signalToNoiseLinear: Double,
+        rsTotalSymbolsN: Int = 255,
+        rsDataSymbolsK: Int = 223,
+        corruptedSymbols: Int = 10,
+        singleModuleSeuProbability: Double = 1.0e-4,
+    ): InformationCodingResult {
+        val b = bandwidthHz.coerceAtLeast(0.0)
+        val snr = signalToNoiseLinear.coerceAtLeast(0.0)
+        val capacity = b * (kotlin.math.ln(1.0 + snr) / kotlin.math.ln(2.0))
+
+        val n = rsTotalSymbolsN.coerceAtLeast(3)
+        val k = rsDataSymbolsK.coerceIn(1, n)
+        val t = (n - k) / 2
+        val recoverable = corruptedSymbols.coerceAtLeast(0) <= t
+
+        val p = singleModuleSeuProbability.coerceIn(0.0, 1.0)
+        val pTmr = (3.0 * p * p - 2.0 * p * p * p).coerceIn(0.0, 1.0)
+        val gain = if (pTmr > 1.0e-18) p / pTmr else Double.POSITIVE_INFINITY
+        return InformationCodingResult(
+            shannonCapacityBitsPerSec = capacity,
+            maxCorrectableSymbols = t,
+            messageRecoverable = recoverable,
+            tmrFailureProbability = pTmr,
+            tmrReliabilityGainFactor = gain,
+        )
+    }
 }

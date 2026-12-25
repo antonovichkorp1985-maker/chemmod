@@ -104,6 +104,29 @@ object FluidAeroThermodynamicsEngine {
         return (1.0 - tColdKelvin / tHotKelvin).coerceIn(0.0, 1.0)
     }
 
+    /** Endoreversible Curzon–Ahlborn efficiency at maximum power output: eta_CA = 1 - sqrt(T_cold / T_hot). */
+    @JvmStatic
+    fun curzonAhlbornEfficiency(tHotKelvin: Double, tColdKelvin: Double): Double {
+        if (tHotKelvin <= tColdKelvin || tHotKelvin <= 0.0 || tColdKelvin <= 0.0) return 0.0
+        return (1.0 - sqrt(tColdKelvin / tHotKelvin)).coerceIn(0.0, 1.0)
+    }
+
+    /** Reverse Carnot refrigerator COP = T_cold / (T_hot - T_cold) and heat-pump COP = T_hot / (T_hot - T_cold). */
+    @JvmStatic
+    fun reverseCarnotRefrigeratorCop(tHotKelvin: Double, tColdKelvin: Double): Double {
+        if (tHotKelvin <= tColdKelvin || tColdKelvin <= 0.0) return 0.0
+        return tColdKelvin / (tHotKelvin - tColdKelvin)
+    }
+
+    /** Ideal Brayton gas-turbine cycle efficiency: eta = 1 - r_p^(-(gamma - 1) / gamma). */
+    @JvmStatic
+    @JvmOverloads
+    fun braytonCycleEfficiency(pressureRatio: Double, gamma: Double = 1.4): Double {
+        val rp = pressureRatio.coerceAtLeast(1.0)
+        val g = gamma.coerceIn(1.05, 1.67)
+        return (1.0 - rp.pow(-(g - 1.0) / g)).coerceIn(0.0, 1.0)
+    }
+
     /** Entropy change ΔS = n*Cv*ln(T2/T1) + n*R*ln(V2/V1) in J/K. */
     @JvmStatic
     fun idealGasEntropyChangeJPerK(

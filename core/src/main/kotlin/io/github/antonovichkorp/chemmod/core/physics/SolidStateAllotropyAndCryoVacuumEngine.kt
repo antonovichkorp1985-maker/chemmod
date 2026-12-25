@@ -332,4 +332,127 @@ object SolidStateAllotropyAndCryoVacuumEngine {
         val refined = if (passes == 1) singlePass else c0 * k.pow(passes.toDouble()) * (1.0 - fs).pow(k - 1.0)
         return maxOf(refined, crucibleLeachingFloorFraction).coerceIn(0.0, 1.0)
     }
+
+    /**
+     * Microscopic Crystal Dislocation Physics (Edge & Screw Dislocations, ZERO substance tables):
+     * - Burgers vector b, Edge vs Screw elastic line energy E_edge = G*b^2/(4*pi*(1-nu))*ln(R/r0),
+     * - Peierls-Nabarro lattice friction stress (ductile metals glide vs brittle covalent ceramics cleave),
+     * - Peach-Koehler glide force F = tau * b,
+     * - Taylor work hardening Delta_sigma = alpha * G * b * sqrt(rho_disl) + Orowan precipitate pinning G*b/lambda,
+     * - Ordered gamma/gamma' Kear-Wilsdorf anomalous yield lock (superalloys get stronger up to ~1100 K!),
+     * - Thermal annealing recovery when T >= 0.4 * T_m.
+     */
+    data class DislocationPlasticityResult(
+        val edgeDislocationEnergyJPerM: Double,
+        val screwDislocationEnergyJPerM: Double,
+        val peachKoehlerForceNPerM: Double,
+        val taylorWorkHardeningPa: Double,
+        val orowanPinningPa: Double,
+        val totalFlowStressPa: Double,
+        val plasticGlideActive: Boolean,
+        val thermalAnnealingRecovery: Boolean,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateDislocationPlasticity(
+        shearModulusPa: Double,
+        poissonRatio: Double,
+        burgersVectorMeters: Double,
+        dislocationDensityPerM2: Double,
+        appliedShearStressPa: Double,
+        precipitateSpacingMeters: Double = 1.0e-5, // 10 um = nearly pure; 50 nm = precipitation-hardened superalloy!
+        temperatureKelvin: Double = 300.0,
+        meltingPointKelvin: Double = 1_650.0,
+        orderedGammaPrimeFraction: Double = 0.0, // >0.4 -> Ni3Al-type anomalous Kear-Wilsdorf cross-slip locking!
+    ): DislocationPlasticityResult {
+        val g = shearModulusPa.coerceAtLeast(1.0e8)
+        val nu = poissonRatio.coerceIn(0.05, 0.49)
+        val b = burgersVectorMeters.coerceAtLeast(1.0e-11)
+        val rho = dislocationDensityPerM2.coerceAtLeast(1.0e6)
+        val lnRatio = 10.0 // ln(R / r_0) typical crystal outer/core cutoff ratio
+
+        val eScrew = (g * b * b / (4.0 * PI)) * lnRatio
+        val eEdge = eScrew / (1.0 - nu)
+        val fPk = kotlin.math.abs(appliedShearStressPa) * b
+        // Taylor work hardening: sigma_T = alpha * G * b * sqrt(rho) (alpha ~ 0.5)
+        val taylorPa = 0.5 * g * b * sqrt(rho)
+        // Orowan precipitate bowing stress: tau_O = G * b / lambda
+        val orowanPa = (g * b) / precipitateSpacingMeters.coerceAtLeast(5.0e-9)
+        // Ordered L1_2 gamma' precipitates lock screw dislocations via Kear-Wilsdorf cross-slip as T rises (~0.55 T_m peak!)
+        val tHomologous = (temperatureKelvin / meltingPointKelvin.coerceAtLeast(100.0)).coerceAtLeast(0.0)
+        val anomalousBoost = if (orderedGammaPrimeFraction > 0.1 && tHomologous in 0.25..0.68) {
+            1.0 + 0.45 * orderedGammaPrimeFraction.coerceIn(0.0, 0.8) * kotlin.math.sin(PI * (tHomologous - 0.25) / 0.43)
+        } else {
+            1.0
+        }
+        val flowStress = (taylorPa + orowanPa) * anomalousBoost
+        val annealing = tHomologous >= 0.40
+        return DislocationPlasticityResult(
+            edgeDislocationEnergyJPerM = eEdge,
+            screwDislocationEnergyJPerM = eScrew,
+            peachKoehlerForceNPerM = fPk,
+            taylorWorkHardeningPa = taylorPa,
+            orowanPinningPa = orowanPa,
+            totalFlowStressPa = flowStress,
+            plasticGlideActive = kotlin.math.abs(appliedShearStressPa) >= flowStress,
+            thermalAnnealingRecovery = annealing,
+        )
+    }
+
+    /**
+     * High-Temperature Grain-Boundary Creep vs Single-Crystal Casting & Jet Turbine Blade Film/TBC Cooling:
+     * - Polycrystalline metals suffer rapid Coble grain-boundary diffusion creep (rate ~ 1 / d^3) above 0.4*T_m;
+     * - Bridgman Single-Crystal (monocrystal) casting eliminates grain boundaries completely!
+     * - Internal bleed-air film cooling + ceramic Thermal Barrier Coating (TBC, e.g. YSZ) lets a blade with
+     *   T_m ~ 1620 K operate safely inside a 2000 K jet exhaust stream without melting.
+     */
+    data class TurbineBladeSurvivalResult(
+        val adiabaticWallTempK: Double,
+        val tbcTempDropK: Double,
+        val metalSurfaceTempK: Double,
+        val bladeMelts: Boolean,
+        val cobleCreepRatePerSec: Double,
+        val singleCrystalCreepSuppression: Boolean,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateTurbineBladeCreepAndCooling(
+        hotGasTempK: Double,
+        coolantAirTempK: Double,
+        filmCoolingEffectiveness: Double, // 0.0 = uncooled; 0.35..0.60 = laser-drilled film-cooling holes
+        tbcThicknessMeters: Double, // ~0.0003 m (300 um YSZ ceramic coating)
+        tbcThermalConductivityWPerMK: Double = 1.5,
+        heatFluxWPerM2: Double = 1.0e6,
+        bladeMeltingPointK: Double = 1_620.0,
+        grainDiameterMeters: Double = 1.0e-4, // 100 um polycrystal vs Double.POSITIVE_INFINITY single crystal!
+        isSingleCrystal: Boolean = false,
+        centrifugalStressPa: Double = 250.0e6,
+    ): TurbineBladeSurvivalResult {
+        val etaFilm = filmCoolingEffectiveness.coerceIn(0.0, 0.90)
+        val tAw = hotGasTempK - etaFilm * (hotGasTempK - coolantAirTempK).coerceAtLeast(0.0)
+        val dtTbc = (heatFluxWPerM2.coerceAtLeast(0.0) * tbcThicknessMeters.coerceAtLeast(0.0)) /
+            tbcThermalConductivityWPerMK.coerceAtLeast(0.1)
+        val tMetal = (tAw - dtTbc).coerceAtLeast(coolantAirTempK)
+        val melts = tMetal >= bladeMeltingPointK
+
+        // Coble grain-boundary creep rate ~ (sigma / d^3) * exp(-Q_gb / (R * T))
+        // Single crystal has ZERO grain boundaries -> Coble grain-boundary creep = 0!
+        val cobleRate = if (isSingleCrystal || !grainDiameterMeters.isFinite()) {
+            0.0
+        } else {
+            val d = grainDiameterMeters.coerceAtLeast(1.0e-6)
+            val arrhenius = exp(-180_000.0 / (8.314462618 * tMetal.coerceAtLeast(200.0)))
+            (centrifugalStressPa.coerceAtLeast(0.0) * 1.0e-15 / (d * d * d)) * arrhenius
+        }
+        return TurbineBladeSurvivalResult(
+            adiabaticWallTempK = tAw,
+            tbcTempDropK = dtTbc,
+            metalSurfaceTempK = tMetal,
+            bladeMelts = melts,
+            cobleCreepRatePerSec = cobleRate,
+            singleCrystalCreepSuppression = isSingleCrystal,
+        )
+    }
 }

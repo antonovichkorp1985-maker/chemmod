@@ -408,4 +408,66 @@ object QuantumPhysicsEngine {
             interferometerArmShiftMeters = deltaL,
         )
     }
+
+    /**
+     * Quantum Computing & Qubit Decoherence Physics (ZERO hardware tables):
+     * - Bose-Einstein thermal photon occupation n_th = 1 / (exp(h*f / (k_B*T)) - 1): explains why
+     *   a 5 GHz superconducting transmon qubit MUST operate at ~15 mK (h*f/k_B ≈ 240 mK), whereas
+     *   at 4 K or 300 K thermal excitations destroy quantum superposition instantly!
+     * - Fundamental decoherence bound T2 <= 2*T1 (1/T2 = 1/(2*T1) + 1/T_phi).
+     * - Surface-code Quantum Error Correction threshold: fault-tolerant logical qubits require
+     *   physical gate error p_gate < p_th (~1% = 0.01), scaling as ~2 * d^2 physical qubits per logical qubit.
+     */
+    data class QubitDecoherenceResult(
+        val thermalOccupationNth: Double,
+        val effectiveT2Seconds: Double,
+        val coherenceLimitedGateError: Double,
+        val belowSurfaceCodeThreshold: Boolean,
+        val requiredCodeDistance: Int,
+        val physicalQubitsPerLogical: Int,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateQubitAndErrorCorrection(
+        qubitFrequencyGHz: Double = 5.0,
+        temperatureKelvin: Double = 0.015, // 15 mK dilution fridge!
+        t1RelaxationSeconds: Double = 100.0e-6, // 100 us
+        tPhiDephasingSeconds: Double = 150.0e-6, // 150 us
+        gateDurationNanoseconds: Double = 40.0,
+        baseControlGateError: Double = 0.001,
+    ): QubitDecoherenceResult {
+        val fHz = qubitFrequencyGHz.coerceAtLeast(1.0e-3) * 1.0e9
+        val tK = temperatureKelvin.coerceAtLeast(1.0e-4)
+        val x = ((PLANCK_H * fHz) / (BOLTZMANN_K * tK)).coerceIn(1.0e-9, 500.0)
+        val nTh = if (x > 100.0) 0.0 else 1.0 / (exp(x) - 1.0)
+
+        val invT2 = (1.0 / (2.0 * t1RelaxationSeconds.coerceAtLeast(1.0e-12))) +
+            (1.0 / tPhiDephasingSeconds.coerceAtLeast(1.0e-12))
+        val t2 = 1.0 / invT2
+        val tGateSec = gateDurationNanoseconds.coerceAtLeast(0.1) * 1.0e-9
+        val thermalError = nTh / (1.0 + nTh)
+        val pGate = (baseControlGateError.coerceIn(0.0, 0.5) + (tGateSec / t2) + thermalError).coerceIn(0.0, 0.5)
+
+        val pTh = 0.01 // Surface code fault-tolerance threshold (~1%)
+        val belowTh = pGate < pTh
+        val codeDist = if (!belowTh) {
+            Int.MAX_VALUE
+        } else {
+            // Logical error p_L ≈ 0.1 * (p_gate / p_th)^((d+1)/2) <= 1e-12
+            val ratio = (pTh / pGate.coerceAtLeast(1.0e-9)).coerceAtLeast(1.01)
+            val neededHalf = kotlin.math.ceil(kotlin.math.ln(1.0e11) / kotlin.math.ln(ratio)).toInt()
+            val d = (2 * neededHalf - 1).coerceIn(3, 99)
+            if (d % 2 == 0) d + 1 else d
+        }
+        val physPerLog = if (!belowTh) Int.MAX_VALUE else 2 * codeDist * codeDist
+        return QubitDecoherenceResult(
+            thermalOccupationNth = nTh,
+            effectiveT2Seconds = t2,
+            coherenceLimitedGateError = pGate,
+            belowSurfaceCodeThreshold = belowTh,
+            requiredCodeDistance = codeDist,
+            physicalQubitsPerLogical = physPerLog,
+        )
+    }
 }

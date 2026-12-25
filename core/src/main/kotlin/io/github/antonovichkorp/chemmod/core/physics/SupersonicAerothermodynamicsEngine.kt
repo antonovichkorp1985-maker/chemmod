@@ -355,4 +355,66 @@ object SupersonicAerothermodynamicsEngine {
         val creepLifeMult = if (isSingleCrystal) 15.0 else 1.0
         return TurbineBladeSurvivalResult(tMetal, survives, creepLifeMult)
     }
+
+    /**
+     * De Laval Rocket Nozzle (isentropic exhaust velocity v_e & specific impulse I_sp),
+     * Regenerative Cooling, and Molecular-Graph Fuel Coking (ZERO fuel tables):
+     * - Exhaust velocity: v_e = sqrt((2*gamma / (gamma - 1)) * (R * T_c / M_exhaust) * (1 - (P_e / P_c)^((gamma-1)/gamma)))
+     * - Specific impulse: I_sp = v_e / g_0
+     * - Fuel coking threshold in regenerative cooling channels derived directly from fuel carbon chain length n_C:
+     *   CH4 (n_C = 1) resists thermal cracking up to ~950 K (ideal for reusable Full-Flow Staged Combustion!),
+     *   whereas long-chain kerosene (n_C ~ 12) cracks and deposits carbon soot above ~560 K, fouling cooling channels!
+     */
+    data class RocketNozzleAndCokingResult(
+        val exhaustVelocityMPerS: Double,
+        val specificImpulseSeconds: Double,
+        val coolantCokingThresholdK: Double,
+        val coolingChannelsCoke: Boolean,
+        val wallTempK: Double,
+        val reusableWithoutCoking: Boolean,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateRocketNozzleAndCoking(
+        fuelMolecule: io.github.antonovichkorp.chemmod.core.Molecule,
+        chamberTempK: Double = 3_600.0,
+        chamberPressurePa: Double = 30.0e6, // 300 bar (Raptor-class FFSC)
+        exitPressurePa: Double = 101_325.0,
+        exhaustMolarMassKgPerMol: Double = 0.021, // CH4/LOX ~ 21 g/mol; H2/LOX ~ 12 g/mol; RP-1/LOX ~ 23 g/mol
+        exhaustGamma: Double = 1.22,
+        coolantChannelTempK: Double = 700.0,
+        wallHeatFluxWPerM2: Double = 80.0e6,
+        wallThicknessMeters: Double = 0.001,
+        wallConductivityWPerMK: Double = 320.0, // Cu-Cr-Zr copper-alloy liner
+    ): RocketNozzleAndCokingResult {
+        val g = exhaustGamma.coerceIn(1.05, 1.67)
+        val pc = chamberPressurePa.coerceAtLeast(10_000.0)
+        val pe = exitPressurePa.coerceIn(1.0, pc)
+        val mExh = exhaustMolarMassKgPerMol.coerceAtLeast(0.002)
+        val rGas = 8.314462618
+        val pressureRatioTerm = 1.0 - (pe / pc).pow((g - 1.0) / g)
+        val ve = sqrt(((2.0 * g) / (g - 1.0)) * (rGas * chamberTempK.coerceAtLeast(300.0) / mExh) * pressureRatioTerm.coerceAtLeast(0.0))
+        val isp = ve / 9.80665
+
+        // Coking threshold from carbon chain length n_C in the fuel graph:
+        // H2 (n_C = 0) never cokes (Infinity); CH4 (n_C = 1) ~ 950 K; C12H26 kerosene ~ 560 K!
+        val nC = fuelMolecule.graph.atoms.count { it.element.symbol == "C" }
+        val cokingK = when {
+            nC == 0 -> Double.POSITIVE_INFINITY
+            nC == 1 -> 950.0
+            else -> (950.0 - 155.0 * kotlin.math.ln(nC.toDouble())).coerceIn(480.0, 920.0)
+        }
+        val wallTemp = coolantChannelTempK + (wallHeatFluxWPerM2.coerceAtLeast(0.0) * wallThicknessMeters.coerceAtLeast(0.0)) /
+            wallConductivityWPerMK.coerceAtLeast(1.0)
+        val cokes = coolantChannelTempK >= cokingK
+        return RocketNozzleAndCokingResult(
+            exhaustVelocityMPerS = ve,
+            specificImpulseSeconds = isp,
+            coolantCokingThresholdK = cokingK,
+            coolingChannelsCoke = cokes,
+            wallTempK = wallTemp,
+            reusableWithoutCoking = !cokes && wallTemp < 1_250.0,
+        )
+    }
 }

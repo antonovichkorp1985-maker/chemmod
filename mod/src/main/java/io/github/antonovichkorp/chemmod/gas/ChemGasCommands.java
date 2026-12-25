@@ -12,6 +12,7 @@ import io.github.antonovichkorp.chemmod.core.gas.GasMolecularAmount;
 import io.github.antonovichkorp.chemmod.core.physics.AtmosphericOzoneAndMechanicsEngine;
 import io.github.antonovichkorp.chemmod.core.physics.ElectricalBreakdownResult;
 import io.github.antonovichkorp.chemmod.core.physics.SuperconductivityAndPlasmaEngine;
+import io.github.antonovichkorp.chemmod.core.physics.TectonicPlateEngine;
 import io.github.antonovichkorp.chemmod.world.GeophysicsWorldEvents;
 import io.github.antonovichkorp.chemmod.world.WorldChemistryEvents;
 import net.minecraft.commands.CommandSourceStack;
@@ -91,7 +92,59 @@ public final class ChemGasCommands {
                             context.getSource(),
                             DoubleArgumentType.getDouble(context, "temperature_k"),
                             DoubleArgumentType.getDouble(context, "field_tesla")
-                        ))))));
+                        )))))
+            .then(Commands.literal("tectonics")
+                .executes(context -> inspectTectonics(context.getSource())))
+            .then(Commands.literal("rift")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.argument("length", DoubleArgumentType.doubleArg(12.0, 96.0))
+                    .then(Commands.argument("depth", DoubleArgumentType.doubleArg(6.0, 32.0))
+                        .executes(context -> triggerRift(
+                            context.getSource(),
+                            (int) DoubleArgumentType.getDouble(context, "length"),
+                            (int) DoubleArgumentType.getDouble(context, "depth")
+                        )))))
+            .then(Commands.literal("core")
+                .then(Commands.argument("depth_km", DoubleArgumentType.doubleArg(0.0, 6_371.0))
+                    .executes(context -> inspectCore(
+                        context.getSource(),
+                        DoubleArgumentType.getDouble(context, "depth_km")
+                    )))));
+    }
+
+    private static int triggerRift(CommandSourceStack source, int length, int depth) {
+        net.minecraft.core.BlockPos center = net.minecraft.core.BlockPos.containing(source.getPosition());
+        int carved = GeophysicsWorldEvents.carveSurfaceRiftFissure(source.getLevel(), center, length, depth);
+        source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT,
+            "Tectonic rift canyon opened! Length=%d m, depth=%d m (%d blocks displaced, CO2/SO2/H2S vented)",
+            length, depth, carved
+        )), true);
+        return 1;
+    }
+
+    private static int inspectTectonics(CommandSourceStack source) {
+        net.minecraft.core.BlockPos pos = net.minecraft.core.BlockPos.containing(source.getPosition());
+        var s = TectonicPlateEngine.sampleTectonics(source.getLevel().getSeed(), pos.getX(), pos.getZ());
+        double rockTempK = TectonicPlateEngine.minecraftDepthTemperatureK(pos.getY(), s.getTectonicHazardIndex());
+        source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT,
+            "Plate #%d (%s, %s) | v=%.1f cm/yr | Fault dist=%.0f m (%s) | Hazard=%.0f%% | Max M_w=%.1f | Ores: %s | Rock T=%.1f K",
+            s.getPlateId(), s.getCrustType().name(), s.getDominantRockAssociation(),
+            s.getPlateVelocityCmPerYear(), s.getDistanceToBoundaryBlocks(), s.getBoundaryType().name(),
+            s.getTectonicHazardIndex() * 100.0, s.getMaxEarthquakeMw(),
+            String.join(", ", s.getExpectedOreProvinces()), rockTempK
+        )), false);
+        return 1;
+    }
+
+    private static int inspectCore(CommandSourceStack source, double depthKm) {
+        var c = TectonicPlateEngine.samplePlanetaryInterior(depthKm);
+        source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT,
+            "Depth %.0f km [%s]: T=%.0f K | P=%.1f GPa | rho=%.0f kg/m^3 | %s | v_P=%.1f km/s, v_S=%.1f km/s%s | Geodynamo=%s",
+            c.getDepthKm(), c.getLayerName(), c.getTemperatureK(), c.getPressureGPa(), c.getDensityKgPerM3(),
+            c.isLiquid() ? "LIQUID" : "SOLID", c.getPWaveSpeedKmPerS(), c.getSWaveSpeedKmPerS(),
+            c.getSWaveBlocked() ? " (S-WAVE BLOCKED!)" : "", c.getGeodynamoActive()
+        )), false);
+        return 1;
     }
 
     private static int triggerQuake(CommandSourceStack source, double magnitude) {

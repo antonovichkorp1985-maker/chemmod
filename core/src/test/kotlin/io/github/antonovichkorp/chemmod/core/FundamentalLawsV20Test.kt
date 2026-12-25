@@ -1047,5 +1047,84 @@ class FundamentalLawsV20Test {
         assertEquals("SUBSONIC_DEFLAGRATION", dynamiteDropped.regime)
         assertEquals("SUPERSONIC_CJ_DETONATION", dynamiteWithCap.regime)
         assertTrue(dynamiteWithCap.chapmanJouguetVelocityMPerS > 5_000.0)
+
+        // Edge/Screw dislocations, Taylor work hardening, gamma/gamma' superalloy, single-crystal creep, & TBC film cooling
+        val annealed = SolidStateAllotropyAndCryoVacuumEngine.evaluateDislocationPlasticity(
+            75.0e9, 0.31, 2.5e-10, 1.0e10, 50.0e6, 1.0e-5, 300.0, 1_650.0, 0.0
+        )
+        val workHardened = SolidStateAllotropyAndCryoVacuumEngine.evaluateDislocationPlasticity(
+            75.0e9, 0.31, 2.5e-10, 1.0e15, 50.0e6, 50.0e-9, 900.0, 1_650.0, 0.6
+        )
+        assertTrue(annealed.edgeDislocationEnergyJPerM > annealed.screwDislocationEnergyJPerM)
+        assertTrue(workHardened.totalFlowStressPa > annealed.totalFlowStressPa * 100.0)
+        assertTrue(workHardened.thermalAnnealingRecovery)
+
+        val uncooledPoly = SolidStateAllotropyAndCryoVacuumEngine.evaluateTurbineBladeCreepAndCooling(
+            2_000.0, 850.0, 0.0, 0.0, 1.5, 1.0e6, 1_620.0, 50.0e-6, false
+        )
+        val cooledSingleCrystal = SolidStateAllotropyAndCryoVacuumEngine.evaluateTurbineBladeCreepAndCooling(
+            2_000.0, 850.0, 0.45, 0.0003, 1.5, 1.0e6, 1_620.0, Double.POSITIVE_INFINITY, true
+        )
+        assertTrue(uncooledPoly.bladeMelts && uncooledPoly.cobleCreepRatePerSec > 0.0)
+        assertFalse(cooledSingleCrystal.bladeMelts)
+        assertEquals(0.0, cooledSingleCrystal.cobleCreepRatePerSec)
+
+        // Curzon-Ahlborn, Reverse Carnot COP, & Brayton jet turbine cycle
+        assertTrue(io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.curzonAhlbornEfficiency(1_200.0, 300.0) in 0.49..0.51)
+        assertTrue(io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.reverseCarnotRefrigeratorCop(300.0, 250.0) in 4.9..5.1)
+        assertTrue(io.github.antonovichkorp.chemmod.core.physics.FluidAeroThermodynamicsEngine.braytonCycleEfficiency(30.0, 1.4) > 0.60)
+
+        // Procedural Voronoi Tectonic Plates & Planetary Interior (Crust -> Mantle -> Liquid Outer Core -> Solid Inner Core)
+        val pA = io.github.antonovichkorp.chemmod.core.physics.TectonicPlateEngine.sampleTectonics(42L, 0.0, 0.0)
+        val pB = io.github.antonovichkorp.chemmod.core.physics.TectonicPlateEngine.sampleTectonics(42L, 0.0, 0.0)
+        assertEquals(pA.plateId, pB.plateId)
+        assertTrue(pA.plateVelocityCmPerYear in 1.5..10.5)
+
+        val outerCore = io.github.antonovichkorp.chemmod.core.physics.TectonicPlateEngine.samplePlanetaryInterior(3_500.0)
+        val innerCore = io.github.antonovichkorp.chemmod.core.physics.TectonicPlateEngine.samplePlanetaryInterior(6_000.0)
+        assertEquals("LIQUID_OUTER_CORE", outerCore.layerName)
+        assertTrue(outerCore.isLiquid && outerCore.sWaveBlocked && outerCore.geodynamoActive)
+        assertEquals("SOLID_INNER_CORE", innerCore.layerName)
+        assertFalse(innerCore.isLiquid)
+        assertTrue(innerCore.pressureGPa > 330.0 && innerCore.ironMeltingTempAtPressureK > innerCore.temperatureK)
+
+        // Quantum Computing Qubit Decoherence (15 mK dilution fridge vs 300 K room temp) & Surface Code threshold
+        val coldQubit = QuantumPhysicsEngine.evaluateQubitAndErrorCorrection(5.0, 0.015, 100.0e-6, 150.0e-6, 40.0, 0.001)
+        val warmQubit = QuantumPhysicsEngine.evaluateQubitAndErrorCorrection(5.0, 300.0, 100.0e-6, 150.0e-6, 40.0, 0.001)
+        assertTrue(coldQubit.belowSurfaceCodeThreshold && coldQubit.thermalOccupationNth < 1.0e-5)
+        assertTrue(coldQubit.effectiveT2Seconds <= 2.0 * 100.0e-6 + 1.0e-12)
+        assertFalse(warmQubit.belowSurfaceCodeThreshold)
+
+        // De Laval Rocket Nozzle (v_e, I_sp) & Regenerative Cooling Coking (CH4 clean vs C12H26 kerosene cokes!)
+        val methane = Molecule.fromSMILESlike("C")
+        val kerosene = Molecule.fromSMILESlike("CCCCCCCCCCCC")
+        val raptorCh4 = io.github.antonovichkorp.chemmod.core.physics.SupersonicAerothermodynamicsEngine.evaluateRocketNozzleAndCoking(
+            methane, 3_600.0, 30.0e6, 101_325.0, 0.021, 1.22, 700.0
+        )
+        val rp1Kerosene = io.github.antonovichkorp.chemmod.core.physics.SupersonicAerothermodynamicsEngine.evaluateRocketNozzleAndCoking(
+            kerosene, 3_600.0, 30.0e6, 101_325.0, 0.023, 1.22, 700.0
+        )
+        assertTrue(raptorCh4.specificImpulseSeconds in 300.0..380.0)
+        assertFalse(raptorCh4.coolingChannelsCoke)
+        assertTrue(raptorCh4.reusableWithoutCoking)
+        assertTrue(rp1Kerosene.coolingChannelsCoke && !rp1Kerosene.reusableWithoutCoking)
+
+        // Fission Implosion M_crit ~ 1/rho^2 & Pu-240 spontaneous fission pre-initiation vs U-235 gun-type
+        val puGun = NuclearPhysicsEngine.evaluateImplosionAndPreinitiation(10.0, 6.0, 1.0, 50_000.0, 1.0e-3)
+        val puImplosion = NuclearPhysicsEngine.evaluateImplosionAndPreinitiation(10.0, 6.0, 2.2, 50_000.0, 1.0e-6)
+        assertTrue(puGun.requiresFastImplosion && !puGun.assemblyReliable && puGun.preinitiationProbability > 0.99)
+        assertTrue(puImplosion.compressedCriticalMassKg < 2.5 && puImplosion.assemblyReliable)
+
+        // Soft Robotics (30 g carbon-bow elastic jumper -> ~30 m jump + everting vine robot)
+        val softBot = io.github.antonovichkorp.chemmod.core.physics.MaterialMechanicsEngine
+            .evaluateSoftRoboticsAndElasticJump(2_000.0, 0.11, 0.030, 0.78, 9.80665, 15_000.0)
+        assertTrue(softBot.predictedJumpHeightMeters > 25.0 && softBot.vineExtendsWithoutWallFriction)
+
+        // Shannon-Hartley channel capacity, Reed-Solomon QR/satellite ECC, & TMR cosmic-ray resilience
+        val coding = io.github.antonovichkorp.chemmod.core.physics.MetrologyAndReliabilityEngine
+            .evaluateShannonAndErrorCorrection(1.0e6, 31.0, 255, 223, 16, 1.0e-4)
+        assertTrue(coding.shannonCapacityBitsPerSec in 4.9e6..5.1e6)
+        assertEquals(16, coding.maxCorrectableSymbols)
+        assertTrue(coding.messageRecoverable && coding.tmrReliabilityGainFactor > 1_000.0)
     }
 }

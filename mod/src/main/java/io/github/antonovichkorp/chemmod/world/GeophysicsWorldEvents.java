@@ -5,6 +5,7 @@ import io.github.antonovichkorp.chemmod.content.ChemBlocks;
 import io.github.antonovichkorp.chemmod.content.ChemicalPuddleBlockEntity;
 import io.github.antonovichkorp.chemmod.core.Molecule;
 import io.github.antonovichkorp.chemmod.core.physics.AtmosphericOzoneAndMechanicsEngine;
+import io.github.antonovichkorp.chemmod.core.physics.TectonicPlateEngine;
 import io.github.antonovichkorp.chemmod.gas.ChemAttachments;
 import io.github.antonovichkorp.chemmod.gas.WorldGasField;
 import net.minecraft.core.BlockPos;
@@ -53,6 +54,64 @@ public final class GeophysicsWorldEvents {
     ) {}
 
     private GeophysicsWorldEvents() {}
+
+    /**
+     * Literally splits the ground open into a jagged tectonic rift canyon/fissure (divergent plate rupture),
+     * exposing fractured rock, basalt/magma at the rift floor, and venting CO2/H2S/SO2 into WorldGasField!
+     */
+    public static int carveSurfaceRiftFissure(ServerLevel level, BlockPos center, int lengthBlocks, int depthBlocks) {
+        RandomSource rng = level.getRandom();
+        double angle = rng.nextDouble() * Math.PI;
+        double dirX = Math.cos(angle);
+        double dirZ = Math.sin(angle);
+        double perpX = -dirZ;
+        double perpZ = dirX;
+
+        int halfLen = Math.max(8, Math.min(48, lengthBlocks / 2));
+        int maxDepth = Math.max(6, Math.min(32, depthBlocks));
+        int carved = 0;
+
+        for (int s = -halfLen; s <= halfLen; s++) {
+            // Taper width & depth smoothly toward the two tips of the rift
+            double tipFactor = 1.0 - Math.pow((double) s / (halfLen + 1.0), 2.0);
+            double meander = Math.sin(s * 0.25) * 2.2;
+            int localDepth = Math.max(3, (int) Math.round(maxDepth * tipFactor));
+            int halfWidth = Math.max(1, (int) Math.round(2.5 * tipFactor));
+
+            double cx = center.getX() + dirX * s + perpX * meander;
+            double cz = center.getZ() + dirZ * s + perpZ * meander;
+
+            for (int w = -halfWidth; w <= halfWidth; w++) {
+                int bx = (int) Math.round(cx + perpX * w);
+                int bz = (int) Math.round(cz + perpZ * w);
+                int topY = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
+                int colDepth = Math.max(2, localDepth - Math.abs(w) * 2);
+                for (int dy = 0; dy <= colDepth; dy++) {
+                    BlockPos p = new BlockPos(bx, topY - dy, bz);
+                    if (p.getY() <= level.getMinBuildHeight() + 2) break;
+                    BlockState st = level.getBlockState(p);
+                    if (st.isAir() || st.is(Blocks.BEDROCK)) continue;
+                    if (dy == colDepth) {
+                        // Rift floor: hot fractured basalt / occasional glowing magma seam
+                        level.setBlockAndUpdate(p, (rng.nextFloat() < 0.25F ? Blocks.MAGMA_BLOCK : Blocks.BASALT).defaultBlockState());
+                    } else {
+                        level.removeBlock(p, false);
+                        carved++;
+                    }
+                }
+            }
+        }
+
+        level.playSound(null, center, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 3.0F, 0.3F);
+        level.playSound(null, center, SoundEvents.STONE_BREAK, SoundSource.BLOCKS, 2.5F, 0.4F);
+        WorldGasField gas = level.getData(ChemAttachments.GAS_FIELD.get());
+        gas.releaseMolecules(center, Map.of(
+            Molecule.Companion.fromSMILESlike("O=C=O"), 25.0,
+            Molecule.Companion.fromSMILESlike("O=S=O"), 8.0,
+            Molecule.Companion.fromSMILESlike("S"), 3.0
+        ));
+        return carved;
+    }
 
     /**
      * Triggers a physically scaled two-stage Earthquake (P-wave now, S-wave after P-S warning delay).
@@ -211,6 +270,63 @@ public final class GeophysicsWorldEvents {
         long gameTime = level.getGameTime();
         if (gameTime % 40 == 0 && !level.players().isEmpty()) {
             processVanillaLavaAsRealMagma(level);
+        }
+
+        // 3. Natural Tectonic Plate Boundary activity (checked every 600 ticks / 30 s, Overworld only)
+        if (gameTime % 600 == 0 && level.dimension() == net.minecraft.world.level.Level.OVERWORLD && !level.players().isEmpty()) {
+            tickNaturalTectonicBoundaries(level);
+        }
+    }
+
+    /**
+     * Evaluates real Voronoi tectonic plate boundaries around players:
+     * - Intraplate interiors stay completely calm & safe for bases;
+     * - Active fault belts (distance < 140 blocks) experience rare natural tremors/earthquakes,
+     *   deep geothermal heat & fissure outgassing, and occasional volcanic eruptions at subduction/rift zones!
+     */
+    private static void tickNaturalTectonicBoundaries(ServerLevel level) {
+        long seed = level.getSeed();
+        RandomSource rng = level.getRandom();
+        WorldGasField gas = level.getData(ChemAttachments.GAS_FIELD.get());
+        Molecule co2 = Molecule.Companion.fromSMILESlike("O=C=O");
+        Molecule h2s = Molecule.Companion.fromSMILESlike("S");
+
+        for (ServerPlayer player : level.players()) {
+            BlockPos pos = player.blockPosition();
+            var sample = TectonicPlateEngine.sampleTectonics(seed, pos.getX(), pos.getZ());
+
+            // Deep geothermal heating near active tectonic conduits (y < -40)
+            double rockTempK = TectonicPlateEngine.minecraftDepthTemperatureK(pos.getY(), sample.getTectonicHazardIndex());
+            if (rockTempK >= 420.0 && !player.isCreative() && !player.isSpectator()) {
+                level.sendParticles(ParticleTypes.SMOKE, pos.getX() + 0.5, pos.getY() + 0.3, pos.getZ() + 0.5, 4, 1.5, 0.5, 1.5, 0.01);
+                gas.releaseMolecules(pos, Map.of(co2, 0.06, h2s, 0.01));
+            }
+
+            if (sample.getBoundaryType() == TectonicPlateEngine.PlateBoundaryType.INTRAPLATE_STABLE) {
+                continue; // Inside a stable plate -> zero random seismic griefing!
+            }
+
+            // Rare natural earthquake along active fault line (~0.4% per 30 s -> ~1 event per ~2 hours on a fault line)
+            double quakeProb = 0.004 * sample.getTectonicHazardIndex();
+            if (rng.nextDouble() < quakeProb) {
+                double mw = 3.5 + rng.nextDouble() * Math.max(1.0, sample.getMaxEarthquakeMw() - 4.0);
+                double clampedMw = Math.min(7.0, mw);
+                triggerEarthquake(level, pos, clampedMw);
+                if (sample.getBoundaryType() == TectonicPlateEngine.PlateBoundaryType.DIVERGENT_RIFT && clampedMw >= 5.5) {
+                    int ox = rng.nextInt(41) - 20;
+                    int oz = rng.nextInt(41) - 20;
+                    carveSurfaceRiftFissure(level, pos.offset(ox, 0, oz), 36, 16);
+                }
+                continue;
+            }
+
+            // Even rarer natural volcanic vent eruption strictly on convergent subduction or divergent rift boundaries
+            if (sample.getVolcanismPossible() && rng.nextDouble() < 0.0012 * sample.getTectonicHazardIndex()) {
+                int ox = rng.nextInt(33) - 16;
+                int oz = rng.nextInt(33) - 16;
+                BlockPos vent = level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, pos.offset(ox, 0, oz));
+                triggerVolcanicEruption(level, vent, sample.getExpectedMagmaSiO2Percent());
+            }
         }
     }
 

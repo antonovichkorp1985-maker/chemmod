@@ -447,4 +447,45 @@ object NuclearPhysicsEngine {
             coherentBrillianceBoostFactor = boost,
         )
     }
+
+    /**
+     * Fission Implosion Density Scaling & Spontaneous-Fission Pre-Initiation Physics:
+     * - Critical mass of a fissile sphere scales inversely with density squared: M_crit(rho) = M_crit0 / (rho / rho_0)^2!
+     *   Compressing a subcritical core to 2x density cuts critical mass by 4x!
+     * - Poisson pre-initiation ("fizzle") probability during assembly time t_asm with spontaneous-fission neutron
+     *   background rate R_sf (neutrons/sec): P_pre = 1 - exp(-R_sf * t_asm).
+     *   Explains why U-235 (~0.1 n/s) succeeds in millisecond gun-type assembly, whereas Pu-239 with Pu-240
+     *   (~50,000+ n/s) pre-detonates unless assembled in microseconds via spherical implosion!
+     */
+    data class ImplosionPreinitiationResult(
+        val compressedCriticalMassKg: Double,
+        val superCriticalRatio: Double,
+        val preinitiationProbability: Double,
+        val requiresFastImplosion: Boolean,
+        val assemblyReliable: Boolean,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateImplosionAndPreinitiation(
+        uncompressedCriticalMassKg: Double,
+        coreMassKg: Double,
+        densityCompressionRatio: Double = 1.0,
+        spontaneousNeutronRatePerSec: Double = 1.0,
+        assemblyTimeSeconds: Double = 1.0e-3,
+    ): ImplosionPreinitiationResult {
+        val comp = densityCompressionRatio.coerceAtLeast(0.5)
+        val mCritCompressed = uncompressedCriticalMassKg.coerceAtLeast(0.1) / (comp * comp)
+        val ratio = coreMassKg.coerceAtLeast(0.0) / mCritCompressed
+        val lambdaT = (spontaneousNeutronRatePerSec.coerceAtLeast(0.0) * assemblyTimeSeconds.coerceAtLeast(0.0)).coerceAtMost(500.0)
+        val pPre = 1.0 - kotlin.math.exp(-lambdaT)
+        val needsImplosion = spontaneousNeutronRatePerSec >= 1_000.0
+        return ImplosionPreinitiationResult(
+            compressedCriticalMassKg = mCritCompressed,
+            superCriticalRatio = ratio,
+            preinitiationProbability = pPre,
+            requiresFastImplosion = needsImplosion,
+            assemblyReliable = ratio >= 1.0 && pPre < 0.15,
+        )
+    }
 }

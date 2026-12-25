@@ -171,4 +171,52 @@ object MaterialMechanicsEngine {
             burstEnergyJoules = burstEnergyJ,
         )
     }
+
+    /**
+     * Soft Robotics & Compliant Mechanisms (work-amplification elastic jumper & everting vine robot):
+     * - Elastic energy storage E = 0.5 * k * x^2 overcomes actuator peak-power limits: jump height
+     *   h = eta * E / (m * g) (e.g. carbon-bow 30 g jumper reaching ~30 m!).
+     * - Pneumatic everting vine robot: internal air pressure P >= P_evert = 2 * sigma_bend * t / R
+     *   grows from the tip with ZERO sliding friction against surrounding rubble/pipe walls!
+     */
+    data class SoftRoboticsResult(
+        val storedElasticEnergyJoules: Double,
+        val predictedJumpHeightMeters: Double,
+        val takeoffVelocityMPerS: Double,
+        val vineEversionThresholdPa: Double,
+        val vineExtendsWithoutWallFriction: Boolean,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateSoftRoboticsAndElasticJump(
+        springStiffnessNPerM: Double,
+        compressionMeters: Double,
+        robotMassKg: Double,
+        elasticReleaseEfficiency: Double = 0.78,
+        gravityMPerS2: Double = 9.80665,
+        vineInternalPressurePa: Double = 15_000.0,
+        vineWallYieldStressPa: Double = 40.0e6,
+        vineWallThicknessMeters: Double = 50.0e-6,
+        vineRadiusMeters: Double = 0.025,
+    ): SoftRoboticsResult {
+        val eStored = 0.5 * springStiffnessNPerM.coerceAtLeast(0.0) * compressionMeters.coerceAtLeast(0.0).pow(2.0)
+        val eff = elasticReleaseEfficiency.coerceIn(0.05, 1.0)
+        val m = robotMassKg.coerceAtLeast(1.0e-4)
+        val g = gravityMPerS2.coerceAtLeast(0.01)
+        val jumpH = (eff * eStored) / (m * g)
+        val vTakeoff = kotlin.math.sqrt(2.0 * g * jumpH)
+
+        // Thin-shell eversion threshold scaled by geometry (bending/unfolding factor ~0.04 of hoop yield)
+        val pEvert = 0.04 * (2.0 * vineWallYieldStressPa.coerceAtLeast(1.0e4) * vineWallThicknessMeters.coerceAtLeast(1.0e-6)) /
+            vineRadiusMeters.coerceAtLeast(1.0e-3)
+        val everts = vineInternalPressurePa >= pEvert
+        return SoftRoboticsResult(
+            storedElasticEnergyJoules = eStored,
+            predictedJumpHeightMeters = jumpH,
+            takeoffVelocityMPerS = vTakeoff,
+            vineEversionThresholdPa = pEvert,
+            vineExtendsWithoutWallFriction = everts,
+        )
+    }
 }
