@@ -35,7 +35,7 @@ public record ChemActionKeyPayload(int actionOrdinal, int value) implements Cust
         );
 
     public ChemActionKeyPayload(Action action) {
-        this(action.ordinal(), 0);
+        this(action.ordinal(), -1);
     }
 
     public ChemActionKeyPayload(Action action, int value) {
@@ -53,7 +53,7 @@ public record ChemActionKeyPayload(int actionOrdinal, int value) implements Cust
             Action[] values = Action.values();
             if (payload.actionOrdinal < 0 || payload.actionOrdinal >= values.length) return;
             switch (values[payload.actionOrdinal]) {
-                case UNSEAL_AND_TOSS -> SubstanceVialItem.triggerUnsealAndTossFromKeybind(player);
+                case UNSEAL_AND_TOSS -> SubstanceVialItem.triggerUnsealAndTossFromKeybind(player, payload.value);
                 case MIX_MAIN_AND_OFFHAND -> SubstanceVialItem.triggerMixHandsFromKeybind(player);
                 case VENT_OR_POUR -> SubstanceVialItem.triggerVentOrPourFromKeybind(player);
                 case ADJUST_VALVE_OPENING -> SubstanceVialItem.triggerAdjustValveFromKeybind(player);

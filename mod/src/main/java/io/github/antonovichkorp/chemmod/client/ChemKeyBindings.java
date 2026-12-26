@@ -93,25 +93,43 @@ public final class ChemKeyBindings {
     }
 
     /**
-     * Ensures Shift + Right-Click works reliably even while flying in Creative (where vanilla
-     * server-side isShiftKeyDown() can be false!).
+     * Ensures Shift + Right-Click ALWAYS routes to the exact same unseal-and-toss path as R
+     * (whether aiming at air OR directly at water, walking OR flying in Creative, main hand OR offhand)
+     * with ZERO direct-pour shortcut and ZERO double-firing, while preserving two-handed vial mixing!
      */
     @SubscribeEvent
     public static void onRightClickInput(net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {
         if (!event.isUseItem()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.screen != null) return;
-        if (!mc.options.keyShift.isDown()) return;
+        boolean shiftHeld = mc.options.keyShift.isDown()
+            || mc.player.isShiftKeyDown()
+            || net.minecraft.client.gui.screens.Screen.hasShiftDown();
+        if (!shiftHeld) return;
+
         var main = mc.player.getMainHandItem();
         var off = mc.player.getOffhandItem();
-        boolean mainFilled = main.is(io.github.antonovichkorp.chemmod.content.ChemItems.SUBSTANCE_VIAL.get())
+        boolean mainSubstance = main.is(io.github.antonovichkorp.chemmod.content.ChemItems.SUBSTANCE_VIAL.get())
             && main.has(io.github.antonovichkorp.chemmod.content.ChemComponents.SUBSTANCE.get());
-        boolean offFilled = off.is(io.github.antonovichkorp.chemmod.content.ChemItems.SUBSTANCE_VIAL.get())
-            && (off.has(io.github.antonovichkorp.chemmod.content.ChemComponents.SUBSTANCE.get())
-                || off.has(io.github.antonovichkorp.chemmod.content.ChemComponents.MIXTURE.get()));
-        // If both hands hold vials, let vanilla Shift+RMB mix them; otherwise unseal & toss a portion!
-        if (mainFilled && !offFilled) {
-            PacketDistributor.sendToServer(new ChemActionKeyPayload(ChemActionKeyPayload.Action.UNSEAL_AND_TOSS));
+        boolean offSubstance = off.is(io.github.antonovichkorp.chemmod.content.ChemItems.SUBSTANCE_VIAL.get())
+            && off.has(io.github.antonovichkorp.chemmod.content.ChemComponents.SUBSTANCE.get());
+        boolean mainAnyChem = mainSubstance || (main.is(io.github.antonovichkorp.chemmod.content.ChemItems.SUBSTANCE_VIAL.get())
+            && main.has(io.github.antonovichkorp.chemmod.content.ChemComponents.MIXTURE.get()));
+        boolean offAnyChem = offSubstance || (off.is(io.github.antonovichkorp.chemmod.content.ChemItems.SUBSTANCE_VIAL.get())
+            && off.has(io.github.antonovichkorp.chemmod.content.ChemComponents.MIXTURE.get()));
+
+        if (mainAnyChem && offAnyChem) {
+            // Preserve two-handed mixing when BOTH hands hold filled vials (no double-firing!)
+            PacketDistributor.sendToServer(new ChemActionKeyPayload(ChemActionKeyPayload.Action.MIX_MAIN_AND_OFFHAND));
+            event.setSwingHand(true);
+            event.setCanceled(true);
+        } else if (mainSubstance) {
+            PacketDistributor.sendToServer(new ChemActionKeyPayload(ChemActionKeyPayload.Action.UNSEAL_AND_TOSS, 0));
+            event.setSwingHand(true);
+            event.setCanceled(true);
+        } else if (offSubstance && !mainAnyChem
+            && !io.github.antonovichkorp.chemmod.content.ExcavatedRockBlock.isChippingTool(main)) {
+            PacketDistributor.sendToServer(new ChemActionKeyPayload(ChemActionKeyPayload.Action.UNSEAL_AND_TOSS, 1));
             event.setSwingHand(true);
             event.setCanceled(true);
         }

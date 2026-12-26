@@ -343,17 +343,17 @@ public final class WorldChemistryEvents {
             }
         }
         if (!stack.is(Items.FLINT_AND_STEEL) && !stack.is(Items.FIRE_CHARGE)) {
-            // Lazy 4x4x4 sub-voxel rock chipping: sneak + right-click any stone block with a pickaxe/hammer
-            // converts that touched block into an ExcavatedRockBlock and carves out the exact struck 25 cm cell!
+            // Lazy 8x8x8 sub-voxel rock chipping: sneak + right-click any vanilla OR modded (e.g. TFC) rock
+            // with any pickaxe/hammer/chisel converts that block into an ExcavatedRockBlock preserving its texture
+            // and carves out the exact struck 12.5 cm cavity!
             if (event.getEntity().isShiftKeyDown()
-                && (stack.getItem() instanceof net.minecraft.world.item.PickaxeItem
-                    || stack.is(ChemItems.METALWORKING_HAMMER.get()))) {
+                && io.github.antonovichkorp.chemmod.content.ExcavatedRockBlock.isChippingTool(stack)) {
                 BlockPos targetPos = event.getPos();
                 BlockState st = level.getBlockState(targetPos);
-                if (st.is(Blocks.STONE) || st.is(Blocks.DEEPSLATE) || st.is(Blocks.GRANITE)
-                    || st.is(Blocks.DIORITE) || st.is(Blocks.ANDESITE) || st.is(Blocks.TUFF) || st.is(Blocks.COBBLESTONE)) {
+                if (io.github.antonovichkorp.chemmod.content.ExcavatedRockBlock.isChippableRock(st)) {
                     level.setBlockAndUpdate(targetPos, io.github.antonovichkorp.chemmod.content.ChemBlocks.EXCAVATED_ROCK.get().defaultBlockState());
                     if (level.getBlockEntity(targetPos) instanceof io.github.antonovichkorp.chemmod.content.ExcavatedRockBlockEntity be) {
+                        be.setHostState(st);
                         var hitVec = event.getHitVec();
                         var normal = net.minecraft.world.phys.Vec3.atLowerCornerOf(hitVec.getDirection().getNormal());
                         var inside = hitVec.getLocation().subtract(targetPos.getX(), targetPos.getY(), targetPos.getZ()).subtract(normal.scale(0.03));
@@ -361,9 +361,12 @@ public final class WorldChemistryEvents {
                         int cy = Math.max(0, Math.min(7, (int) Math.floor(inside.y * 8.0)));
                         int cz = Math.max(0, Math.min(7, (int) Math.floor(inside.z * 8.0)));
                         be.carveCell(cx, cy, cz);
+                        int detached = be.detachUnsupportedIslands();
+                        int dropCount = 1 + (detached > 0 ? Math.max(1, detached / 8) : 0);
                         level.playSound(null, targetPos, SoundEvents.STONE_BREAK, SoundSource.BLOCKS, 0.7F, 1.2F);
                         var dropPos = hitVec.getLocation().add(normal.scale(0.18));
-                        ItemEntity rubble = new ItemEntity(level, dropPos.x, dropPos.y, dropPos.z, new ItemStack(Items.COBBLESTONE, 1));
+                        ItemEntity rubble = new ItemEntity(level, dropPos.x, dropPos.y, dropPos.z,
+                            io.github.antonovichkorp.chemmod.content.ExcavatedRockBlockEntity.dropStackForHost(st, dropCount));
                         rubble.setDeltaMovement(normal.scale(0.12).add(0.0, 0.08, 0.0));
                         level.addFreshEntity(rubble);
                         event.setCanceled(true);

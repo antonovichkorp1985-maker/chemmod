@@ -12,6 +12,8 @@ public final class ChemClientEvents {
     public static void registerRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(io.github.antonovichkorp.chemmod.content.ChemBlockEntities.LABORATORY_HOLDER.get(),
             LaboratoryHolderRenderer::new);
+        event.registerBlockEntityRenderer(io.github.antonovichkorp.chemmod.content.ChemBlockEntities.EXCAVATED_ROCK.get(),
+            ExcavatedRockRenderer::new);
     }
 
     @SubscribeEvent

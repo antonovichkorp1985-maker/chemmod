@@ -292,13 +292,30 @@ public final class SubstanceVialItem extends Item {
         return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
     }
 
-    /** Invoked by rebindable keybind (default R): unseal & toss bare sample from held vial. */
+    /** Invoked by rebindable keybind (default R) or Shift+RMB: unseal & toss bare sample from held vial. */
     public static void triggerUnsealAndTossFromKeybind(net.minecraft.server.level.ServerPlayer player) {
-        ItemStack held = player.getMainHandItem();
-        InteractionHand hand = InteractionHand.MAIN_HAND;
-        if (!held.is(ChemItems.SUBSTANCE_VIAL.get()) || !held.has(ChemComponents.SUBSTANCE.get())) {
-            held = player.getOffhandItem();
+        triggerUnsealAndTossFromKeybind(player, -1);
+    }
+
+    /**
+     * Unified server entry point for both R keybind (handCode = -1 auto) and Shift+RMB (0 = MAIN_HAND, 1 = OFF_HAND).
+     */
+    public static void triggerUnsealAndTossFromKeybind(net.minecraft.server.level.ServerPlayer player, int handCode) {
+        InteractionHand hand;
+        ItemStack held;
+        if (handCode == 0) {
+            hand = InteractionHand.MAIN_HAND;
+            held = player.getMainHandItem();
+        } else if (handCode == 1) {
             hand = InteractionHand.OFF_HAND;
+            held = player.getOffhandItem();
+        } else {
+            hand = InteractionHand.MAIN_HAND;
+            held = player.getMainHandItem();
+            if (!held.is(ChemItems.SUBSTANCE_VIAL.get()) || !held.has(ChemComponents.SUBSTANCE.get())) {
+                hand = InteractionHand.OFF_HAND;
+                held = player.getOffhandItem();
+            }
         }
         if (!held.is(ChemItems.SUBSTANCE_VIAL.get()) || !held.has(ChemComponents.SUBSTANCE.get())) return;
         extractAndTossUnsealedSample(player.level(), player, hand, held);

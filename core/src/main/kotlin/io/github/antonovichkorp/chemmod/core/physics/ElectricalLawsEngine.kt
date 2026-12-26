@@ -187,4 +187,65 @@ object ElectricalLawsEngine {
             reactivePowerVar = qReactive,
         )
     }
+
+    /**
+     * Nonlinear Metal-Oxide Varistor (MOV, e.g. sintered ZnO grain-boundary Schottky barriers):
+     * - Nonlinear I-V law: I = I_ref * (V / V_clamp)^alpha, with nonlinearity exponent alpha ~ 25..50.
+     * - Under normal operating voltage (V < V_clamp), dynamic resistance is megaohms (negligible leakage).
+     * - During a lightning or inductive relay-flyback surge (V >= V_clamp), resistance collapses by orders
+     *   of magnitude, shunting surge energy E_abs = V_clamped * I_surge * t_pulse to protect downstream electronics
+     *   (until E_abs exceeds the MOV Joule rating and it thermally ruptures!).
+     */
+    data class VaristorSurgeResult(
+        val shuntedCurrentAmps: Double,
+        val effectiveResistanceOhms: Double,
+        val clampedVoltageVolts: Double,
+        val absorbedEnergyJoules: Double,
+        val clampingActive: Boolean,
+        val movThermallyRuptured: Boolean,
+        val downstreamCircuitProtected: Boolean,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateVaristorSurgeProtection(
+        appliedSurgeVoltageVolts: Double,
+        varistorNominalVoltageVolts: Double = 275.0, // e.g. 14D471 (~470 V varistor voltage for 230 VAC mains)
+        nonlinearityExponentAlpha: Double = 35.0,
+        sourceImpedanceOhms: Double = 2.0,
+        pulseDurationSeconds: Double = 20.0e-6, // standard 8/20 us lightning surge waveform
+        maxJouleRating: Double = 120.0,
+    ): VaristorSurgeResult {
+        val vIn = kotlin.math.abs(appliedSurgeVoltageVolts)
+        val vNom = varistorNominalVoltageVolts.coerceAtLeast(1.0)
+        val alpha = nonlinearityExponentAlpha.coerceIn(5.0, 80.0)
+        val rSrc = sourceImpedanceOhms.coerceAtLeast(0.01)
+
+        val clamping = vIn >= vNom * 0.95
+        // Solve V_clamp + I_ref * (V_clamp / V_nom)^alpha * R_src ≈ V_in (analytical high-alpha clamping)
+        val vClamped = if (!clamping) {
+            vIn
+        } else {
+            val iApprox = ((vIn - vNom) / rSrc).coerceAtLeast(0.001)
+            val ratio = Math.pow(iApprox / 0.001, 1.0 / alpha)
+            minOf(vIn, vNom * ratio)
+        }
+        val iShunt = if (!clamping) {
+            0.001 * Math.pow(vIn / vNom, alpha.coerceAtMost(40.0))
+        } else {
+            ((vIn - vClamped) / rSrc).coerceAtLeast(0.001)
+        }
+        val rEff = if (iShunt > 1.0e-12) vClamped / iShunt else 1.0e12
+        val energyJ = vClamped * iShunt * pulseDurationSeconds.coerceAtLeast(1.0e-9)
+        val ruptured = energyJ > maxJouleRating.coerceAtLeast(0.1)
+        return VaristorSurgeResult(
+            shuntedCurrentAmps = iShunt,
+            effectiveResistanceOhms = rEff,
+            clampedVoltageVolts = vClamped,
+            absorbedEnergyJoules = energyJ,
+            clampingActive = clamping,
+            movThermallyRuptured = ruptured,
+            downstreamCircuitProtected = !ruptured && vClamped <= vNom * 1.6,
+        )
+    }
 }

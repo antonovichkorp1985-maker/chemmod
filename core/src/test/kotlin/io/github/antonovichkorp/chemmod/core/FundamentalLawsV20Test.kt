@@ -1126,5 +1126,24 @@ class FundamentalLawsV20Test {
         assertTrue(coding.shannonCapacityBitsPerSec in 4.9e6..5.1e6)
         assertEquals(16, coding.maxCorrectableSymbols)
         assertTrue(coding.messageRecoverable && coding.tmrReliabilityGainFactor > 1_000.0)
+
+        // Nonlinear ZnO Metal-Oxide Varistor (MOV): high-Z at normal voltage, clamps lightning surge, ruptures if over-energy
+        val movNormal = io.github.antonovichkorp.chemmod.core.physics.ElectricalLawsEngine.evaluateVaristorSurgeProtection(230.0, 470.0, 35.0, 2.0, 20.0e-6, 120.0)
+        val movSurge = io.github.antonovichkorp.chemmod.core.physics.ElectricalLawsEngine.evaluateVaristorSurgeProtection(4_000.0, 470.0, 35.0, 2.0, 20.0e-6, 120.0)
+        val movOverload = io.github.antonovichkorp.chemmod.core.physics.ElectricalLawsEngine.evaluateVaristorSurgeProtection(4_000.0, 470.0, 35.0, 2.0, 5.0e-3, 120.0)
+        assertFalse(movNormal.clampingActive)
+        assertTrue(movNormal.effectiveResistanceOhms > 1.0e8)
+        assertTrue(movSurge.clampingActive && movSurge.downstreamCircuitProtected && movSurge.clampedVoltageVolts < 750.0)
+        assertTrue(movOverload.movThermallyRuptured && !movOverload.downstreamCircuitProtected)
+
+        // Thin-film Au/ITO transparent RF stealth canopy (F-22) & Solar Furnace Étendue concentration limit (Odeillo)
+        val canopy = WaveOpticsAndLaserEngine.evaluateThinFilmTransparentRfShield(15.0, 2.44e-8, 45.0)
+        assertTrue(canopy.opticallyTransparentAndRfStealth)
+        assertTrue(canopy.rfPowerBlockedFraction > 0.95 && canopy.visibleTransmittanceFraction > 0.65)
+
+        val odeillo = WaveOpticsAndLaserEngine.evaluateSolarFurnaceConcentration(2_000.0, 0.16, 1_000.0, 0.72, 0.85)
+        val impossibleLens = WaveOpticsAndLaserEngine.evaluateSolarFurnaceConcentration(1.0e9, 1.0e-4, 1_000.0, 1.0, 1.0)
+        assertTrue(odeillo.canMeltSteelAndRock && odeillo.equilibriumFocusTempK in 3_200.0..4_200.0)
+        assertTrue(impossibleLens.equilibriumFocusTempK <= 5_778.0, "2nd Law: no passive lens/mirror may exceed T_sun!")
     }
 }

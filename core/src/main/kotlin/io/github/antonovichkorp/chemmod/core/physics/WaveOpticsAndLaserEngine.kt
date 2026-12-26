@@ -447,4 +447,85 @@ object WaveOpticsAndLaserEngine {
         val opticalGain = (2.0 * cavityFinesse.coerceAtLeast(1.0)) / kotlin.math.PI
         return (lamM / (4.0 * kotlin.math.PI * opticalGain)) / kotlin.math.sqrt(nPhotons)
     }
+
+    /**
+     * Thin-Film Transparent Conductive RF Shield (e.g. F-22 golden Au/ITO stealth canopy & touchscreens):
+     * - Sheet resistance R_s = rho / d [Ohm/sq]; free-space wave impedance Z_0 ≈ 376.73 Ohm.
+     * - RF shielding effectiveness: SE_dB = 20 * log10(1 + Z_0 / (2 * R_s)).
+     * - Visible optical transmittance T_vis = exp(-d / delta_opt): at d ~ 10..20 nm, visible light passes (~70-85%)
+     *   while X-band radar waves (R_s << Z_0) reflect >90% like a Faraday cage!
+     */
+    data class ThinFilmRfShieldResult(
+        val sheetResistanceOhmPerSq: Double,
+        val visibleTransmittanceFraction: Double,
+        val rfShieldingEffectivenessDb: Double,
+        val rfPowerBlockedFraction: Double,
+        val opticallyTransparentAndRfStealth: Boolean,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateThinFilmTransparentRfShield(
+        filmThicknessNm: Double,
+        bulkResistivityOhmM: Double = 2.44e-8, // Au ~ 2.44e-8 Ohm*m (ITO ~ 2e-6 Ohm*m at ~150 nm)
+        opticalAbsorptionDepthNm: Double = 45.0, // Au ~ 15-45 nm effective optical penetration; ITO ~ 1500 nm
+    ): ThinFilmRfShieldResult {
+        val dM = filmThicknessNm.coerceAtLeast(0.5) * 1.0e-9
+        // Thin-film Fuchs-Sondheimer surface scattering roughly doubles resistivity below ~20 nm
+        val rhoEff = bulkResistivityOhmM.coerceAtLeast(1.0e-10) * (1.0 + 10.0 / filmThicknessNm.coerceAtLeast(0.5))
+        val rSheet = rhoEff / dM
+        val z0 = 376.730313
+        val seDb = 20.0 * kotlin.math.log10(1.0 + z0 / (2.0 * rSheet))
+        val rfTransmitted = 1.0 / Math.pow(10.0, seDb / 10.0)
+        val rfBlocked = (1.0 - rfTransmitted).coerceIn(0.0, 1.0)
+        val tVis = kotlin.math.exp(-filmThicknessNm.coerceAtLeast(0.0) / opticalAbsorptionDepthNm.coerceAtLeast(1.0))
+        return ThinFilmRfShieldResult(
+            sheetResistanceOhmPerSq = rSheet,
+            visibleTransmittanceFraction = tVis,
+            rfShieldingEffectivenessDb = seDb,
+            rfPowerBlockedFraction = rfBlocked,
+            opticallyTransparentAndRfStealth = tVis >= 0.55 && rfBlocked >= 0.90,
+        )
+    }
+
+    /**
+     * Solar Furnace & Thermodynamic Étendue Concentration Limit (e.g. Odeillo / Parkent 3500 °C parabolic mirror):
+     * - 3D maximum geometric concentration limited by Sun angular half-angle (theta_s ≈ 0.00465 rad):
+     *   C_max = n^2 / sin^2(theta_s) ≈ 46,200 (in air, n = 1).
+     * - Equilibrium focal temperature via Stefan-Boltzmann: T_focus = (eta * C * I_sun / (eps * sigma))^(1/4),
+     *   strictly bounded by T_sun ≈ 5778 K (2nd Law of Thermodynamics — no passive lens/mirror can exceed T_sun!).
+     */
+    data class SolarFurnaceResult(
+        val effectiveConcentrationRatio: Double,
+        val maxEtendueConcentrationRatio: Double,
+        val focusedHeatFluxWPerM2: Double,
+        val equilibriumFocusTempK: Double,
+        val canMeltSteelAndRock: Boolean,
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun evaluateSolarFurnaceConcentration(
+        collectorAreaM2: Double,
+        focalSpotAreaM2: Double,
+        solarIrradianceWPerM2: Double = 1_000.0,
+        mirrorOpticalEfficiency: Double = 0.72,
+        targetEmissivity: Double = 0.85,
+        mediumRefractiveIndex: Double = 1.0,
+    ): SolarFurnaceResult {
+        val sinThetaSun = 0.004654 // Sun angular radius ~0.2667 deg
+        val n = mediumRefractiveIndex.coerceAtLeast(1.0)
+        val cMax = (n * n) / (sinThetaSun * sinThetaSun) // ~46,160 in air
+        val cGeom = (collectorAreaM2.coerceAtLeast(1.0e-4) / focalSpotAreaM2.coerceAtLeast(1.0e-6)).coerceAtMost(cMax)
+        val flux = mirrorOpticalEfficiency.coerceIn(0.01, 1.0) * cGeom * solarIrradianceWPerM2.coerceAtLeast(0.0)
+        val sigmaSb = 5.670374419e-8
+        val tEq = Math.pow(flux / (targetEmissivity.coerceIn(0.05, 1.0) * sigmaSb), 0.25).coerceAtMost(5_778.0)
+        return SolarFurnaceResult(
+            effectiveConcentrationRatio = cGeom,
+            maxEtendueConcentrationRatio = cMax,
+            focusedHeatFluxWPerM2 = flux,
+            equilibriumFocusTempK = tEq,
+            canMeltSteelAndRock = tEq >= 1_850.0,
+        )
+    }
 }

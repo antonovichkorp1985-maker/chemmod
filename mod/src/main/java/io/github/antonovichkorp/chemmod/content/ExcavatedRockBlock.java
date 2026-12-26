@@ -44,7 +44,38 @@ public final class ExcavatedRockBlock extends BaseEntityBlock {
 
     @Override
     public RenderShape getRenderShape(BlockState state) {
-        return RenderShape.MODEL;
+        return RenderShape.ENTITYBLOCK_ANIMATED;
+    }
+
+    public static boolean isChippingTool(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        if (stack.getItem() instanceof PickaxeItem
+            || stack.is(net.minecraft.tags.ItemTags.PICKAXES)
+            || stack.is(ChemItems.METALWORKING_HAMMER.get())
+            || stack.is(ChemItems.METALWORKING_CHISEL.get())) {
+            return true;
+        }
+        String path = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+        return path.contains("pickaxe") || path.contains("hammer") || path.contains("chisel");
+    }
+
+    public static boolean isChippableRock(BlockState st) {
+        if (st.isAir() || st.hasBlockEntity() || st.is(ChemBlocks.EXCAVATED_ROCK.get())) return false;
+        if (st.is(net.minecraft.tags.BlockTags.BASE_STONE_OVERWORLD)
+            || st.is(net.minecraft.tags.BlockTags.BASE_STONE_NETHER)) {
+            return true;
+        }
+        String path = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).getPath();
+        return path.contains("stone") || path.contains("rock") || path.contains("deepslate")
+            || path.contains("granite") || path.contains("diorite") || path.contains("andesite")
+            || path.contains("basalt") || path.contains("tuff") || path.contains("cobble")
+            || path.contains("limestone") || path.contains("marble") || path.contains("slate")
+            || path.contains("gabbro") || path.contains("rhyolite") || path.contains("shale")
+            || path.contains("chert") || path.contains("quartzite") || path.contains("gneiss")
+            || path.contains("schist") || path.contains("phyllite") || path.contains("chalk")
+            || path.contains("dolomite") || path.contains("conglomerate") || path.contains("dacite")
+            || path.contains("sandstone") || path.contains("calcite") || path.contains("blackstone")
+            || path.contains("netherrack");
     }
 
     @Override
@@ -65,9 +96,7 @@ public final class ExcavatedRockBlock extends BaseEntityBlock {
         InteractionHand hand,
         BlockHitResult hit
     ) {
-        boolean isChippingTool = stack.getItem() instanceof PickaxeItem
-            || stack.is(ChemItems.METALWORKING_HAMMER.get());
-        if (!isChippingTool) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        if (!isChippingTool(stack)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
 
         if (!level.isClientSide && level.getBlockEntity(pos) instanceof ExcavatedRockBlockEntity be) {
             Vec3 loc = hit.getLocation().subtract(pos.getX(), pos.getY(), pos.getZ());
@@ -79,10 +108,13 @@ public final class ExcavatedRockBlock extends BaseEntityBlock {
             int cz = Math.max(0, Math.min(7, (int) Math.floor(inside.z * 8.0)));
 
             if (be.carveCell(cx, cy, cz)) {
+                int detached = be.detachUnsupportedIslands();
+                int dropCount = 1 + (detached > 0 ? Math.max(1, detached / 8) : 0);
                 level.playSound(null, pos, SoundEvents.STONE_BREAK, SoundSource.BLOCKS, 0.7F, 1.2F);
-                // Drop physical chipped rubble onto the floor right outside the struck face
+                // Drop physical chipped rubble matching the host rock onto the floor right outside the struck face
                 Vec3 dropPos = hit.getLocation().add(normal.scale(0.18));
-                ItemEntity rubble = new ItemEntity(level, dropPos.x, dropPos.y, dropPos.z, new ItemStack(Items.COBBLESTONE, 1));
+                ItemEntity rubble = new ItemEntity(level, dropPos.x, dropPos.y, dropPos.z,
+                    ExcavatedRockBlockEntity.dropStackForHost(be.hostState(), dropCount));
                 rubble.setDeltaMovement(normal.scale(0.12).add(0.0, 0.08, 0.0));
                 level.addFreshEntity(rubble);
                 if (be.remainingSubVoxels() == 0) {
